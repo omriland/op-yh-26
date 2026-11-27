@@ -5,6 +5,7 @@ import {
   getShiftDeleteAccess,
   hasResponderLoggedOnShift,
   isShiftCreator,
+  shiftDeleteErrorMessage,
 } from './shiftDelete'
 
 const LEAD = 'lead-1'
@@ -97,6 +98,18 @@ describe('hasResponderLoggedOnShift', () => {
   })
 })
 
+describe('shiftDeleteErrorMessage', () => {
+  it('keeps a Hebrew refusal from the server', () => {
+    expect(shiftDeleteErrorMessage(SHIFT_DELETE_BLOCKED_REASON)).toBe(SHIFT_DELETE_BLOCKED_REASON)
+  })
+
+  it('replaces technical or missing text with a Hebrew sentence', () => {
+    for (const message of ['TypeError: Failed to fetch', 'deadlock detected', '', null, undefined]) {
+      expect(shiftDeleteErrorMessage(message)).toBe('מחיקת המשמרת נכשלה. נסו שוב.')
+    }
+  })
+})
+
 describe('getShiftDeleteAccess', () => {
   const ownShift = { created_by: LEAD, shift_lead_id: LEAD }
 
@@ -107,14 +120,14 @@ describe('getShiftDeleteAccess', () => {
     ).toEqual({ kind: 'allowed' })
   })
 
-  it('treats a super admin like an admin', () => {
+  it('hides the button from a super admin without the admin role, as the server refuses them', () => {
     expect(
       getShiftDeleteAccess({
         viewer: { id: 'root-1', role: 'super_admin' },
         shift: ownShift,
-        activity: noActivity({ odometerEnd: 5 }),
+        activity: noActivity(),
       }),
-    ).toEqual({ kind: 'allowed' })
+    ).toEqual({ kind: 'hidden' })
   })
 
   it('lets the creating shift lead delete an untouched shift', () => {

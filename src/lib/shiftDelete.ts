@@ -22,6 +22,15 @@ type ShiftActivity = {
   manualLinkedEventCount: number
 }
 
+const SHIFT_DELETE_FAILED_MESSAGE = 'מחיקת המשמרת נכשלה. נסו שוב.'
+const HEBREW_LETTER = /[\u0590-\u05FF]/
+
+/** The server's refusals are Hebrew sentences. Anything else is technical text, never shown. */
+export function shiftDeleteErrorMessage(serverMessage: string | null | undefined): string {
+  if (serverMessage && HEBREW_LETTER.test(serverMessage)) return serverMessage
+  return SHIFT_DELETE_FAILED_MESSAGE
+}
+
 /** Old shifts have no created_by: their shift lead counts as the creator. */
 export function isShiftCreator(shift: ShiftCreatorFields, viewerId: string | null): boolean {
   if (viewerId == null) return false
@@ -40,7 +49,7 @@ export function getShiftDeleteAccess(input: {
   activity: ShiftActivity
 }): ShiftDeleteAccess {
   const { viewer, shift, activity } = input
-  if (viewer.role === 'admin' || viewer.role === 'super_admin') return { kind: 'allowed' }
+  if (viewer.role === 'admin') return { kind: 'allowed' }
   if (viewer.role !== 'shift_lead') return { kind: 'hidden' }
   if (!isShiftCreator(shift, viewer.id)) return { kind: 'hidden' }
   if (hasResponderLoggedOnShift(activity)) {

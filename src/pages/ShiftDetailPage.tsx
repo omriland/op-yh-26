@@ -355,6 +355,9 @@ export function ShiftDetailPage({
     const result = isAdmin ? await deleteShift(shiftId) : await deleteShiftAsLead(shiftId)
     setDeleting(false)
     if (!result.ok) {
+      // The refusal usually means someone logged data meanwhile: show the shift as it is now.
+      setConfirmDelete(false)
+      setReloadCount((count) => count + 1)
       show(result.error, 'alert')
       return
     }

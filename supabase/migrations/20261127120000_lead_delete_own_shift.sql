@@ -25,7 +25,8 @@ comment on column public.shifts.created_by is
 -- On old shifts (created_by null) shift_lead_id stands in for the creator, so it is
 -- frozen too for everyone except admins: otherwise a lead could name themselves lead
 -- of another lead's shift and then delete it. The web form never changes the lead
--- of an existing shift.
+-- of an existing shift. A statement with no signed-in user (the SQL editor, the
+-- service role) may still change the lead, so a repair by hand is not silently dropped.
 create or replace function public.keep_shift_created_by()
 returns trigger
 language plpgsql
@@ -37,6 +38,7 @@ begin
   end if;
   new.created_by := old.created_by;
   if old.created_by is null
+     and auth.uid() is not null
      and not (public.has_role(auth.uid(), 'admin') or public.has_role(auth.uid(), 'super_admin')) then
     new.shift_lead_id := old.shift_lead_id;
   end if;
@@ -55,11 +57,12 @@ create trigger shifts_keep_created_by
 --    Counts as logged: either shift odometer reading; a shift-born event marked done or
 --    not empty (fields, treated vehicles or plates, photos: shift_born_event_is_empty);
 --    a responder row on a shift-born event that started, finished or holds any entered
---    data; a manual event linked through shift_events.
---    Does NOT count: shift_event_type_counts and shift_treated_vehicle_counts. They are
---    the lead's own plan, and they only create empty event slots, so deleting the shift
---    loses nothing a volunteer wrote. vehicle_plate is ignored because a trigger
---    pre-fills it on insert.
+--    data; a manual event linked through shift_events; a crew member other than the
+--    creator being the last to save the shift form (their note or their event counts
+--    would go with the shift).
+--    Does NOT count: shift_event_type_counts and shift_treated_vehicle_counts on their
+--    own. They only create empty event slots. vehicle_plate is ignored because a
+--    trigger pre-fills it on insert.
 create or replace function public.shift_has_responder_activity(p_shift_id uuid)
 returns boolean
 language sql
@@ -107,6 +110,15 @@ as $$
       join public.events e on e.id = se.event_id
       where se.shift_id = p_shift_id
         and e.origin = 'manual'
+    )
+    or exists (
+      select 1
+      from public.shifts s
+      join public.shift_responders sr
+        on sr.shift_id = s.id
+       and sr.responder_id = s.last_saved_by
+      where s.id = p_shift_id
+        and s.last_saved_by is distinct from coalesce(s.created_by, s.shift_lead_id)
     );
 $$;
 
@@ -116,6 +128,12 @@ revoke all on function public.shift_has_responder_activity(uuid) from public, an
 --    and plates, media rows, the crew, the counts and the shift_events links all go
 --    with the shift through ON DELETE CASCADE; audit tables have no foreign key to
 --    the shift or its events, and unit_event_ids is set to null.
+--    Locks: the shift's events first, then the shift, the same order a crew save
+--    takes them. Anything a crew member is saving at that moment (a field, a photo,
+--    a treated vehicle) finishes before the check runs and then blocks the delete,
+--    instead of being deleted with the shift.
+--    The events are deleted one statement each: the locked-secondary-lead guard lets
+--    a row go only while its own event is the one being deleted.
 create or replace function public.delete_shift_as_lead(p_shift_id uuid)
 returns void
 language plpgsql
@@ -124,10 +142,13 @@ set search_path = public
 as $$
 declare
   v_shift public.shifts%rowtype;
+  v_event_id uuid;
 begin
   if auth.uid() is null or not public.has_role(auth.uid(), 'shift_lead') then
     raise exception 'אין הרשאה';
   end if;
+
+  perform 1 from public.events e where e.shift_id = p_shift_id order by e.id for update;
 
   select * into v_shift from public.shifts where id = p_shift_id for update;
   if not found then
@@ -138,9 +159,18 @@ begin
     raise exception 'אין הרשאה למחוק משמרת שנוצרה על ידי אחמ״ש אחר.';
   end if;
 
+  -- An event added between the two locks above. With the shift locked no more can come.
+  perform 1 from public.events e where e.shift_id = p_shift_id order by e.id for update;
+
   if public.shift_has_responder_activity(p_shift_id) then
     raise exception 'לא ניתן למחוק: כבר תועדו נתונים במשמרת';
   end if;
+
+  for v_event_id in
+    select e.id from public.events e where e.shift_id = p_shift_id order by e.id
+  loop
+    delete from public.events where id = v_event_id;
+  end loop;
 
   delete from public.shifts where id = p_shift_id;
 end;

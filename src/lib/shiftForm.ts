@@ -1,5 +1,6 @@
 import { COUNT_DECREASE_BLOCKED, STALE_SAVE_MESSAGE } from './shiftBornEvents'
 import { ODOMETER_ORDER_ERROR } from './odometer'
+import { shiftDeleteErrorMessage } from './shiftDelete'
 import { supabase } from './supabase'
 import type { ShiftBornEventFillRow, ShiftBornFillDraft } from './shiftBornFill'
 import { deriveShiftLogStatus, eventToLogSnapshot } from './shiftLogStatus'
@@ -867,7 +868,7 @@ export async function deleteShiftAsLead(
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const { error } = await supabase.rpc('delete_shift_as_lead', { p_shift_id: shiftId })
   if (error) {
-    return { ok: false, error: error.message || 'מחיקת המשמרת נכשלה. נסו שוב.' }
+    return { ok: false, error: shiftDeleteErrorMessage(error.message) }
   }
   return { ok: true }
 }
