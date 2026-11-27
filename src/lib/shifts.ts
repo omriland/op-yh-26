@@ -328,6 +328,9 @@ export type ShiftResponderDetail = ShiftResponderSummary & {
 }
 
 export type ShiftDetail = Omit<ShiftListItem, 'responders' | 'linked_events'> & {
+  shift_lead_id: string | null
+  /** Null on shifts made before created_by existed: the shift lead counts as creator. */
+  created_by: string | null
   personal_vehicle_id: string | null
   total_km: number | null
   notes: string | null
@@ -346,6 +349,8 @@ const SHIFT_DETAIL_SELECT = `
   shift_kind,
   vehicle_type,
   status,
+  shift_lead_id,
+  created_by,
   personal_vehicle_id,
   odometer_start,
   odometer_end,
@@ -405,15 +410,31 @@ const SHIFT_DETAIL_SELECT = `
   )
 `
 
-export async function fetchShiftDetail(shiftId: string): Promise<ShiftDetail | null> {
-  const { data, error } = await supabase
+async function selectShiftDetail(shiftId: string, select: string) {
+  return supabase
     .from('shifts')
-    .select(await withResponderFreeze(SHIFT_DETAIL_SELECT))
+    .select(await withResponderFreeze(select))
     .eq('id', shiftId)
     .maybeSingle()
+}
+
+/** The site can go live a few minutes before the created_by column exists. */
+function isMissingCreatedByColumn(message: string): boolean {
+  return message.includes('created_by')
+}
+
+export async function fetchShiftDetail(shiftId: string): Promise<ShiftDetail | null> {
+  let { data, error } = await selectShiftDetail(shiftId, SHIFT_DETAIL_SELECT)
+
+  if (error && isMissingCreatedByColumn(error.message)) {
+    const selectWithoutCreator = SHIFT_DETAIL_SELECT.replace('  created_by,\n', '')
+    ;({ data, error } = await selectShiftDetail(shiftId, selectWithoutCreator))
+  }
 
   if (error) throw new Error(error.message)
-  return (data as unknown as ShiftDetail) ?? null
+  if (data == null) return null
+  const detail = data as unknown as ShiftDetail
+  return { ...detail, created_by: detail.created_by ?? null }
 }
 
 /** YYYY-MM-DD in Asia/Jerusalem — same calendar as shift_date. */

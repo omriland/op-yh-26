@@ -850,13 +850,24 @@ export async function saveShiftForm(
   return { ok: true, shiftId, status }
 }
 
-/** Admin-only delete (enforced by RLS). */
+/** Admin delete (enforced by RLS). */
 export async function deleteShift(
   shiftId: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const { error } = await supabase.from('shifts').delete().eq('id', shiftId)
   if (error) {
     return { ok: false, error: 'מחיקת המשמרת נכשלה. בדקו את ההרשאות ונסו שוב.' }
+  }
+  return { ok: true }
+}
+
+/** The creating shift lead's delete. The server refuses once a volunteer logged anything. */
+export async function deleteShiftAsLead(
+  shiftId: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { error } = await supabase.rpc('delete_shift_as_lead', { p_shift_id: shiftId })
+  if (error) {
+    return { ok: false, error: error.message || 'מחיקת המשמרת נכשלה. נסו שוב.' }
   }
   return { ok: true }
 }

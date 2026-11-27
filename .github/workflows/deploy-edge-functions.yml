@@ -47,6 +47,7 @@ on:
       - "supabase/migrations/20261124120000_summary_reports.sql"
       - "supabase/migrations/20261124140000_joint_events.sql"
       - "supabase/migrations/20261125120000_profile_km_monthly.sql"
+      - "supabase/migrations/20261127120000_lead_delete_own_shift.sql"
       - ".github/workflows/deploy-edge-functions.yml"
   workflow_dispatch:
 
@@ -263,6 +264,18 @@ jobs:
         run: |
           supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
             -f supabase/migrations/20261122120000_shift_live_events.sql
+      - name: Apply lead shift delete migration
+        # After "Reapply live shifts migration" and every replay above. It adds
+        # shifts.created_by, its guard trigger and delete_shift_as_lead, and calls
+        # shift_born_event_is_empty, whose body the replays restore. No replay
+        # touches the new objects, so running last means a deploy never leaves
+        # production on an older body of anything it reads.
+        if: ${{ !cancelled() && steps.creds.outputs.present == 'true' }}
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
+            -f supabase/migrations/20261127120000_lead_delete_own_shift.sql
       - name: Deploy functions
         if: steps.creds.outputs.present == 'true'
         env:

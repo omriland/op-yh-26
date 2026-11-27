@@ -128,6 +128,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 |---|---|---|---|---|---|
 | Unit shifts list | shift lead | ✅ | ✅ | ✅ | |
 | Create and edit a shift | shift lead | ✅ | ✅ | ✅ | |
+| אחמ״ש deletes own shift while nothing is logged | shift lead | ✅ | ❌ | ❌ | Web 2026-11-27; only a shift the lead created |
 | My shifts (המשמרות שלי) | responder | ✅ | ✅ | ✅ | |
 | Shift hours with overlap checks | shift lead | ✅ | ❌ | ❌ | Web 2026-11-22 |
 | Live shift screen, crew completes events | crew | ✅ | ❌ | ❌ | Web 2026-11-22 |
@@ -209,6 +210,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 
 ## Change log
 
+- 2026-11-27: web: a shift lead can delete a shift they created while nothing is logged on it.
 - 2026-11-27: web: my KM by month and quarter on the profile, shown to every user; lifetime KM and the handled-events count include frozen events.
 - 2026-11-27: web: event preview on hover in the KM exceptions and duplicate events reports.
 - 2026-11-25: web: save a contact to the phone from the contacts page.
