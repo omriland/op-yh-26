@@ -149,6 +149,8 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
   /** The server copy as of the last load or save, and the version it carries. */
   const savedDraftRef = useRef<ShiftBornFillDraft | null>(null)
   const expectedAtRef = useRef<string | null>(null)
+  /** The main אחמ״ש the server holds, written into the device copy next to the edits. */
+  const serverLeadIdRef = useRef<string | undefined>(undefined)
   const stashLatest = useRef<(() => void) | null>(null)
   const stashTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [localSavedAt, setLocalSavedAt] = useState<number | null>(null)
@@ -162,6 +164,10 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
   useEffect(() => {
     expectedAtRef.current = expectedAt
   }, [expectedAt])
+
+  useEffect(() => {
+    serverLeadIdRef.current = ctx?.event.shift_lead_id
+  }, [ctx])
 
   useEffect(() => {
     let active = true
@@ -272,6 +278,7 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
       const stash: ShiftBornStash = {
         ...current,
         base_updated_at: expectedAtRef.current ?? undefined,
+        base_shift_lead_id: serverLeadIdRef.current,
       }
       stashFillDraft(SHIFT_BORN_STASH_SCOPE, eventId, stash, Date.now())
       setLocalSavedAt(Date.now())

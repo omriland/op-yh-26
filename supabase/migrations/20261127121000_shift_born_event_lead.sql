@@ -2,8 +2,10 @@
 --
 -- 1. list_shift_lead_profiles also answers a caller who is on the crew of a
 --    shift-born event, so the fill page can offer the same list as the regular
---    event form. The filter and the order are unchanged, and the pre-launch
---    check still comes first.
+--    event form. The order is unchanged and the pre-launch check still comes
+--    first. The list keeps to the caller's side of the App Review demo split, so
+--    a demo crew account does not read the real leads and a real crew is not
+--    offered a demo lead (guard_app_review_demo_link would refuse the save).
 -- 2. guard_event_main_lead_change lets save_shift_born_event_fill move the main
 --    אחמ״ש of a shift-born event (it stamps yahpaz.shift_born_lead_change for the
 --    one event). Every other change of main אחמ״ש keeps today's rule.
@@ -49,6 +51,7 @@ begin
   select p.id, p.full_name, p.callsign
   from public.profiles p
   where p.active
+    and p.is_app_review_demo = public.is_app_review_demo_caller()
     and exists (
       select 1
       from public.user_roles ur
@@ -89,9 +92,11 @@ begin
     and auth.uid() = old.shift_lead_id
     and public.has_role(auth.uid(), 'shift_lead')
     and not v_has_secondaries;
+  -- Null-safe: the setting is null on a connection that never set it, and a null
+  -- here would make the test below null, which raises nothing.
   v_shift_born_fill :=
-    new.origin = 'shift'
-    and current_setting('yahpaz.shift_born_lead_change', true) = new.id::text;
+    new.origin is not distinct from 'shift'
+    and current_setting('yahpaz.shift_born_lead_change', true) is not distinct from new.id::text;
   if not v_admin and not v_create_transfer and not v_shift_born_fill then
     raise exception 'רק מנהל יכול להחליף אחמ״ש ראשי.';
   end if;

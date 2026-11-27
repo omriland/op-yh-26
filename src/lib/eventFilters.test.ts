@@ -7,6 +7,7 @@ import {
   cleanFilterText,
   emptyRule,
   escapeLike,
+  filterLeadOptions,
   leadOptionsFromEvents,
   mineFilteredSections,
   orIlikeContains,
@@ -771,6 +772,26 @@ describe('האירועים שלי: an event with no number, road or location', (
       windowsLoaded: 1,
     })
     expect(after.pending).toEqual([])
+  })
+})
+
+describe('which אחמ״ש list the filter offers', () => {
+  const unitLeads = [{ id: 'dan' }, { id: 'avi' }, { id: 'noa' }]
+  const ownEventLeads = [{ id: 'dan' }]
+
+  it('gives a responder the leads on their own events, even when the unit list answers them', () => {
+    expect(filterLeadOptions({ unitLeads, ownEventLeads, roles: ['responder'] })).toEqual(ownEventLeads)
+    expect(filterLeadOptions({ unitLeads, ownEventLeads, roles: [] })).toEqual(ownEventLeads)
+  })
+
+  it('gives leads and admins the unit list', () => {
+    for (const role of ['shift_lead', 'admin', 'super_admin']) {
+      expect(filterLeadOptions({ unitLeads, ownEventLeads, roles: ['responder', role] })).toEqual(unitLeads)
+    }
+  })
+
+  it('falls back to the own-event leads when the unit list did not load for a lead', () => {
+    expect(filterLeadOptions({ unitLeads: [], ownEventLeads, roles: ['shift_lead'] })).toEqual(ownEventLeads)
   })
 })
 

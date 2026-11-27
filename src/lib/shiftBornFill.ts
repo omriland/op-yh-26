@@ -6,7 +6,7 @@ import {
 } from './eventForm'
 import { shiftBornEventTypePatch } from './shiftEventTypeTotals'
 import { fetchEventDetail, type EventDetail } from './events'
-import { buildShiftBornFillRpcParams } from './shiftBornFillLead'
+import { buildShiftBornFillRpcParams, followServerLeadWhenUntouched } from './shiftBornFillLead'
 import { refreshShiftLogStatus } from './shiftForm'
 import {
   COUNT_DECREASE_BLOCKED,
@@ -74,8 +74,14 @@ export function shiftBornCompleteErrors(
   return errors
 }
 
-/** Device copy of the shared report, with the version the edits were typed over. */
-export type ShiftBornStash = ShiftBornFillDraft & { base_updated_at?: string }
+/**
+ * Device copy of the shared report, with the version the edits were typed over and
+ * the main אחמ״ש the server held then.
+ */
+export type ShiftBornStash = ShiftBornFillDraft & {
+  base_updated_at?: string
+  base_shift_lead_id?: string
+}
 
 /**
  * Prefer device edits over the server copy, but say when a teammate saved after
@@ -87,12 +93,18 @@ export function resolveShiftBornStash(
   stashed: ShiftBornStash | null,
 ): { draft: ShiftBornFillDraft; restored: boolean; serverMovedOn: boolean } {
   if (!stashed) return { draft: server.draft, restored: false, serverMovedOn: false }
-  const { base_updated_at: base, ...stashedFields } = stashed
+  const { base_updated_at: base, base_shift_lead_id: baseLeadId, ...stashedFields } = stashed
   // A device copy from before the lead field existed keeps the server's lead.
-  const typed: ShiftBornFillDraft = {
+  const withLead: ShiftBornFillDraft = {
     ...stashedFields,
     shift_lead_id: stashedFields.shift_lead_id ?? server.draft.shift_lead_id,
   }
+  // A picker left alone follows a teammate's newer lead; restoring the old one
+  // would move the lead back on the next save.
+  const typed =
+    baseLeadId === undefined
+      ? withLead
+      : followServerLeadWhenUntouched(withLead, baseLeadId, server.draft.shift_lead_id)
   if (JSON.stringify(typed) === JSON.stringify(server.draft)) {
     return { draft: server.draft, restored: false, serverMovedOn: false }
   }

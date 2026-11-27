@@ -140,8 +140,19 @@ jobs:
           # list_unit_map_pins, and this file adds the pre-launch check to both.
           # Inert from 2026-10-31T22:01:00Z. Must land before the frontend and
           # before responder-fill / responder-api call is_prelaunch_blocked.
+          # It puts back the older list_shift_lead_profiles, which answers nobody
+          # on a shift crew, so the shift-born lead file runs in the same
+          # transaction and the crew's אחמ״ש list never goes missing mid-deploy.
+          {
+            echo 'begin;'
+            cat supabase/migrations/20261029180000_prelaunch_gate.sql
+            echo
+            cat supabase/migrations/20261127121000_shift_born_event_lead.sql
+            echo
+            echo 'commit;'
+          } > "$RUNNER_TEMP/prelaunch_gate_with_shift_born_lead.sql"
           supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
-            -f supabase/migrations/20261029180000_prelaunch_gate.sql
+            -f "$RUNNER_TEMP/prelaunch_gate_with_shift_born_lead.sql"
           # Right after 20261029180000, which recreates the profiles and
           # user_roles gate policies in their web-only form: this file withdraws
           # the own-row exception from the iOS and Android apps. Inert after launch.
@@ -262,7 +273,7 @@ jobs:
         # always ends on the live-shift versions (the three replays that touch
         # them already run together with this file in one transaction). It must
         # stay after every replay of 20261102121000, 20261103100000 and
-        # 20261103180000. The shift-born lead file (20261127120000) runs in the
+        # 20261103180000. The shift-born lead file (20261127121000) runs in the
         # same transaction: the live-shift file recreates the 12-argument
         # save_shift_born_event_fill, and without the lead file after it
         # production would hold two overloads and RPC calls would be ambiguous.

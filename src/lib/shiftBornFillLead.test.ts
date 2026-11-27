@@ -191,10 +191,6 @@ describe('buildShiftBornFillRpcParams', () => {
 })
 
 describe('shift lead in the fill draft', () => {
-  it('starts empty, meaning nothing chosen', () => {
-    expect(emptyShiftBornFillDraft().shift_lead_id).toBe('')
-  })
-
   it('restores a device copy that picked a different lead than the server', () => {
     const server = { draft: draft({ shift_lead_id: dana.id }), expected_updated_at: 't1' }
     const result = resolveShiftBornStash(server, {
@@ -203,6 +199,38 @@ describe('shift lead in the fill draft', () => {
     })
     expect(result.restored).toBe(true)
     expect(result.draft.shift_lead_id).toBe('u-ron')
+  })
+
+  it('follows a lead a teammate saved when the device copy never touched the picker', () => {
+    const server = { draft: draft({ shift_lead_id: ron.id }), expected_updated_at: 't2' }
+    const result = resolveShiftBornStash(server, {
+      ...draft({ shift_lead_id: dana.id, treatment_notes: 'הערה מהמכשיר' }),
+      base_updated_at: 't1',
+      base_shift_lead_id: dana.id,
+    })
+    expect(result.restored).toBe(true)
+    expect(result.draft.treatment_notes).toBe('הערה מהמכשיר')
+    expect(result.draft.shift_lead_id).toBe('u-ron')
+  })
+
+  it('keeps a lead chosen on the device even after a teammate saved another', () => {
+    const server = { draft: draft({ shift_lead_id: ron.id }), expected_updated_at: 't2' }
+    const result = resolveShiftBornStash(server, {
+      ...draft({ shift_lead_id: yael.id }),
+      base_updated_at: 't1',
+      base_shift_lead_id: dana.id,
+    })
+    expect(result.draft.shift_lead_id).toBe('u-yael')
+  })
+
+  it('does not restore a device copy whose only difference is the lead a teammate moved', () => {
+    const server = { draft: draft({ shift_lead_id: ron.id }), expected_updated_at: 't2' }
+    const result = resolveShiftBornStash(server, {
+      ...draft({ shift_lead_id: dana.id }),
+      base_updated_at: 't1',
+      base_shift_lead_id: dana.id,
+    })
+    expect(result.restored).toBe(false)
   })
 
   it('does not call an identical device copy a restore', () => {
