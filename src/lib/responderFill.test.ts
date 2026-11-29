@@ -564,6 +564,32 @@ describe('gateResponderFillWrite', () => {
       }),
     ).toBe('proceed')
   })
+
+  it('lets a finished report be saved again inside 12 hours', () => {
+    const finalizedAt = '2026-11-29T10:00:00.000Z'
+    expect(
+      gateResponderFillWrite({
+        complete: true,
+        participationStatus: 'done',
+        eventStatus: 'done',
+        finalizedAt,
+        now: new Date('2026-11-29T16:00:00.000Z'),
+      }),
+    ).toBe('proceed')
+  })
+
+  it('locks a finished report once 12 hours have passed', () => {
+    const finalizedAt = '2026-11-29T04:00:00.000Z'
+    expect(
+      gateResponderFillWrite({
+        complete: false,
+        participationStatus: 'done',
+        eventStatus: 'done',
+        finalizedAt,
+        now: new Date('2026-11-29T16:00:00.000Z'),
+      }),
+    ).toBe('locked')
+  })
 })
 
 describe('fillHeaderStatus', () => {

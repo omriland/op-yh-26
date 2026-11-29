@@ -16,6 +16,7 @@ import {
   type ResponderFillDraft,
   type ResponderFillErrors,
 } from '../lib/responderFill'
+import { canEditOwnFinalLog, LOG_EDIT_WINDOW_MS } from '../lib/responderLogEditWindow'
 import { loadFillByToken, saveFillByToken } from '../lib/responderFillToken'
 import { StampWithNote } from '../components/ui/StampWithNote'
 import {
@@ -231,8 +232,20 @@ export function ResponderFillPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eventId, userId, fillToken])
 
+  const ownLogEditable = ctx
+    ? canEditOwnFinalLog({
+        participationStatus: ctx.participationStatus,
+        finalizedAt: ctx.finalized_at,
+        eventStatus: ctx.eventStatus,
+        eventCancelled: ctx.is_cancelled,
+        now: new Date(),
+      })
+    : false
+  const editingFinished = Boolean(ctx && ctx.participationStatus === 'done' && ownLogEditable)
   const readOnly =
-    ctx?.participationStatus === 'done' || ctx?.eventStatus === 'done'
+    !ctx ||
+    !ownLogEditable ||
+    (ctx.eventStatus === 'done' && ctx.participationStatus !== 'done')
   const eventClosedWhileOpen =
     ctx?.eventStatus === 'done' && ctx.participationStatus !== 'done'
   const eventCancelledWhileOpen =
@@ -659,11 +672,16 @@ export function ResponderFillPage({
               <h1 className="t-title">השלמת התיעוד שלי</h1>
               {readOnly && ctx.participationStatus === 'done' ? (
                 <p className="t-caption text-muted">
-                  {ctx.updated_at
-                    ? `הדיווח הושלם ב־${formatDateTime(ctx.updated_at)}. `
+                  {ctx.finalized_at
+                    ? `הדיווח הושלם ב־${formatDateTime(ctx.finalized_at)}. `
                     : 'הדיווח הושלם. '}
                   {kmNote ? `${kmNote}. ` : ''}
                   רק אחמ״ש יכול לערוך לאחר סיום.
+                </p>
+              ) : editingFinished && ctx.finalized_at ? (
+                <p className="t-caption text-muted">
+                  {`הדיווח הושלם ב־${formatDateTime(ctx.finalized_at)}. אפשר לערוך עד ${formatDateTime(new Date(Date.parse(ctx.finalized_at) + LOG_EDIT_WINDOW_MS))}.`}
+                  {kmNote ? ` ${kmNote}.` : ''}
                 </p>
               ) : readOnly ? null : localSavedAt ? (
                 <p className="t-caption text-muted" aria-live="polite">
@@ -882,18 +900,26 @@ export function ResponderFillPage({
         {readOnly ? null : (
           <FormStickyFooter>
             <div className="event-form__footer-actions">
-              <Button loading={completing} loadingLabel="שומר…" onClick={() => void onComplete()}>
-                סיום דיווח
-              </Button>
-              <Button
-                variant="secondary"
-                loading={savingDraft}
-                loadingLabel="שומר…"
-                disabled={completing}
-                onClick={() => void onSaveDraft()}
-              >
-                שמירת טיוטה
-              </Button>
+              {editingFinished ? (
+                <Button loading={completing} loadingLabel="שומר…" onClick={() => void onComplete()}>
+                  שמירת עדכון
+                </Button>
+              ) : (
+                <>
+                  <Button loading={completing} loadingLabel="שומר…" onClick={() => void onComplete()}>
+                    סיום דיווח
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    loading={savingDraft}
+                    loadingLabel="שומר…"
+                    disabled={completing}
+                    onClick={() => void onSaveDraft()}
+                  >
+                    שמירת טיוטה
+                  </Button>
+                </>
+              )}
             </div>
           </FormStickyFooter>
         )}

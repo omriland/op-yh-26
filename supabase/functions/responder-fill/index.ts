@@ -14,6 +14,7 @@ import {
   sha256Hex,
 } from "../_shared/fillTokenTtl.ts";
 import { isPrelaunchBlocked, PRELAUNCH_BLOCKED_MESSAGE } from "../_shared/prelaunch.ts";
+import { finishedLogStillEditable, WINDOW_CLOSED_ERROR } from "../_shared/responderLogEditWindow.ts";
 import {
   canManageFillMedia,
   coveredDigits,
@@ -301,6 +302,7 @@ type AssignmentRow = {
   treatment_notes: string | null;
   status: string;
   updated_at: string | null;
+  finalized_at: string | null;
   fill_token_hash: string | null;
   fill_token_expires_at: string | null;
   fill_ready_emailed_at: string | null;
@@ -315,7 +317,7 @@ async function findAssignmentByToken(
     .from("event_responders")
     .select(
       `id, event_id, responder_id, vehicle_plate, odometer_start, odometer_end, total_km,
-       route, treatment_detail, treatment_notes, status, updated_at,
+       route, treatment_detail, treatment_notes, status, updated_at, finalized_at,
        fill_token_hash, fill_token_expires_at, fill_ready_emailed_at`,
     )
     .eq("fill_token_hash", hash)
@@ -533,7 +535,12 @@ async function handleSaveByToken(adminClient: SupabaseClient, body: SaveBody) {
     return shiftBornResponse(assignment.event_id);
   }
 
-  if (assignment.status === "done") {
+  const windowOpen = finishedLogStillEditable({
+    status: assignment.status,
+    finalizedAt: assignment.finalized_at,
+    eventCancelled: Boolean(event.is_cancelled),
+  });
+  if (assignment.status === "done" && !windowOpen) {
     if (mode === "complete") {
       return json(200, {
         ok: true,
@@ -541,13 +548,9 @@ async function handleSaveByToken(adminClient: SupabaseClient, body: SaveBody) {
         participationStatus: "done",
       });
     }
-    return json(400, {
-      error: "לא ניתן לערוך דיווח שהושלם. רק אחמ״ש יכול לערוך.",
-    });
+    return json(400, { error: WINDOW_CLOSED_ERROR });
   }
-  // A cancelled event is still logged like any other. Photos stay frozen
-  // in the database; this write is the report only.
-  if (event.status === "done") {
+  if (event.status === "done" && !windowOpen) {
     return json(400, {
       error: "לא ניתן לערוך דיווח שהושלם. רק אחמ״ש יכול לערוך.",
     });
@@ -616,7 +619,7 @@ async function handleSaveByToken(adminClient: SupabaseClient, body: SaveBody) {
       route: draft.route.trim() || null,
       treatment_detail: draft.treatment_detail.trim() || null,
       treatment_notes: draft.treatment_notes.trim() || null,
-      status: "in_progress",
+      status: assignment.status === "done" ? "done" : "in_progress",
       updated_at: new Date().toISOString(),
     })
     .eq("id", assignment.id)
@@ -700,7 +703,7 @@ async function handleSaveByToken(adminClient: SupabaseClient, body: SaveBody) {
   return json(200, {
     ok: true,
     eventStatus: eventStatus ?? null,
-    participationStatus: mode === "complete" ? "done" : "in_progress",
+    participationStatus: assignment.status === "done" || mode === "complete" ? "done" : "in_progress",
   });
 }
 

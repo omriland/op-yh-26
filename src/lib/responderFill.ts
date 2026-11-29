@@ -15,6 +15,8 @@ import {
 import { pickDefaultVehiclePlate, queryVehiclesWithDefaultFallback } from './defaultVehicle'
 import { leftoverEventMediaError } from './eventMedia'
 import { deriveStoredEventStatus, eventMissingLeadDoneDetails } from './eventStatus'
+import { canEditOwnFinalLog } from './responderLogEditWindow'
+import { RESPONDER_FINALIZED_AT_FIELD, withFinalizedAt, hasResponderFinalizedAt } from './responderLogEditColumn'
 import { ODOMETER_ORDER_ERROR } from './odometer'
 import type { EventOrigin } from './shiftBornEvents'
 import { mapTreatedPlateRows, settleTreatedPlatePending, type TreatedPlate } from './treatedPlates'
@@ -131,6 +133,7 @@ export type ResponderFillContext = {
   totalKm: number | null
   participationStatus: ParticipationStatus
   updated_at: string | null
+  finalized_at: string | null
   draft: ResponderFillDraft
   /** Registered vehicles for this user — plate is selected from this list only. */
   vehicles: ResponderVehicleOption[]
@@ -172,6 +175,7 @@ export function fillHeaderStatus(ctx: {
 }
 
 export const RESPONDER_FILL_LOCKED_ERROR = 'לא ניתן לערוך דיווח שהושלם. רק אחמ״ש יכול לערוך.'
+export const RESPONDER_FILL_WINDOW_CLOSED_ERROR = 'פג זמן העריכה. רק אחמ״ש יכול לערוך.'
 /** Shown on the fill while the event is cancelled. The report itself stays editable. */
 export const RESPONDER_FILL_CANCELLED_NOTE = 'האירוע בוטל.'
 export const RESPONDER_FILL_NETWORK_ERROR = 'שמירת הדיווח נכשלה. בדקו את החיבור ונסו שוב.'
@@ -183,9 +187,19 @@ export function gateResponderFillWrite(input: {
   complete: boolean
   participationStatus: ParticipationStatus
   eventStatus: EventStatus | null | undefined
+  finalizedAt?: string | null
+  eventCancelled?: boolean
+  now?: Date
 }): FillWriteGate {
-  // Checked first so retrying a save that already landed still reads as success.
   if (input.participationStatus === 'done') {
+    const open = canEditOwnFinalLog({
+      participationStatus: 'done',
+      finalizedAt: input.finalizedAt ?? null,
+      eventStatus: input.eventStatus ?? null,
+      eventCancelled: input.eventCancelled ?? false,
+      now: input.now ?? new Date(),
+    })
+    if (open) return 'proceed'
     return input.complete ? 'already_complete' : 'locked'
   }
   if (input.eventStatus === 'done') return 'locked'
@@ -298,11 +312,7 @@ export async function fetchResponderFillContext(
   eventId: string,
   userId: string,
 ): Promise<ResponderFillContext | null> {
-  const [{ data: event, error: eventError }, vehicles] = await Promise.all([
-    supabase
-      .from('events')
-      .select(
-        `
+  const eventSelect = await withFinalizedAt(`
           id, status, event_date, police_event_id, location, is_cancelled,
           origin, ended_at,
           event_type:event_types(name),
@@ -312,12 +322,12 @@ export async function fetchResponderFillContext(
           responders:event_responders(
             id, responder_id, vehicle_plate, odometer_start, odometer_end,
             total_km, route, treatment_detail, treatment_notes, status, updated_at,
+            ${RESPONDER_FINALIZED_AT_FIELD}
             treated_plates:event_treated_plates(plate_number, model, color, left_where, manufacturer, logo_slug, sort_order)
           )
-        `,
-      )
-      .eq('id', eventId)
-      .maybeSingle(),
+        `)
+  const [{ data: event, error: eventError }, vehicles] = await Promise.all([
+    supabase.from('events').select(eventSelect).eq('id', eventId).maybeSingle(),
     queryVehiclesWithDefaultFallback(
       'plate_number, model, archived, is_default',
       async (select) => {
@@ -364,6 +374,7 @@ export async function fetchResponderFillContext(
       treatment_notes: string | null
       status: ParticipationStatus
       updated_at: string | null
+      finalized_at?: string | null
       treated_plates?: {
         plate_number: string | null
         model: string | null
@@ -386,11 +397,7 @@ async function fetchResponderFillContextWithPlateQuery(
   eventId: string,
   userId: string,
 ): Promise<ResponderFillContext | null> {
-  const [{ data: event, error: eventError }, vehicles] = await Promise.all([
-    supabase
-      .from('events')
-      .select(
-        `
+  const eventSelect = await withFinalizedAt(`
           id, status, event_date, police_event_id, location, is_cancelled,
           origin, ended_at,
           event_type:event_types(name),
@@ -399,12 +406,12 @@ async function fetchResponderFillContextWithPlateQuery(
           ${EVENT_SECONDARY_LEADS_EMBED},
           responders:event_responders(
             id, responder_id, vehicle_plate, odometer_start, odometer_end,
-            total_km, route, treatment_detail, treatment_notes, status, updated_at
+            total_km, route, treatment_detail, treatment_notes, status, updated_at,
+            ${RESPONDER_FINALIZED_AT_FIELD}
           )
-        `,
-      )
-      .eq('id', eventId)
-      .maybeSingle(),
+        `)
+  const [{ data: event, error: eventError }, vehicles] = await Promise.all([
+    supabase.from('events').select(eventSelect).eq('id', eventId).maybeSingle(),
     queryVehiclesWithDefaultFallback(
       'plate_number, model, archived, is_default',
       async (select) => {
@@ -445,6 +452,7 @@ async function fetchResponderFillContextWithPlateQuery(
       treatment_notes: string | null
       status: ParticipationStatus
       updated_at: string | null
+      finalized_at?: string | null
     }[]
   }
 
@@ -488,6 +496,7 @@ function buildResponderFillContext(
     treatment_notes: string | null
     status: ParticipationStatus
     updated_at: string | null
+    finalized_at?: string | null
   },
   vehicles: {
     plate_number?: string | null
@@ -526,6 +535,7 @@ function buildResponderFillContext(
     totalKm,
     participationStatus: mine.status,
     updated_at: mine.updated_at,
+    finalized_at: mine.finalized_at ?? null,
     vehicles: vehicleOptions,
     draft: {
       vehicle_plate: selectedPlate,
@@ -560,11 +570,22 @@ async function saveParticipation(input: {
     return { ok: false, error: 'קילומטרים חייבים להיות מספר.' }
   }
 
-  const { data: current, error: currentError } = await supabase
+  const rowSelect = (await hasResponderFinalizedAt())
+    ? 'status, finalized_at, event:events!inner(status, is_cancelled)'
+    : 'status, event:events!inner(status, is_cancelled)'
+  const { data, error: currentError } = await supabase
     .from('event_responders')
-    .select('status, event:events!inner(status)')
+    .select(rowSelect)
     .eq('id', input.assignmentId)
     .maybeSingle()
+
+  type NestedEvent = { status: EventStatus; is_cancelled?: boolean }
+  type LockRow = {
+    status: ParticipationStatus
+    finalized_at?: string | null
+    event?: NestedEvent | NestedEvent[] | null
+  }
+  const current = data as unknown as LockRow | null
 
   if (currentError) {
     return { ok: false, error: RESPONDER_FILL_NETWORK_ERROR }
@@ -574,22 +595,33 @@ async function saveParticipation(input: {
   }
 
   const complete = input.status === 'done'
-  const participationStatus = current.status as ParticipationStatus
-  type NestedEvent = { status: EventStatus }
-  const nestedEvent = (current as { event?: NestedEvent | NestedEvent[] | null }).event
+  const participationStatus = current.status
+  const finalizedAt = current.finalized_at ?? null
+  const nestedEvent = current.event
   const resolvedEvent = Array.isArray(nestedEvent) ? nestedEvent[0] : nestedEvent
   const eventStatusRaw = resolvedEvent?.status
+  const eventCancelled = resolvedEvent?.is_cancelled ?? false
   const gate = gateResponderFillWrite({
     complete,
     participationStatus,
     eventStatus: eventStatusRaw,
+    finalizedAt,
+    eventCancelled,
   })
   if (gate === 'already_complete') {
     return { ok: true, eventStatus: eventStatusRaw ?? null }
   }
   if (gate === 'locked') {
-    return { ok: false, error: RESPONDER_FILL_LOCKED_ERROR }
+    return {
+      ok: false,
+      error:
+        participationStatus === 'done' && finalizedAt
+          ? RESPONDER_FILL_WINDOW_CLOSED_ERROR
+          : RESPONDER_FILL_LOCKED_ERROR,
+    }
   }
+
+  const editingFinished = participationStatus === 'done'
 
   const fieldWrite = {
     vehicle_plate: plateNumberForSave(input.draft.vehicle_plate),
@@ -601,12 +633,13 @@ async function saveParticipation(input: {
     updated_at: new Date().toISOString(),
   }
 
-  // Keep status writable until plates are saved — RLS blocks plate writes after done.
+  // The first finish writes in_progress so plates can be saved before done.
+  // A report already inside the 12-hour window stays done; plate writes are open then.
   const { data: updated, error } = await supabase
     .from('event_responders')
     .update({
       ...fieldWrite,
-      status: 'in_progress',
+      status: editingFinished ? 'done' : 'in_progress',
     })
     .eq('id', input.assignmentId)
     .select('id')
@@ -619,6 +652,9 @@ async function saveParticipation(input: {
     return { ok: false, error: RESPONDER_FILL_NETWORK_ERROR }
   }
   if (!updated) {
+    if (editingFinished) {
+      return { ok: false, error: RESPONDER_FILL_WINDOW_CLOSED_ERROR }
+    }
     if (complete && (await participationIsDone(input.assignmentId))) {
       return { ok: true, eventStatus: await refreshEventStatus(input.eventId) }
     }

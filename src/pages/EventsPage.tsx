@@ -1143,6 +1143,7 @@ function MineLoggedList({
 function mineFillLabel(
   event: EventListItem,
   mineStatus: ParticipationStatus | null,
+  userId?: string,
 ): string | null {
   if (!mineStatus) return null
   if (event.origin === 'shift') {
@@ -1156,7 +1157,11 @@ function mineFillLabel(
       treated_count: event.shared_treated?.length ?? 0,
     })
   }
-  return mineFillCtaLabel(mineStatus)
+  const mine = event.responders.find((row) => row.responder_id === userId)
+  return mineFillCtaLabel(mineStatus, {
+    finalizedAt: mine?.finalized_at ?? null,
+    eventCancelled: event.is_cancelled,
+  })
 }
 
 function EventCards({
@@ -1186,7 +1191,7 @@ function EventCards({
         if (block.kind === 'shift') {
           const groupedCards = block.events.map((event) => {
             const mineStatus = userId ? ownParticipation(event, userId) : null
-            const fillLabel = mineFillLabel(event, mineStatus)
+            const fillLabel = mineFillLabel(event, mineStatus, userId)
             return (
               <EventCard
                 key={event.id}
@@ -1242,7 +1247,7 @@ function EventCards({
         }
         const event = block.event
         const mineStatus = userId ? ownParticipation(event, userId) : null
-        const fillLabel = mineFillLabel(event, mineStatus)
+        const fillLabel = mineFillLabel(event, mineStatus, userId)
         return (
           <EventCard
             key={event.id}

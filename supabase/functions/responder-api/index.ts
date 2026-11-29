@@ -7,6 +7,10 @@ import {
 } from "../_shared/cors.ts";
 import { sha256Hex, randomTrackToken } from "../_shared/partnerCrypto.ts";
 import { isPrelaunchBlocked, PRELAUNCH_BLOCKED_MESSAGE } from "../_shared/prelaunch.ts";
+import {
+  finishedLogStillEditable,
+  WINDOW_CLOSED_ERROR,
+} from "../_shared/responderLogEditWindow.ts";
 
 const ALLOW_HEADERS =
   "authorization, x-client-info, apikey, content-type, x-yahpaz-partner-token";
@@ -225,6 +229,7 @@ type Assignment = {
   event_id: string;
   responder_id: string;
   status: string;
+  finalized_at: string | null;
   vehicle_plate: string | null;
   odometer_start: number | null;
   odometer_end: number | null;
@@ -258,7 +263,7 @@ async function loadAssignment(
     .from("event_responders")
     .select(
       `
-      id, event_id, responder_id, status, vehicle_plate, odometer_start, odometer_end,
+      id, event_id, responder_id, status, finalized_at, vehicle_plate, odometer_start, odometer_end,
       route, treatment_detail, treatment_notes, total_km, ended_at,
       event:events!inner(
         id, origin, status, is_cancelled, event_date, police_event_id,
@@ -304,9 +309,20 @@ function standaloneOrError(
   if (forWrite && assignment.event.is_cancelled && !options.allowCancelled) {
     return json(400, { error: "האירוע בוטל.", code: "cancelled" });
   }
-  if (forWrite && (assignment.status === "done" || assignment.event.status === "done")) {
+  const windowOpen = finishedLogStillEditable({
+    status: assignment.status,
+    finalizedAt: assignment.finalized_at,
+    eventCancelled: Boolean(assignment.event.is_cancelled),
+  });
+  if (
+    forWrite &&
+    !windowOpen &&
+    (assignment.status === "done" || assignment.event.status === "done")
+  ) {
     return json(400, {
-      error: "לא ניתן לערוך דיווח שהושלם. רק אחמ״ש יכול לערוך.",
+      error: assignment.status === "done"
+        ? WINDOW_CLOSED_ERROR
+        : "לא ניתן לערוך דיווח שהושלם. רק אחמ״ש יכול לערוך.",
       code: "locked",
     });
   }
@@ -675,7 +691,7 @@ async function handleSave(
     return json(400, { error: "קילומטרים חייבים להיות מספר." });
   }
 
-  const nextStatus = mode === "complete" ? "done" : "in_progress";
+  const nextStatus = assignment.status === "done" || mode === "complete" ? "done" : "in_progress";
   const { data: updated, error } = await admin
     .from("event_responders")
     .update({

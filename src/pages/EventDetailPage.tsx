@@ -620,6 +620,12 @@ export function EventDetailPage({
               <div className="stack-4">
                 {event.responders.map((responder) => {
                   const isViewer = responder.responder_id === user?.id
+                  const ownFillLabel = isViewer
+                    ? mineFillCtaLabel(responder.status, {
+                        finalizedAt: responder.finalized_at ?? null,
+                        eventCancelled: event.is_cancelled,
+                      })
+                    : null
                   return (
                     <ResponderCard
                       key={responder.id}
@@ -631,15 +637,13 @@ export function EventDetailPage({
                       })}
                       onFillOwn={
                         isViewer &&
-                        responder.status !== 'done' &&
+                        ownFillLabel &&
                         onFillOwn &&
                         eventReleasedFromEvent(event)
                           ? onFillOwn
                           : undefined
                       }
-                      fillLabel={
-                        isViewer ? (mineFillCtaLabel(responder.status) ?? undefined) : undefined
-                      }
+                      fillLabel={ownFillLabel ?? undefined}
                       onEditLeadFields={
                         onEditLeadFields
                           ? () => requestLeadFieldsEdit(responder.responder_id)

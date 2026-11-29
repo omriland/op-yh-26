@@ -121,6 +121,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 | Finish note minimum 25 characters | responder | ✅ | ✅ | ❌ | Android: TREATMENT_DETAIL_MIN_ERROR; no 25-char check in iPhone |
 | "סיימת לתעד" when lead KM missing | responder, lead | ✅ | ✅ | ✅ | |
 | Document before lead enters KM | responder | ✅ | ✅ | ✅ | |
+| Edit own finished report for 12 hours | responder | ✅ | ❌ | ❌ | Web 2026-11-29. Clock starts at the first סיום דיווח and does not move. Android source has the same window and is not in a release yet. iPhone unchanged. |
 | Missing-KM alerts and reminders for lead | lead | ✅ | ✅ | ✅ | |
 
 ## Shifts (משמרות)
@@ -212,6 +213,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 
 ## Change log
 
+- 2026-11-29: web: a volunteer can edit their own finished report for 12 hours after the first time they finished it. The Android source has the same window and is not published. iPhone unchanged.
 - 2026-11-27: web: a shift lead can delete a shift they created while nothing is logged on it.
 - 2026-11-27: web: the crew can choose the event אחמ״ש while logging a shift event.
 - 2026-11-27: web: העשרות (comments) on the event page, with a gold mark anyone who sees the event can set.

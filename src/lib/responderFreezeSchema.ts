@@ -1,3 +1,4 @@
+import { withFinalizedAt } from './responderLogEditColumn'
 import { supabase } from './supabase'
 
 /**
@@ -33,7 +34,7 @@ export function hasResponderFreezeColumns(): Promise<boolean> {
 /** Resolve the freeze token in a select, probing the schema once per session. */
 export async function withResponderFreeze(select: string): Promise<string> {
   const columns = (await hasResponderFreezeColumns()) ? COLUMNS : ''
-  return select.split(RESPONDER_FREEZE_FIELDS).join(columns)
+  return withFinalizedAt(select.split(RESPONDER_FREEZE_FIELDS).join(columns))
 }
 
 export function resetResponderFreezeProbe(): void {
