@@ -50,6 +50,7 @@ on:
       - "supabase/migrations/20261127120000_lead_delete_own_shift.sql"
       - "supabase/migrations/20261127121000_shift_born_event_lead.sql"
       - "supabase/migrations/20261127122000_event_enrichments.sql"
+      - "supabase/migrations/20261129120000_responder_log_edit_window.sql"
       - ".github/workflows/deploy-edge-functions.yml"
   workflow_dispatch:
 
@@ -312,6 +313,15 @@ jobs:
         run: |
           supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
             -f supabase/migrations/20261127120000_lead_delete_own_shift.sql
+      - name: Apply responder log edit window
+        # After every replay. Adds finalized_at and replaces the volunteer
+        # update policy. No earlier file writes that policy back.
+        if: ${{ !cancelled() && steps.creds.outputs.present == 'true' }}
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
+            -f supabase/migrations/20261129120000_responder_log_edit_window.sql
       - name: Deploy functions
         if: steps.creds.outputs.present == 'true'
         env:

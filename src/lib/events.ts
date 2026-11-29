@@ -8,6 +8,7 @@ import { searchQueryVariants } from './searchQuery'
 import type { EventOrigin } from './shiftBornEvents'
 import { supabase } from './supabase'
 import { RESPONDER_FREEZE_FIELDS, withResponderFreeze } from './responderFreezeSchema'
+import { RESPONDER_FINALIZED_AT_FIELD } from './responderLogEditColumn'
 import type { ResponderVehicleRow } from './responderVehicle'
 import type { EventStatus, ParticipationStatus } from './status'
 import {
@@ -25,6 +26,7 @@ export type EventResponderSummary = {
   responder_id: string
   status: ParticipationStatus
   fill_completable_at?: string | null
+  finalized_at?: string | null
   total_km: number | null
   started_at: string | null
   ended_at: string | null
@@ -116,6 +118,7 @@ export const EVENT_LIST_SELECT = `
     id,
     responder_id,
     status,
+    ${RESPONDER_FINALIZED_AT_FIELD}
     fill_completable_at,
     total_km,
     started_at,
@@ -319,6 +322,7 @@ export type EventResponderDetail = {
   emergency_means: boolean
   treatment_notes: string | null
   status: ParticipationStatus
+  finalized_at?: string | null
   frozen_over_60km?: boolean
   frozen_suspicious_duplicate?: boolean
   profile: { full_name: string; callsign: string; vehicles?: ResponderVehicleRow[] | null } | null
@@ -393,6 +397,7 @@ const EVENT_DETAIL_SELECT = `
     id, responder_id, started_at, ended_at, vehicle_plate, total_km,
     odometer_start, odometer_end, route, treatment_detail, emergency_means,
     treatment_notes, status,
+    ${RESPONDER_FINALIZED_AT_FIELD}
     ${RESPONDER_FREEZE_FIELDS}
     profile:profiles(full_name, callsign, vehicles(archived)),
     treated:event_treated_vehicles(quantity, kind:vehicle_kinds(name)),
@@ -448,6 +453,7 @@ const EVENT_DETAIL_SELECT_NO_PLATES = `
     id, responder_id, started_at, ended_at, vehicle_plate, total_km,
     odometer_start, odometer_end, route, treatment_detail, emergency_means,
     treatment_notes, status,
+    ${RESPONDER_FINALIZED_AT_FIELD}
     ${RESPONDER_FREEZE_FIELDS}
     profile:profiles(full_name, callsign, vehicles(archived)),
     treated:event_treated_vehicles(quantity, kind:vehicle_kinds(name))

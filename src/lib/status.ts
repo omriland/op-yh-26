@@ -1,6 +1,7 @@
 /** Canonical status vocabulary — 05-rtl-language.md. Do not rephrase these labels. */
 
 import type { ShiftPhase } from './shiftWindow'
+import { canEditOwnFinalLog } from './responderLogEditWindow'
 
 export type EventStatus = 'draft' | 'in_progress' | 'partial' | 'done'
 export type ParticipationStatus = 'pending' | 'in_progress' | 'done'
@@ -197,8 +198,21 @@ export function mineInboxIsOpen(
 }
 
 /** Mine-list / own-card CTA after draft save vs first open. */
-export function mineFillCtaLabel(status: ParticipationStatus): string | null {
-  if (status === 'done') return null
+export function mineFillCtaLabel(
+  status: ParticipationStatus,
+  edit?: { finalizedAt: string | null; eventCancelled: boolean; now?: Date },
+): string | null {
+  if (status === 'done') {
+    if (!edit) return null
+    const open = canEditOwnFinalLog({
+      participationStatus: 'done',
+      finalizedAt: edit.finalizedAt,
+      eventStatus: 'done',
+      eventCancelled: edit.eventCancelled,
+      now: edit.now ?? new Date(),
+    })
+    return open ? 'עריכת הדיווח' : null
+  }
   if (status === 'in_progress') return 'המשך התיעוד'
   return 'השלמת התיעוד שלי'
 }

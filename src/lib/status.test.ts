@@ -8,6 +8,7 @@ import {
   leadEnteredStamp,
   leadKmPendingNote,
   mineInboxIsOpen,
+  mineFillCtaLabel,
   mineParticipationStamp,
   overlayMissingKmOnDoneStamp,
   reportingDocumentationStamp,
@@ -240,5 +241,39 @@ describe('leadEnteredStamp', () => {
       const stamp = leadEnteredStamp(count)
       expect(`${stamp.label}${stamp.caption}`).not.toContain('\u2014')
     }
+  })
+})
+
+describe('mineFillCtaLabel', () => {
+  const now = new Date('2026-11-29T16:00:00.000Z')
+
+  it('offers an edit while the 12 hours are still open', () => {
+    expect(
+      mineFillCtaLabel('done', {
+        finalizedAt: '2026-11-29T10:00:00.000Z',
+        eventCancelled: false,
+        now,
+      }),
+    ).toBe('עריכת הדיווח')
+  })
+
+  it('offers nothing once the 12 hours have passed', () => {
+    expect(
+      mineFillCtaLabel('done', {
+        finalizedAt: '2026-11-29T03:00:00.000Z',
+        eventCancelled: false,
+        now,
+      }),
+    ).toBeNull()
+  })
+
+  it('offers nothing for a finished report that has no clock', () => {
+    expect(
+      mineFillCtaLabel('done', {
+        finalizedAt: null,
+        eventCancelled: false,
+        now,
+      }),
+    ).toBeNull()
   })
 })
