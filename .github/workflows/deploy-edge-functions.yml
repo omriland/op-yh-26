@@ -48,6 +48,8 @@ on:
       - "supabase/migrations/20261124140000_joint_events.sql"
       - "supabase/migrations/20261125120000_profile_km_monthly.sql"
       - "supabase/migrations/20261127120000_lead_delete_own_shift.sql"
+      - "supabase/migrations/20261127121000_shift_born_event_lead.sql"
+      - "supabase/migrations/20261127122000_event_enrichments.sql"
       - ".github/workflows/deploy-edge-functions.yml"
   workflow_dispatch:
 
@@ -140,8 +142,19 @@ jobs:
           # list_unit_map_pins, and this file adds the pre-launch check to both.
           # Inert from 2026-10-31T22:01:00Z. Must land before the frontend and
           # before responder-fill / responder-api call is_prelaunch_blocked.
+          # It puts back the older list_shift_lead_profiles, which answers nobody
+          # on a shift crew, so the shift-born lead file runs in the same
+          # transaction and the crew's אחמ״ש list never goes missing mid-deploy.
+          {
+            echo 'begin;'
+            cat supabase/migrations/20261029180000_prelaunch_gate.sql
+            echo
+            cat supabase/migrations/20261127121000_shift_born_event_lead.sql
+            echo
+            echo 'commit;'
+          } > "$RUNNER_TEMP/prelaunch_gate_with_shift_born_lead.sql"
           supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
-            -f supabase/migrations/20261029180000_prelaunch_gate.sql
+            -f "$RUNNER_TEMP/prelaunch_gate_with_shift_born_lead.sql"
           # Right after 20261029180000, which recreates the profiles and
           # user_roles gate policies in their web-only form: this file withdraws
           # the own-row exception from the iOS and Android apps. Inert after launch.
@@ -184,7 +197,10 @@ jobs:
           # their own, they leave production on the old versions until the end of
           # this step: on 2026-11-24 that put two save_shift_born_event_fill
           # versions side by side and event saves failed during the deploy. So each
-          # runs in one transaction together with the live-shift file.
+          # runs in one transaction together with the live-shift file. The
+          # shift-born lead file follows in the same transaction: it drops the
+          # 12-argument save_shift_born_event_fill that the live-shift file puts
+          # back and restores the widened list_shift_lead_profiles.
           replay_with_live_shifts() {
             combined="$RUNNER_TEMP/$(basename "$1" .sql)_with_live_shifts.sql"
             {
@@ -192,6 +208,8 @@ jobs:
               cat "$1"
               echo
               cat supabase/migrations/20261122120000_shift_live_events.sql
+              echo
+              cat supabase/migrations/20261127121000_shift_born_event_lead.sql
               echo
               echo 'commit;'
             } > "$combined"
@@ -252,18 +270,36 @@ jobs:
           # Summary report and inactive volunteers RPCs, with the joint-events
           # counting applied in the same transaction.
           replay_with_joint_events supabase/migrations/20261124120000_summary_reports.sql
+          # העשרות on events: new table, policies and RPCs that no replay above
+          # recreates. Last, after 20261029120000, whose demo helpers its
+          # restrictive policy and RPCs call.
+          supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
+            -f supabase/migrations/20261127122000_event_enrichments.sql
       - name: Reapply live shifts migration
         # Safety net: runs even when a migration above failed, so production
         # always ends on the live-shift versions (the three replays that touch
         # them already run together with this file in one transaction). It must
         # stay after every replay of 20261102121000, 20261103100000 and
-        # 20261103180000.
+        # 20261103180000. The shift-born lead file (20261127121000) runs in the
+        # same transaction: the live-shift file recreates the 12-argument
+        # save_shift_born_event_fill, and without the lead file after it
+        # production would hold two overloads and RPC calls would be ambiguous.
+        # It also needs to come after 20261029180000, which restored the older
+        # list_shift_lead_profiles.
         if: ${{ !cancelled() && steps.creds.outputs.present == 'true' }}
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
+          {
+            echo 'begin;'
+            cat supabase/migrations/20261122120000_shift_live_events.sql
+            echo
+            cat supabase/migrations/20261127121000_shift_born_event_lead.sql
+            echo
+            echo 'commit;'
+          } > "$RUNNER_TEMP/live_shifts_with_shift_born_lead.sql"
           supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
-            -f supabase/migrations/20261122120000_shift_live_events.sql
+            -f "$RUNNER_TEMP/live_shifts_with_shift_born_lead.sql"
       - name: Apply lead shift delete migration
         # After "Reapply live shifts migration" and every replay above. It adds
         # shifts.created_by, its guard trigger and delete_shift_as_lead, and calls

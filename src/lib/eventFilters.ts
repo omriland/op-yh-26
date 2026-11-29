@@ -682,6 +682,24 @@ export function mineFilteredSections<T extends EventListItem>(
  * אחמ״ש choices taken from the events on screen (main and secondary leads), for a
  * viewer the lead list does not answer for (a plain responder on האירועים שלי).
  */
+/**
+ * The אחמ״ש choices the filter offers. Only leads and admins filter by the unit's
+ * whole lead list. Everyone else gets the leads on their own events: the list also
+ * answers shift crews (for the shift event report), which says nothing about what
+ * they should filter by.
+ */
+export function filterLeadOptions<Option>(input: {
+  unitLeads: readonly Option[]
+  ownEventLeads: readonly Option[]
+  roles: readonly string[]
+}): readonly Option[] {
+  const filtersByUnitList = ['shift_lead', 'admin', 'super_admin'].some((role) =>
+    input.roles.includes(role),
+  )
+  if (!filtersByUnitList) return input.ownEventLeads
+  return input.unitLeads.length > 0 ? input.unitLeads : input.ownEventLeads
+}
+
 export function leadOptionsFromEvents(
   events: readonly EventListItem[],
 ): { id: string; label: string }[] {

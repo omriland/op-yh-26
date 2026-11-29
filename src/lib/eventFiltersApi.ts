@@ -110,8 +110,8 @@ export type FilterLookups = {
 
 /** Options for אחמ״ש and סוג רכב. Archived kinds stay: old events still use them. */
 export async function fetchFilterLookups(): Promise<FilterLookups> {
-  // The lead list answers only for leads and admins; a responder gets nothing or an
-  // error, and האירועים שלי then offers the leads on their own events instead.
+  // The lead list answers leads, admins and shift crews. Which of them filter by it
+  // is filterLeadOptions' call; a failed read counts as an empty list.
   const [leads, kinds] = await Promise.all([
     fetchShiftLeadUsers().catch(() => []),
     supabase

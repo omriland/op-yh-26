@@ -835,6 +835,7 @@ export function EventsPage({
           }
           asCard={scope === 'unit' && asTable}
           leadFallback={mineLeadOptions}
+          viewerRoles={roles}
           rulesError={
             scope === 'mine' && mineRulesError
               ? { onRetry: () => setMineRulesRetry((count) => count + 1) }

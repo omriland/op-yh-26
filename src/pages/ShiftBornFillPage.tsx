@@ -39,7 +39,19 @@ import {
 } from '../lib/eventMedia'
 import { JointEventConfirmDialog } from '../components/events/JointEventConfirmDialog'
 import { JointEventLedgerRow } from '../components/events/JointEventLedgerRow'
-import { fetchSameDayPoliceEventIdRows, toJointEventRow } from '../lib/eventForm'
+import {
+  fetchSameDayPoliceEventIdRows,
+  fetchShiftLeadUsers,
+  toJointEventRow,
+  type AssignableUser,
+} from '../lib/eventForm'
+import { formatLeadPerson, mapSecondaryLeadRows } from '../lib/eventShiftLeads'
+import {
+  changeShiftBornLead,
+  followServerLeadWhenUntouched,
+  shiftBornLeadPickerOptions,
+  shiftLeadIdToSave,
+} from '../lib/shiftBornFillLead'
 import { JOINT_LOOKUP_FAILED_ERROR, jointConfirmKey, jointSaveDecision } from '../lib/jointEvents'
 import { EventSaveRulesDialog } from '../components/events/EventSaveRulesDialog'
 import {
@@ -137,10 +149,14 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
   /** The server copy as of the last load or save, and the version it carries. */
   const savedDraftRef = useRef<ShiftBornFillDraft | null>(null)
   const expectedAtRef = useRef<string | null>(null)
+  /** The main אחמ״ש the server holds, written into the device copy next to the edits. */
+  const serverLeadIdRef = useRef<string | undefined>(undefined)
   const stashLatest = useRef<(() => void) | null>(null)
   const stashTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [localSavedAt, setLocalSavedAt] = useState<number | null>(null)
   const [restoredFromDevice, setRestoredFromDevice] = useState(false)
+  /** People the אחמ״ש picker offers. Null until loaded, or when the list is not available. */
+  const [leadUsers, setLeadUsers] = useState<AssignableUser[] | null>(null)
 
   useEffect(() => {
     draftRef.current = draft
@@ -148,6 +164,10 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
   useEffect(() => {
     expectedAtRef.current = expectedAt
   }, [expectedAt])
+
+  useEffect(() => {
+    serverLeadIdRef.current = ctx?.event.shift_lead_id
+  }, [ctx])
 
   useEffect(() => {
     let active = true
@@ -210,6 +230,21 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eventId])
 
+  useEffect(() => {
+    if (loadState !== 'ready') return
+    let active = true
+    fetchShiftLeadUsers()
+      .then((people) => {
+        if (active) setLeadUsers(people)
+      })
+      .catch(() => {
+        if (active) setLeadUsers(null)
+      })
+    return () => {
+      active = false
+    }
+  }, [loadState])
+
   const assigned = Boolean(
     user && ctx?.event.responders.some((row) => row.responder_id === user.id),
   )
@@ -243,6 +278,7 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
       const stash: ShiftBornStash = {
         ...current,
         base_updated_at: expectedAtRef.current ?? undefined,
+        base_shift_lead_id: serverLeadIdRef.current,
       }
       stashFillDraft(SHIFT_BORN_STASH_SCOPE, eventId, stash, Date.now())
       setLocalSavedAt(Date.now())
@@ -457,6 +493,32 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
     else void onSave()
   }
 
+  /** After a save that moved the main אחמ״ש, show the new lead as the saved one. */
+  function applySavedShiftLead(chosenLeadId: string) {
+    setCtx((current) => {
+      if (!current) return current
+      const { event } = current
+      if (shiftLeadIdToSave(chosenLeadId, event.shift_lead_id) === null) return current
+      const picked = leadUsers?.find((person) => person.id === chosenLeadId)
+      if (!picked) return current
+      const next = changeShiftBornLead({
+        previousMainId: event.shift_lead_id,
+        previousMain: event.shift_lead ?? { full_name: '', callsign: '' },
+        nextMainId: chosenLeadId,
+        secondaries: mapSecondaryLeadRows(event.secondary_leads),
+      })
+      return {
+        ...current,
+        event: {
+          ...event,
+          shift_lead_id: next.mainId,
+          shift_lead: { full_name: picked.full_name, callsign: picked.callsign },
+          secondary_leads: next.secondaries,
+        },
+      }
+    })
+  }
+
   async function persist(complete: boolean, reopen = false) {
     if (!draft || !expectedAt) return
     if (await jointCheckStopsSave(persistAction(complete, reopen))) return false
@@ -466,6 +528,7 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
       draft,
       complete,
       reopen,
+      savedShiftLeadId: ctx?.event.shift_lead_id,
     })
     if (!result.ok) {
       show(result.error, 'alert')
@@ -478,6 +541,15 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
           // token so a deliberate re-save can win, keep their text, and say so.
           setCtx((current) => (current ? { ...current, ...next, draft: current.draft } : next))
           setEventTypeId(next.event.event_type_id ?? '')
+          setDraft((current) =>
+            current && ctx
+              ? followServerLeadWhenUntouched(
+                  current,
+                  ctx.event.shift_lead_id,
+                  next.event.shift_lead_id,
+                )
+              : current,
+          )
           setExpectedAt(next.expected_updated_at)
           setConflict(true)
         }
@@ -485,6 +557,7 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
       return false
     }
     savedDraftRef.current = draft
+    applySavedShiftLead(draft.shift_lead_id)
     setExpectedAt(result.updated_at)
     setConflict(false)
     // The save replaced the vehicle rows: link waiting photos, then re-read every link.
@@ -576,6 +649,14 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
   }
 
   const savedLabel = lastSavedByLabel(ctx.event.last_saved?.full_name)
+  const savedLead = ctx.event.shift_lead ?? undefined
+  const leadOptions = shiftBornLeadPickerOptions(
+    leadUsers ?? [],
+    ctx.event.shift_lead_id,
+    savedLead,
+  )
+  const leadPickerShown = (leadUsers?.length ?? 0) > 0
+  const leadChanged = shiftLeadIdToSave(draft.shift_lead_id, ctx.event.shift_lead_id) !== null
 
   return (
     <div className="responder-fill">
@@ -623,7 +704,26 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
             {isSuperAdmin ? null : (
               <LedgerRow label="סוג אירוע" value={ctx.event.event_type?.name ?? undefined} />
             )}
+            {leadPickerShown ? null : (
+              <LedgerRow label="אחמ״ש" value={formatLeadPerson(savedLead) || undefined} />
+            )}
           </Ledger>
+          {leadPickerShown ? (
+            <SelectField
+              label="אחמ״ש"
+              searchable
+              searchPlaceholder="חיפוש לפי שם או או״ק"
+              value={draft.shift_lead_id}
+              disabled={readOnly}
+              hint={
+                leadChanged && savedLead
+                  ? `${formatLeadPerson(savedLead)} יתווסף כאחמ״ש משני.`
+                  : 'לא חובה. ברירת המחדל היא אחמ״ש המשמרת.'
+              }
+              options={leadOptions}
+              onChange={(event) => patchDraft({ shift_lead_id: event.target.value })}
+            />
+          ) : null}
           {isSuperAdmin ? (
             <SelectField
               label="סוג אירוע"
