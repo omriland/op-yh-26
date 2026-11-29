@@ -16,7 +16,8 @@ import {
   type ShiftBornEventSummary,
   type ShiftDetail,
 } from '../lib/shifts'
-import { deleteShift } from '../lib/shiftForm'
+import { deleteShift, deleteShiftAsLead } from '../lib/shiftForm'
+import { getShiftDeleteAccess } from '../lib/shiftDelete'
 import { shiftRecordLogStatus } from '../lib/shiftLogStatus'
 import { formatDate, formatNumber, formatPlate, monoClass } from '../lib/format'
 import { Avatar } from '../components/ui/Avatar'
@@ -55,7 +56,7 @@ function bornSnapshot(event: ShiftBornEventSummary) {
     road_id: event.road_id,
     location: event.location,
     emergency_means: event.emergency_means,
-    treated_count: event.treated?.length ?? 0,
+    treated_count: (event.treated?.length ?? 0) + (event.treated_plates?.length ?? 0),
   }
 }
 
@@ -214,7 +215,7 @@ export function ShiftDetailPage({
   onDeleted,
   onOpenEvent,
 }: ShiftDetailPageProps) {
-  const { user } = useAuth()
+  const { user, roles } = useAuth()
   const freezeViewer = useFreezeViewer()
   const { show } = useToast()
   const [shift, setShift] = useState<ShiftDetail | null>(null)
@@ -337,11 +338,26 @@ export function ShiftDetailPage({
     setReloadCount((count) => count + 1)
   }
 
+  const viewerRole = isAdmin ? 'admin' : roles.includes('shift_lead') ? 'shift_lead' : null
+  const deleteAccess = getShiftDeleteAccess({
+    viewer: { id: user?.id ?? null, role: viewerRole },
+    shift,
+    activity: {
+      odometerStart: shift.odometer_start,
+      odometerEnd: shift.odometer_end,
+      shiftBornEvents: shift.born_events.map(bornSnapshot),
+      manualLinkedEventCount: shift.linked_events.length,
+    },
+  })
+
   async function confirmDeleteShift() {
     setDeleting(true)
-    const result = await deleteShift(shiftId)
+    const result = isAdmin ? await deleteShift(shiftId) : await deleteShiftAsLead(shiftId)
     setDeleting(false)
     if (!result.ok) {
+      // The refusal usually means someone logged data meanwhile: show the shift as it is now.
+      setConfirmDelete(false)
+      setReloadCount((count) => count + 1)
       show(result.error, 'alert')
       return
     }
@@ -438,17 +454,27 @@ export function ShiftDetailPage({
         <StampChip {...shiftStamp(shiftRecordLogStatus(shift), shiftWindowPhase(shift, new Date()))} header />
       </div>
 
-      {canEdit || isAdmin ? (
+      {canEdit || deleteAccess.kind !== 'hidden' ? (
         <div className="detail__actions">
           {canEdit ? (
             <Button variant="secondary" onClick={onEdit}>
               עריכה
             </Button>
           ) : null}
-          {isAdmin ? (
+          {deleteAccess.kind === 'allowed' ? (
             <Button variant="ghost" onClick={() => setConfirmDelete(true)}>
               מחיקה
             </Button>
+          ) : null}
+          {deleteAccess.kind === 'blocked' ? (
+            <>
+              <Button variant="ghost" disabled aria-describedby="shift-delete-blocked-reason">
+                מחיקה
+              </Button>
+              <p id="shift-delete-blocked-reason" className="t-caption text-muted">
+                {deleteAccess.reason}
+              </p>
+            </>
           ) : null}
         </div>
       ) : null}

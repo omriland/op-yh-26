@@ -18,12 +18,15 @@ export function eventToLogSnapshot(event: {
   treatment_notes: string | null
   road_id?: string | null
   location?: string | null
+  emergency_means?: boolean
   treated?: ReadonlyArray<{ quantity?: number | null }> | null
+  treated_plates?: ReadonlyArray<unknown> | null
   treated_count?: number
 }): ShiftBornEventSnapshot {
   const treated_count =
     event.treated_count ??
-    (event.treated ?? []).reduce((sum, row) => sum + (row.quantity ?? 0), 0)
+    (event.treated ?? []).reduce((sum, row) => sum + (row.quantity ?? 0), 0) +
+      (event.treated_plates?.length ?? 0)
   return {
     status: event.status,
     police_event_id: event.police_event_id,
@@ -31,6 +34,7 @@ export function eventToLogSnapshot(event: {
     treatment_notes: event.treatment_notes,
     road_id: event.road_id,
     location: event.location,
+    emergency_means: event.emergency_means,
     treated_count,
   }
 }
@@ -79,7 +83,9 @@ export function shiftRecordLogStatus(shift: {
     treatment_notes: string | null
     road_id?: string | null
     location?: string | null
+    emergency_means?: boolean
     treated?: ReadonlyArray<{ quantity?: number | null }> | null
+    treated_plates?: ReadonlyArray<unknown> | null
   }>
 }): ShiftStatus {
   return deriveShiftLogStatus({
