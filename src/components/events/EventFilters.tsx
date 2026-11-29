@@ -33,6 +33,7 @@ import {
   PERIOD_LABELS,
   activeRules,
   emptyRule,
+  filterLeadOptions,
   fieldDef,
   periodState,
   ruleError,
@@ -102,8 +103,10 @@ type EventFiltersProps = {
   /** Desktop table: the filter row is the list card's top band, as on the reference. */
   asCard?: boolean
   children?: ReactNode
-  /** אחמ״ש choices to use when the lead list answers with nobody (a responder on האירועים שלי). */
+  /** The אחמ״ש on the viewer's own events: all a responder on האירועים שלי filters by. */
   leadFallback?: { id: string; label: string }[]
+  /** The viewer's roles: only leads and admins filter by the unit's whole lead list. */
+  viewerRoles: readonly string[]
   /** The rule query failed: the list stays, and the row offers a retry. */
   rulesError?: { onRetry: () => void } | null
 }
@@ -166,6 +169,7 @@ export function EventFilters({
   asCard = false,
   children,
   leadFallback = EMPTY_OPTIONS,
+  viewerRoles,
   rulesError = null,
 }: EventFiltersProps) {
   const { show } = useToast()
@@ -179,10 +183,17 @@ export function EventFilters({
   const [rawLookups, setLookups] = useState<FilterLookups | null>(null)
   const lookups = useMemo(
     () =>
-      rawLookups && rawLookups.shiftLeads.length === 0 && leadFallback.length > 0
-        ? { ...rawLookups, shiftLeads: leadFallback }
-        : rawLookups,
-    [leadFallback, rawLookups],
+      rawLookups && {
+        ...rawLookups,
+        shiftLeads: [
+          ...filterLeadOptions({
+            unitLeads: rawLookups.shiftLeads,
+            ownEventLeads: leadFallback,
+            roles: viewerRoles,
+          }),
+        ],
+      },
+    [leadFallback, rawLookups, viewerRoles],
   )
   const [lookupsFailed, setLookupsFailed] = useState(false)
   const [lookupsRequested, setLookupsRequested] = useState(false)

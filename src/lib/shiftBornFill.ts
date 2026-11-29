@@ -6,7 +6,7 @@ import {
 } from './eventForm'
 import { shiftBornEventTypePatch } from './shiftEventTypeTotals'
 import { fetchEventDetail, type EventDetail } from './events'
-import { policeEventIdForInput } from './format'
+import { buildShiftBornFillRpcParams, followServerLeadWhenUntouched } from './shiftBornFillLead'
 import { refreshShiftLogStatus } from './shiftForm'
 import {
   COUNT_DECREASE_BLOCKED,
@@ -19,6 +19,11 @@ import { supabase } from './supabase'
 import { mapTreatedPlateRows, type TreatedPlate } from './treatedPlates'
 import { treatmentDetailCompleteError } from './treatmentDetail'
 
+/** The RPC refuses a chosen אחמ״ש who is inactive or lost the role. */
+const SHIFT_LEAD_CURRENT_INVALID_ERROR =
+  'לאחמ״ש הנוכחי של האירוע אין תפקיד אחמ״ש, ולכן אי אפשר להחליף אותו כאן. בחרו אותו שוב או פנו למנהל.'
+const SHIFT_LEAD_INVALID_ERROR = 'האחמ״ש שנבחר אינו פעיל או אינו בעל תפקיד אחמ״ש.'
+
 export type ShiftBornFillDraft = {
   police_event_id: string
   treatment_detail: string
@@ -27,6 +32,8 @@ export type ShiftBornFillDraft = {
   location: string
   treated: { vehicle_kind_id: string; quantity: number }[]
   treated_plates: TreatedPlate[]
+  /** The event's main אחמ״ש. Empty when the draft came from a place that does not show it. */
+  shift_lead_id: string
 }
 
 export type ShiftBornFillContext = {
@@ -67,8 +74,14 @@ export function shiftBornCompleteErrors(
   return errors
 }
 
-/** Device copy of the shared report, with the version the edits were typed over. */
-export type ShiftBornStash = ShiftBornFillDraft & { base_updated_at?: string }
+/**
+ * Device copy of the shared report, with the version the edits were typed over and
+ * the main אחמ״ש the server held then.
+ */
+export type ShiftBornStash = ShiftBornFillDraft & {
+  base_updated_at?: string
+  base_shift_lead_id?: string
+}
 
 /**
  * Prefer device edits over the server copy, but say when a teammate saved after
@@ -80,7 +93,18 @@ export function resolveShiftBornStash(
   stashed: ShiftBornStash | null,
 ): { draft: ShiftBornFillDraft; restored: boolean; serverMovedOn: boolean } {
   if (!stashed) return { draft: server.draft, restored: false, serverMovedOn: false }
-  const { base_updated_at: base, ...typed } = stashed
+  const { base_updated_at: base, base_shift_lead_id: baseLeadId, ...stashedFields } = stashed
+  // A device copy from before the lead field existed keeps the server's lead.
+  const withLead: ShiftBornFillDraft = {
+    ...stashedFields,
+    shift_lead_id: stashedFields.shift_lead_id ?? server.draft.shift_lead_id,
+  }
+  // A picker left alone follows a teammate's newer lead; restoring the old one
+  // would move the lead back on the next save.
+  const typed =
+    baseLeadId === undefined
+      ? withLead
+      : followServerLeadWhenUntouched(withLead, baseLeadId, server.draft.shift_lead_id)
   if (JSON.stringify(typed) === JSON.stringify(server.draft)) {
     return { draft: server.draft, restored: false, serverMovedOn: false }
   }
@@ -96,6 +120,7 @@ export function emptyShiftBornFillDraft(): ShiftBornFillDraft {
     location: '',
     treated: [],
     treated_plates: [],
+    shift_lead_id: '',
   }
 }
 
@@ -150,6 +175,7 @@ export function shiftBornEventFillRowsFrom(
         return [{ vehicle_kind_id: row.vehicle_kind_id, quantity: row.quantity }]
       }),
       treated_plates: mapTreatedPlateRows(event.treated_plates),
+      shift_lead_id: '',
     }
     return [
       {
@@ -199,6 +225,7 @@ export async function fetchShiftBornFillContext(
         quantity: row.quantity as number,
       })),
       treated_plates: mapTreatedPlateRows(plates),
+      shift_lead_id: event.shift_lead_id ?? '',
     },
   }
 }
@@ -210,6 +237,8 @@ export function shiftBornFillErrorMessage(message: string | undefined): string {
   if (message?.includes(SHIFT_BORN_TOO_EARLY)) return SHIFT_BORN_TOO_EARLY
   if (message?.includes(SHIFT_BORN_DONE_LOCKED)) return SHIFT_BORN_DONE_LOCKED
   if (message?.includes('אין הרשאה')) return 'אין הרשאה'
+  if (message?.includes(SHIFT_LEAD_CURRENT_INVALID_ERROR)) return SHIFT_LEAD_CURRENT_INVALID_ERROR
+  if (message?.includes(SHIFT_LEAD_INVALID_ERROR)) return SHIFT_LEAD_INVALID_ERROR
   if (message?.includes('יש לבחור סוג אירוע')) return 'יש לבחור סוג אירוע.'
   if (message?.includes(EVENT_DONE_NEEDS_END_ERROR)) return EVENT_DONE_NEEDS_END_ERROR
   if (message?.includes(EVENT_DONE_NEEDS_KM_ERROR)) return EVENT_DONE_NEEDS_KM_ERROR
@@ -223,21 +252,13 @@ export async function saveShiftBornEventFill(input: {
   draft: ShiftBornFillDraft
   complete: boolean
   reopen?: boolean
+  /** The main אחמ״ש the server holds now. */
+  savedShiftLeadId?: string | null
 }): Promise<{ ok: true; updated_at: string } | { ok: false; error: string }> {
-  const { data, error } = await supabase.rpc('save_shift_born_event_fill', {
-    p_event_id: input.eventId,
-    p_expected_updated_at: input.expectedUpdatedAt,
-    p_police_event_id: policeEventIdForInput(input.draft.police_event_id) || null,
-    p_road_id: input.draft.road_id.trim() || null,
-    p_location: input.draft.location,
-    p_treatment_detail: input.draft.treatment_detail,
-    p_emergency_means: false,
-    p_treatment_notes: input.draft.treatment_notes,
-    p_treated: input.draft.treated,
-    p_complete: input.complete,
-    p_plates: input.draft.treated_plates,
-    ...(input.reopen ? { p_reopen: true } : {}),
-  })
+  const { data, error } = await supabase.rpc(
+    'save_shift_born_event_fill',
+    buildShiftBornFillRpcParams(input),
+  )
 
   if (error) {
     return { ok: false, error: shiftBornFillErrorMessage(error.message) }
