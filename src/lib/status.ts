@@ -121,8 +121,42 @@ export function eventStatusTrailSteps(
   })
 }
 
-export function cancelledStamp(): StampDescriptor {
-  return { label: 'בוטל', tone: 'draft' }
+export const AWAITING_DOCUMENTATION_LABEL = 'ממתין לתיעוד'
+export const CANCELLED_AWAITING_DOCUMENTATION_LABEL = 'בוטל, ממתין לתיעוד'
+
+/**
+ * Cancelled stamp. A cancellation that still needs documentation keeps that
+ * need in the label, because בוטל alone hides ממתין לתיעוד.
+ */
+export function cancelledStamp(awaitingDocumentation = false): StampDescriptor {
+  return {
+    label: awaitingDocumentation ? CANCELLED_AWAITING_DOCUMENTATION_LABEL : 'בוטל',
+    tone: 'draft',
+  }
+}
+
+/**
+ * Surfaces that replace the status with בוטל when the event is cancelled.
+ * Waiting for documentation stays visible. Every other status stays בוטל.
+ */
+export function cancelledEventStamp(
+  documentation: StampDescriptor,
+  isCancelled: boolean,
+): StampDescriptor {
+  if (!isCancelled) return documentation
+  return cancelledStamp(documentation.label === AWAITING_DOCUMENTATION_LABEL)
+}
+
+/**
+ * Surfaces that already show the real status next to a בוטל mark.
+ * Only the waiting label changes, so הושלם and תועד חלקית stay as they are.
+ */
+export function withCancelledAwaitingDocumentation(
+  stamp: StampDescriptor,
+  isCancelled: boolean,
+): StampDescriptor {
+  if (!isCancelled || stamp.label !== AWAITING_DOCUMENTATION_LABEL) return stamp
+  return cancelledStamp(true)
 }
 
 export function participationStamp(status: ParticipationStatus, isViewer: boolean): StampDescriptor {

@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest'
 import {
   EVENT_FILTERS,
   EVENT_STATUS_ORDER,
+  AWAITING_LEAD_DETAILS_NOTE,
+  CANCELLED_AWAITING_DOCUMENTATION_LABEL,
+  cancelledEventStamp,
+  cancelledStamp,
   eventStamp,
   eventStatusTrailSteps,
-  AWAITING_LEAD_DETAILS_NOTE,
   leadEnteredStamp,
   leadKmPendingNote,
   mineInboxIsOpen,
@@ -14,6 +17,7 @@ import {
   reportingDocumentationStamp,
   shiftStamp,
   splitRespondersByParticipation,
+  withCancelledAwaitingDocumentation,
 } from './status'
 
 describe('shift status vocabulary', () => {
@@ -71,6 +75,38 @@ describe('event status vocabulary', () => {
       expect(row.tip).not.toMatch(/!/)
       expect(row.tip).not.toMatch(/אחמש/)
     }
+  })
+})
+
+describe('cancelled stamp while documentation is still open', () => {
+  it('keeps waiting for documentation on a cancelled event', () => {
+    expect(cancelledStamp(true)).toEqual({
+      label: CANCELLED_AWAITING_DOCUMENTATION_LABEL,
+      tone: 'draft',
+    })
+    expect(cancelledEventStamp(eventStamp('in_progress'), true).label).toBe(
+      'בוטל, ממתין לתיעוד',
+    )
+  })
+
+  it('stays בוטל when a cancelled event is no longer waiting for documentation', () => {
+    expect(cancelledStamp().label).toBe('בוטל')
+    expect(cancelledEventStamp(eventStamp('done'), true).label).toBe('בוטל')
+    expect(cancelledEventStamp(eventStamp('partial'), true).label).toBe('בוטל')
+  })
+
+  it('leaves a non-cancelled stamp unchanged', () => {
+    expect(cancelledEventStamp(eventStamp('in_progress'), false)).toEqual(eventStamp('in_progress'))
+  })
+
+  it('rewrites only the waiting label when the real status is already shown', () => {
+    expect(withCancelledAwaitingDocumentation(eventStamp('in_progress'), true).label).toBe(
+      'בוטל, ממתין לתיעוד',
+    )
+    expect(withCancelledAwaitingDocumentation(eventStamp('done'), true)).toEqual(eventStamp('done'))
+    expect(withCancelledAwaitingDocumentation(eventStamp('in_progress'), false)).toEqual(
+      eventStamp('in_progress'),
+    )
   })
 })
 

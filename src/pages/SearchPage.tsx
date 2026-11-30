@@ -16,7 +16,12 @@ import { chipsForFilter, isBlankQuery, removeChip, sectionOrder, type SearchChip
 import * as smartSearchApi from '../lib/smartSearchApi'
 import type { Interpretation } from '../lib/smartSearchApi'
 import { archiveCsv, eventsCsv, searchCsvFilename } from '../lib/smartSearchCsv'
-import { overlayMissingKmOnDoneStamp, viewerStamp, type StampDescriptor } from '../lib/status'
+import {
+  overlayMissingKmOnDoneStamp,
+  viewerStamp,
+  withCancelledAwaitingDocumentation,
+  type StampDescriptor,
+} from '../lib/status'
 import { useIsDesktop } from '../lib/useMediaQuery'
 import { EventCard } from '../components/events/EventCard'
 import { EventsTable } from '../components/events/EventsTable'
@@ -55,24 +60,30 @@ function countsOf(found: Results): SearchCounts {
 /** Same stamp as the unit events list. */
 function cardStamp(event: EventListItem, userId?: string): StampDescriptor {
   const missingKm = leadFacingMissingKm(event, userId)
+  let stamp: StampDescriptor
   if (event.origin === 'shift') {
-    const stamp = shiftBornFillStamp({
-      status: event.status,
-      police_event_id: event.police_event_id,
-      treatment_detail: event.treatment_detail,
-      treatment_notes: event.treatment_notes,
-      location: event.location,
-      road_id: event.road?.name,
-      treated_count: event.shared_treated?.length ?? 0,
-    })
-    return overlayMissingKmOnDoneStamp(stamp, missingKm)
+    stamp = overlayMissingKmOnDoneStamp(
+      shiftBornFillStamp({
+        status: event.status,
+        police_event_id: event.police_event_id,
+        treatment_detail: event.treatment_detail,
+        treatment_notes: event.treatment_notes,
+        location: event.location,
+        road_id: event.road?.name,
+        treated_count: event.shared_treated?.length ?? 0,
+      }),
+      missingKm,
+    )
+  } else {
+    const leadEntered = leadEnteredAwaitingStamp(event, userId)
+    stamp = leadEntered
+      ? leadEntered
+      : overlayMissingKmOnDoneStamp(
+          viewerStamp(event.status, ownParticipation(event, userId), ownResponderKm(event, userId)),
+          missingKm,
+        )
   }
-  const leadEntered = leadEnteredAwaitingStamp(event, userId)
-  if (leadEntered) return leadEntered
-  return overlayMissingKmOnDoneStamp(
-    viewerStamp(event.status, ownParticipation(event, userId), ownResponderKm(event, userId)),
-    missingKm,
-  )
+  return withCancelledAwaitingDocumentation(stamp, event.is_cancelled)
 }
 
 function SectionHead({ title, action }: { title: string; action?: ReactNode }) {
