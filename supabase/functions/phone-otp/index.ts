@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { installDatadogLogs } from "../_shared/datadogLog.ts";
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import {
   buildCorsHeaders,
@@ -6,6 +7,8 @@ import {
   runWithCors,
 } from "../_shared/cors.ts";
 import { buildOtpSmsMessage, otpSmsProvider } from "../_shared/otpSms.ts";
+
+installDatadogLogs("phone-otp");
 
 type OtpPurpose = "login_device" | "users_page";
 

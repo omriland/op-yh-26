@@ -73,6 +73,7 @@ import {
 } from './lib/fillTokenIntent'
 import { loadFillByToken } from './lib/responderFillToken'
 import { captureAppPageview } from './lib/posthog'
+import { startDatadogView } from './lib/datadog'
 import { appAnalyticsPath } from './lib/posthogAppPath'
 import { isAndroidDownloadPath } from './lib/androidDownload'
 import { isIosDownloadPath } from './lib/iosDownload'
@@ -556,7 +557,10 @@ function Gate() {
   )
 
   useEffect(() => {
-    if (analyticsPath) captureAppPageview(analyticsPath)
+    if (analyticsPath) {
+      captureAppPageview(analyticsPath)
+      startDatadogView(analyticsPath)
+    }
   }, [analyticsPath])
 
   const loginOtpClearedFor = useRef<string | null>(null)

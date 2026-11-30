@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { installDatadogLogs } from "../_shared/datadogLog.ts";
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import {
   buildCorsHeaders,
@@ -15,6 +16,8 @@ import {
   randomWebhookSecret,
   sha256Hex,
 } from "../_shared/partnerCrypto.ts";
+
+installDatadogLogs("partner-auth");
 
 const ALLOW_HEADERS =
   "authorization, x-client-info, apikey, content-type, x-yahpaz-partner-token";

@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { installDatadogLogs } from "../_shared/datadogLog.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import {
   buildCorsHeaders,
@@ -8,6 +9,8 @@ import {
 import { type AdminClient, deleteUserAccount, jwtSessionId } from "../_shared/deleteAccount.ts";
 import { deliverInvite } from "../_shared/inviteDelivery.ts";
 import { inviteExpiresAt, isInviteExpired, reusableInviteToken } from "../_shared/inviteTtl.ts";
+
+installDatadogLogs("admin-users");
 
 type AppRole = "admin" | "shift_lead" | "responder";
 

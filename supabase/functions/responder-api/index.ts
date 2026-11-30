@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { installDatadogLogs } from "../_shared/datadogLog.ts";
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import {
   buildCorsHeaders,
@@ -11,6 +12,8 @@ import {
   finishedLogStillEditable,
   WINDOW_CLOSED_ERROR,
 } from "../_shared/responderLogEditWindow.ts";
+
+installDatadogLogs("responder-api");
 
 const ALLOW_HEADERS =
   "authorization, x-client-info, apikey, content-type, x-yahpaz-partner-token";

@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { installDatadogLogs } from "../_shared/datadogLog.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import {
   buildCorsHeaders,
@@ -11,6 +12,8 @@ import {
   parsePlateScanResponse,
   plateScanRequestBody,
 } from "../_shared/plateScan.ts";
+
+installDatadogLogs("plate-scan");
 
 /**
  * Suggests licence plates seen in one event photo the caller just uploaded.

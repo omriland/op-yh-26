@@ -327,13 +327,14 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
-          for fn in admin-users delete-account phone-otp plate-scan send-email smart-search transcribe-feedback unit-broadcast user-feedback; do
+          for fn in admin-users delete-account phone-otp plate-scan privacy-policy send-email smart-search transcribe-feedback unit-broadcast user-feedback; do
             echo "Deploying $fn"
             supabase functions deploy "$fn" --project-ref rtvizpsfvtjowbimugns
           done
           # responder-fill load/save use the fill token, not a user JWT. Gateway
           # verify_jwt turns a stale "remember me" session into a fake expired link.
-          for fn in partner-auth responder-api responder-track ios-enroll responder-fill; do
+          # plate-lookup is called from the browser without a user JWT.
+          for fn in partner-auth responder-api responder-track ios-enroll plate-lookup responder-fill; do
             echo "Deploying $fn (--no-verify-jwt)"
             supabase functions deploy "$fn" --project-ref rtvizpsfvtjowbimugns --no-verify-jwt
           done

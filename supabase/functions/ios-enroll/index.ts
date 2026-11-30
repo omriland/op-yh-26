@@ -1,9 +1,12 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { installDatadogLogs } from "../_shared/datadogLog.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import {
   extractPlistXmlFromPkcs7Body,
   parseEnrollAttributes,
 } from "../_shared/iosEnrollPlist.ts";
+
+installDatadogLogs("ios-enroll");
 
 const PUBLIC_BASE =
   (Deno.env.get("IOS_ENROLL_PUBLIC_BASE") ?? "https://yahpz.com").replace(/\/+$/, "");

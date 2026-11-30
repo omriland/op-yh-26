@@ -4,7 +4,10 @@ import { PostHogErrorBoundary, PostHogProvider } from '@posthog/react'
 import './index.css'
 import './lib/bindAppViewport'
 import { POSTHOG_TOKEN, posthogOptions } from './lib/posthog'
+import { initDatadog } from './lib/datadog'
 import App from './App.tsx'
+
+initDatadog()
 
 const app = POSTHOG_TOKEN ? (
   <PostHogProvider apiKey={POSTHOG_TOKEN} options={posthogOptions}>
