@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { installDatadogLogs } from "../_shared/datadogLog.ts";
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import {
   buildCorsHeaders,
@@ -6,6 +7,8 @@ import {
   runWithCors,
 } from "../_shared/cors.ts";
 import { isPrelaunchBlocked, PRELAUNCH_BLOCKED_MESSAGE } from "../_shared/prelaunch.ts";
+
+installDatadogLogs("responder-track");
 
 type StartBody = { action: "start"; event_responder_ids: string[] };
 type StopBody = { action: "stop"; event_responder_ids: string[] };

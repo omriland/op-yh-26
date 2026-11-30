@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { installDatadogLogs } from "../_shared/datadogLog.ts";
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import {
   buildCorsHeaders,
@@ -12,6 +13,8 @@ import {
   summarizePushAttempts,
   type ApnsTokenRow,
 } from "../_shared/apns.ts";
+
+installDatadogLogs("unit-broadcast");
 
 type BroadcastChannel = "email" | "sms" | "both";
 type BroadcastAudience = "all" | "admins" | "shift_leads";

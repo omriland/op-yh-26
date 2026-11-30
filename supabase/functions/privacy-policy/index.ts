@@ -1,10 +1,13 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { installDatadogLogs } from "../_shared/datadogLog.ts";
 import {
   buildCorsHeaders,
   jsonResponse,
   runWithCors,
 } from "../_shared/cors.ts";
 import { verifyPrivacyPageToken } from "../_shared/privacyPageToken.ts";
+
+installDatadogLogs("privacy-policy");
 
 /**
  * Confirms an Android-minted /privacy?t= HMAC. Bare /privacy stays login-gated.

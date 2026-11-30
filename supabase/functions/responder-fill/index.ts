@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { installDatadogLogs } from "../_shared/datadogLog.ts";
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import {
   buildCorsHeaders,
@@ -33,6 +34,8 @@ import {
   resolveOwnPlates,
   subjectDigits,
 } from "../_shared/fillMedia.ts";
+
+installDatadogLogs("responder-fill");
 
 type LoadBody = { action: "load_by_token"; fill_token: string };
 type TreatedPlateDraft = {

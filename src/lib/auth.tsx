@@ -34,6 +34,7 @@ import {
 } from './rolePreviewStash'
 import { parseAvailabilityStatus, type AvailabilityStatus } from './availability'
 import { captureEvent, identifyPosthogUser, resetPosthogUser } from './posthog'
+import { identifyDatadogUser, resetDatadogUser } from './datadog'
 import { shouldClearInviteOnPasswordSignIn } from './adminUserStatus'
 import { passwordStrengthError } from './passwordRules'
 import {
@@ -403,6 +404,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       callsign: profile?.callsign,
       roles: visibleRoles,
     })
+    identifyDatadogUser({ userId: session.user.id, roles: visibleRoles })
   }, [loading, session, profile, visibleRoles, impersonationTick, rolePreviewTick])
 
   const signIn = useCallback(async (email: string, password: string) => {
@@ -556,6 +558,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clearPasswordSetupIntent()
     setPasswordSetupReason(null)
     resetPosthogUser()
+    resetDatadogUser()
     // This device only. A global sign-out would also end the member's other
     // devices (and the App Review reviewer's session on the shared demo account).
     await supabase.auth.signOut({ scope: 'local' })

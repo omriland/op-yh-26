@@ -3,6 +3,7 @@
 // Refuses a "view as" session, a super admin and the unit's last admin. The
 // App Review demo account gets a simulated success and nothing is deleted.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { installDatadogLogs } from "../_shared/datadogLog.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import {
   buildCorsHeaders,
@@ -15,6 +16,8 @@ import {
   isImpersonationSession,
   jwtSessionId,
 } from "../_shared/deleteAccount.ts";
+
+installDatadogLogs("delete-account");
 
 const IMPERSONATING_HEADER = "x-yahpaz-impersonating";
 const ALLOW_HEADERS =

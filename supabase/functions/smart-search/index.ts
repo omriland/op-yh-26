@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { installDatadogLogs } from "../_shared/datadogLog.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import {
   buildCorsHeaders,
@@ -13,6 +14,8 @@ import {
 import type { SmartSearchVocab } from "../_shared/smartSearchFilter.ts";
 import { openAiRequestBody, parseOpenAiFilter } from "../_shared/smartSearchOpenAi.ts";
 import { buildSmartSearchMessages, jerusalemToday } from "../_shared/smartSearchPrompt.ts";
+
+installDatadogLogs("smart-search");
 
 /**
  * Admin smart search: turns a sentence into a validated filter via OpenAI.

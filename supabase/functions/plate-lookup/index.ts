@@ -1,9 +1,13 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { installDatadogLogs } from "../_shared/datadogLog.ts";
 import {
   buildCorsHeaders,
   jsonResponse,
   runWithCors,
 } from "../_shared/cors.ts";
+
+installDatadogLogs("plate-lookup");
+
 
 /**
  * Proxy data.gov.il plate lookup — browsers cannot call data.gov.il directly (no CORS).

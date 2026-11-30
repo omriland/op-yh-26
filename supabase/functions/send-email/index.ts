@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { installDatadogLogs } from "../_shared/datadogLog.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import {
   buildCorsHeaders,
@@ -6,6 +7,8 @@ import {
   runWithCors,
 } from "../_shared/cors.ts";
 import { htmlToText, sendTransactionalEmail } from "../_shared/email.ts";
+
+installDatadogLogs("send-email");
 
 type SendBody = {
   user_id: string;

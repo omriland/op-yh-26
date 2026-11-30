@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { installDatadogLogs } from "../_shared/datadogLog.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import {
   buildCorsHeaders,
@@ -6,6 +7,8 @@ import {
   runWithCors,
 } from "../_shared/cors.ts";
 import { markFeedbackTreated } from "../_shared/feedbackMarkTreated.ts";
+
+installDatadogLogs("user-feedback");
 
 const SOPRANO_API_URL = "https://sec.soprano.co.il/";
 const IMPERSONATING_HEADER = "x-yahpaz-impersonating";
