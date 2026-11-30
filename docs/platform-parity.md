@@ -74,7 +74,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 | Calmer leaders' events tab | lead | — | 🔶 | — | 0.3.65 branch |
 | My events (האירועים שלי) | responder | ✅ | ✅ | ✅ | |
 | Search my events | responder | ✅ | ✅ | ✅ | |
-| Cancelled events marked | all | ✅ | ✅ | ✅ | |
+| Cancelled events marked | all | ✅ | ✅ | ✅ | Web: a cancelled event that still needs a report shows בוטל, ממתין לתיעוד. Lists still show הושלם and תועד חלקית. Android source has the same label and is not published. iPhone still shows בוטל. |
 | Delete an event (owner or admin) | lead, admin | ✅ | ✅ | ✅ | |
 
 ## Event create and edit
@@ -213,6 +213,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 
 ## Change log
 
+- 2026-11-30: web: a cancelled event that still needs a report shows בוטל, ממתין לתיעוד. Lists still show הושלם and תועד חלקית. Android source has the same label and is not published. iPhone unchanged.
 - 2026-11-29: web: a volunteer can edit their own finished report for 12 hours after the first time they finished it. The Android source has the same window and is not published. iPhone unchanged.
 - 2026-11-27: web: a shift lead can delete a shift they created while nothing is logged on it.
 - 2026-11-27: web: the crew can choose the event אחמ״ש while logging a shift event.

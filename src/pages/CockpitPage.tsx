@@ -38,7 +38,7 @@ import {
   todayJerusalem,
 } from '../lib/eventForm'
 import { monoClass } from '../lib/format'
-import { cancelledStamp, eventStamp } from '../lib/status'
+import { cancelledEventStamp, eventStamp } from '../lib/status'
 import { Button, IconButton } from '../components/ui/Button'
 import { NewEventButtonShell } from '../components/ui/NewEventButtonShell'
 import { AlertDialog } from '../components/ui/AlertDialog'
@@ -389,7 +389,7 @@ export function CockpitPage({ selectedEventId, onSelectEvent }: CockpitPageProps
           <ul className="cockpit__list">
             {reel.map((event) => {
               const current = event.id === selectedEventId
-              const stamp = event.is_cancelled ? cancelledStamp() : eventStamp(event.status)
+              const stamp = cancelledEventStamp(eventStamp(event.status), event.is_cancelled)
               const policeId = event.police_event_id?.trim()
               const detail = cockpitReelDetail(event)
               const lead = cockpitReelLead(event)

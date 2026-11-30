@@ -25,6 +25,7 @@ import { saveEventGeocodePin } from '../lib/cockpit'
 import { SYSTEM_DISTRICT_NAMES, isUrbanRoadName } from '../lib/systemDistricts'
 import { buildStaticMapUrl, eventMapCoords } from '../lib/staticMaps'
 import {
+  CANCELLED_AWAITING_DOCUMENTATION_LABEL,
   cancelledStamp,
   eventStamp,
   LEAD_ENTERED_LABEL,
@@ -34,6 +35,7 @@ import {
   mineParticipationStamp,
   overlayMissingKmOnDoneStamp,
   participationStamp,
+  withCancelledAwaitingDocumentation,
 } from '../lib/status'
 import { eventMissingLeadDoneDetails } from '../lib/eventStatus'
 import {
@@ -295,23 +297,27 @@ export function EventDetailPage({
     event.origin !== 'shift' && eventMissingLeadDoneDetails(event.ended_at)
   const mineLeadKmNote = leadKmPendingNote(mine, mineKm, event.origin, missingLeadDetails)
   const leadEntered = leadEnteredAwaitingStamp(event, user?.id)
-  const headerStamp =
+  const headerStamp = withCancelledAwaitingDocumentation(
     leadEntered ??
-    (event.origin === 'shift'
-      ? shiftBornFillStamp({
-          status: event.status,
-          police_event_id: event.police_event_id,
-          treatment_detail: event.treatment_detail,
-          treatment_notes: event.treatment_notes,
-          location: event.location,
-          treated_count: event.shared_treated?.length ?? 0,
-        })
-      : mine != null
-        ? mineParticipationStamp(mine, mineKm, { missingLeadDetails })
-        : overlayMissingKmOnDoneStamp(
-            eventStamp(event.status),
-            eventLead && eventHasMissingResponderKm(event),
-          ))
+      (event.origin === 'shift'
+        ? shiftBornFillStamp({
+            status: event.status,
+            police_event_id: event.police_event_id,
+            treatment_detail: event.treatment_detail,
+            treatment_notes: event.treatment_notes,
+            location: event.location,
+            treated_count: event.shared_treated?.length ?? 0,
+          })
+        : mine != null
+          ? mineParticipationStamp(mine, mineKm, { missingLeadDetails })
+          : overlayMissingKmOnDoneStamp(
+              eventStamp(event.status),
+              eventLead && eventHasMissingResponderKm(event),
+            )),
+    event.is_cancelled,
+  )
+  const showSeparateCancelled =
+    event.is_cancelled && headerStamp.label !== CANCELLED_AWAITING_DOCUMENTATION_LABEL
   const headerStampTip =
     headerStamp.label === 'תועד חלקית' || headerStamp.label === LEAD_ENTERED_LABEL
       ? partialStampHoverText(event, user?.id)
@@ -429,7 +435,7 @@ export function EventDetailPage({
           <p className="t-caption text-muted">{subLine.join(' · ')}</p>
         </div>
         <span className="event-stamps">
-          {event.is_cancelled ? <StampChip {...cancelledStamp()} header /> : null}
+          {showSeparateCancelled ? <StampChip {...cancelledStamp()} header /> : null}
           <StampWithNote
             {...headerStamp}
             header

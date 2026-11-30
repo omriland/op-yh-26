@@ -34,6 +34,7 @@ import {
   mineParticipationStamp,
   viewerStamp,
   overlayMissingKmOnDoneStamp,
+  withCancelledAwaitingDocumentation,
   type EventStatus,
   type ParticipationStatus,
   type StampDescriptor,
@@ -474,10 +475,11 @@ export function EventsPage({
     () => (event: EventListItem) => {
       const mine = ownParticipation(event, user?.id)
       const ownKm = ownResponderKm(event, user?.id)
+      let stamp: StampDescriptor
       if (scope === 'mine') {
         // Shift-born: shared documentation stamp — never סיימת לתעד / lead-KM waiting.
         if (event.origin === 'shift') {
-          return shiftBornFillStamp({
+          stamp = shiftBornFillStamp({
             status: event.status,
             police_event_id: event.police_event_id,
             treatment_detail: event.treatment_detail,
@@ -486,32 +488,36 @@ export function EventsPage({
             road_id: event.road?.name,
             treated_count: event.shared_treated?.length ?? 0,
           })
-        }
-        if (mine === 'done') {
-          return mineParticipationStamp(mine, ownKm, {
+        } else if (mine === 'done') {
+          stamp = mineParticipationStamp(mine, ownKm, {
             missingLeadDetails: mineLeadDetailsMissing(event),
           })
+        } else {
+          stamp = mineParticipationStamp(mine ?? 'pending', ownKm)
         }
-        return mineParticipationStamp(mine ?? 'pending', ownKm)
+      } else if (event.origin === 'shift') {
+        stamp = overlayMissingKmOnDoneStamp(
+          shiftBornFillStamp({
+            status: event.status,
+            police_event_id: event.police_event_id,
+            treatment_detail: event.treatment_detail,
+            treatment_notes: event.treatment_notes,
+            location: event.location,
+            road_id: event.road?.name,
+            treated_count: event.shared_treated?.length ?? 0,
+          }),
+          leadFacingMissingKm(event, user?.id),
+        )
+      } else {
+        const leadEntered = leadEnteredAwaitingStamp(event, user?.id)
+        stamp = leadEntered
+          ? leadEntered
+          : overlayMissingKmOnDoneStamp(
+              viewerStamp(event.status, mine, ownKm),
+              leadFacingMissingKm(event, user?.id),
+            )
       }
-      if (event.origin === 'shift') {
-        const stamp = shiftBornFillStamp({
-          status: event.status,
-          police_event_id: event.police_event_id,
-          treatment_detail: event.treatment_detail,
-          treatment_notes: event.treatment_notes,
-          location: event.location,
-          road_id: event.road?.name,
-          treated_count: event.shared_treated?.length ?? 0,
-        })
-        return overlayMissingKmOnDoneStamp(stamp, leadFacingMissingKm(event, user?.id))
-      }
-      const leadEntered = leadEnteredAwaitingStamp(event, user?.id)
-      if (leadEntered) return leadEntered
-      return overlayMissingKmOnDoneStamp(
-        viewerStamp(event.status, mine, ownKm),
-        leadFacingMissingKm(event, user?.id),
-      )
+      return withCancelledAwaitingDocumentation(stamp, event.is_cancelled)
     },
     [scope, user?.id],
   )
