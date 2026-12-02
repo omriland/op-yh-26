@@ -1,6 +1,11 @@
 # Yahpaz (יחפ״צ) — Project Memory
 
-Last updated: 2026-12-02 (מיקום הנת״צ column is live; documented event `סה״כ ק״מ` is live; creator can set another main אחמ״ש)
+Last updated: 2026-12-02 (empty shift-event delete, מיקום הנת״צ, and documented `סה״כ ק״מ`)
+
+## Empty shift-event delete (2026-12-02)
+
+- `delete_empty_shift_event` refused a shift lead who is not `shifts.shift_lead_id`, with `אין הרשאה למחוק אירוע שנוצר על ידי אחמ״ש אחר.`, before the empty check. A shift lead who is also on the crew could not delete an empty event on that shift. The product decision (Omri, 2026-12-02): deleting an empty shift event is allowed.
+- The other-lead refusal now also requires `not is_assigned_to_shift`. A shift lead who is neither on the crew nor the shift's lead is still refused. Non-empty events, events that are not live shift events, and `delete_event` are unchanged. Migration `supabase/migrations/20261202150000_delete_empty_shift_event_on_shift.sql`. The deploy workflow replays `20261122120000_shift_live_events.sql`, which puts the old body back, so this file runs again in that same transaction. **Already on** `rtvizpsfvtjowbimugns` (applied by hand 2026-12-02). The same replay would also leave the 13-argument `save_shift_born_event_fill` beside the 14-argument one; `.github/workflows/keep-one-shift-fill.sql` drops the 13-argument overload only when the 14-argument function is present.
 
 ## מיקום הנת״צ (2026-12-02)
 
