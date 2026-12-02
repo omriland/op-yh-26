@@ -138,6 +138,7 @@ describe('buildShiftBornFillRpcParams', () => {
     expect(params.p_event_id).toBe('e1')
     expect(params.p_expected_updated_at).toBe('t1')
     expect(params.p_location).toBe('מחלף שורק')
+    expect(params.p_on_site_patrol).toBe('')
     expect(params.p_complete).toBe(false)
     expect(params.p_emergency_means).toBe(false)
   })
@@ -182,6 +183,28 @@ describe('buildShiftBornFillRpcParams', () => {
       p_road_id: 'r1',
       p_complete: true,
     })
+  })
+
+  it('sends ניידת במקום trimmed, and cuts it to 16 characters', () => {
+    expect(
+      buildShiftBornFillRpcParams({
+        ...base,
+        draft: draft({ on_site_patrol: '  ניידת 4  ' }),
+      }).p_on_site_patrol,
+    ).toBe('ניידת 4')
+    expect(
+      buildShiftBornFillRpcParams({
+        ...base,
+        draft: draft({ on_site_patrol: 'א'.repeat(20) }),
+      }).p_on_site_patrol,
+    ).toBe('א'.repeat(16))
+  })
+
+  it('sends an empty ניידת במקום so clearing the field is stored', () => {
+    expect(
+      buildShiftBornFillRpcParams({ ...base, draft: draft({ on_site_patrol: '   ' }) })
+        .p_on_site_patrol,
+    ).toBe('')
   })
 
   it('adds p_reopen only when reopening', () => {

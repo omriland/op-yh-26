@@ -42,6 +42,8 @@ describe('isShiftBornEventEmpty', () => {
     expect(isShiftBornEventEmpty(snapshot({ treated_count: 1 }))).toBe(false)
     expect(isShiftBornEventEmpty(snapshot({ road_id: 'road-1' }))).toBe(false)
     expect(isShiftBornEventEmpty(snapshot({ location: 'צומת' }))).toBe(false)
+    expect(isShiftBornEventEmpty(snapshot({ on_site_patrol: 'ניידת 4' }))).toBe(false)
+    expect(isShiftBornEventEmpty(snapshot({ on_site_patrol: '   ' }))).toBe(true)
   })
 })
 

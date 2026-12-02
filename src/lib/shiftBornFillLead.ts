@@ -1,4 +1,5 @@
 import { policeEventIdForInput } from './format'
+import { onSitePatrolForSave } from './onSitePatrol'
 import {
   formatLeadPerson,
   reassignMainLeads,
@@ -61,6 +62,8 @@ export type ShiftBornFillRpcParams = {
   p_police_event_id: string | null
   p_road_id: string | null
   p_location: string
+  /** Trimmed text, or '' when the field is empty so a clear is stored. */
+  p_on_site_patrol: string
   p_treatment_detail: string
   p_emergency_means: false
   p_treatment_notes: string
@@ -90,6 +93,7 @@ export function buildShiftBornFillRpcParams(input: {
     p_police_event_id: policeEventIdForInput(draft.police_event_id) || null,
     p_road_id: draft.road_id.trim() || null,
     p_location: draft.location,
+    p_on_site_patrol: onSitePatrolForSave(draft.on_site_patrol),
     p_treatment_detail: draft.treatment_detail,
     p_emergency_means: false,
     p_treatment_notes: draft.treatment_notes,

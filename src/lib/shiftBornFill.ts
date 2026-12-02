@@ -17,6 +17,7 @@ import {
 import type { EventStatus } from './status'
 import { supabase } from './supabase'
 import { mapTreatedPlateRows, type TreatedPlate } from './treatedPlates'
+import { shouldRetryShiftBornSaveWithoutOnSitePatrol } from './onSitePatrol'
 import { treatmentDetailCompleteError } from './treatmentDetail'
 
 /** The RPC refuses a chosen אחמ״ש who is inactive or lost the role. */
@@ -30,6 +31,8 @@ export type ShiftBornFillDraft = {
   treatment_notes: string
   road_id: string
   location: string
+  /** ניידת במקום. Empty when the report does not show the field. */
+  on_site_patrol: string
   treated: { vehicle_kind_id: string; quantity: number }[]
   treated_plates: TreatedPlate[]
   /** The event's main אחמ״ש. Empty when the draft came from a place that does not show it. */
@@ -98,6 +101,8 @@ export function resolveShiftBornStash(
   const withLead: ShiftBornFillDraft = {
     ...stashedFields,
     shift_lead_id: stashedFields.shift_lead_id ?? server.draft.shift_lead_id,
+    // A device copy from before ניידת במקום keeps the server's text.
+    on_site_patrol: stashedFields.on_site_patrol ?? server.draft.on_site_patrol,
   }
   // A picker left alone follows a teammate's newer lead; restoring the old one
   // would move the lead back on the next save.
@@ -118,6 +123,7 @@ export function emptyShiftBornFillDraft(): ShiftBornFillDraft {
     treatment_notes: '',
     road_id: '',
     location: '',
+    on_site_patrol: '',
     treated: [],
     treated_plates: [],
     shift_lead_id: '',
@@ -148,6 +154,7 @@ export function shiftBornEventFillRowsFrom(
     treatment_notes: string | null
     road_id?: string | null
     location?: string | null
+    on_site_patrol?: string | null
     updated_at?: string | null
     event_type: { name: string } | null
     treated: ReadonlyArray<{ vehicle_kind_id?: string | null; quantity?: number | null }>
@@ -170,6 +177,7 @@ export function shiftBornEventFillRowsFrom(
       treatment_notes: event.treatment_notes ?? '',
       road_id: event.road_id ?? '',
       location: event.location ?? '',
+      on_site_patrol: event.on_site_patrol ?? '',
       treated: event.treated.flatMap((row) => {
         if (!row.vehicle_kind_id || !row.quantity || row.quantity <= 0) return []
         return [{ vehicle_kind_id: row.vehicle_kind_id, quantity: row.quantity }]
@@ -220,6 +228,7 @@ export async function fetchShiftBornFillContext(
       treatment_notes: event.treatment_notes ?? '',
       road_id: event.road_id ?? '',
       location: event.location ?? '',
+      on_site_patrol: event.on_site_patrol ?? '',
       treated: (treated ?? []).map((row) => ({
         vehicle_kind_id: row.vehicle_kind_id as string,
         quantity: row.quantity as number,
@@ -255,10 +264,19 @@ export async function saveShiftBornEventFill(input: {
   /** The main אחמ״ש the server holds now. */
   savedShiftLeadId?: string | null
 }): Promise<{ ok: true; updated_at: string } | { ok: false; error: string }> {
-  const { data, error } = await supabase.rpc(
-    'save_shift_born_event_fill',
-    buildShiftBornFillRpcParams(input),
-  )
+  const params = buildShiftBornFillRpcParams(input)
+  let { data, error } = await supabase.rpc('save_shift_born_event_fill', params)
+  if (
+    error &&
+    shouldRetryShiftBornSaveWithoutOnSitePatrol({
+      code: error.code,
+      message: error.message,
+      onSitePatrol: input.draft.on_site_patrol,
+    })
+  ) {
+    const { p_on_site_patrol: _omit, ...withoutPatrol } = params
+    ;({ data, error } = await supabase.rpc('save_shift_born_event_fill', withoutPatrol))
+  }
 
   if (error) {
     return { ok: false, error: shiftBornFillErrorMessage(error.message) }

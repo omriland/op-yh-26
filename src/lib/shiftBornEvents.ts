@@ -24,6 +24,7 @@ export type ShiftBornEventSnapshot = {
   treatment_notes: string | null
   road_id?: string | null
   location?: string | null
+  on_site_patrol?: string | null
   emergency_means?: boolean
   treated_count: number
 }
@@ -39,6 +40,7 @@ export function isShiftBornEventEmpty(event: ShiftBornEventSnapshot): boolean {
     blank(event.treatment_notes) &&
     blank(event.road_id) &&
     blank(event.location) &&
+    blank(event.on_site_patrol) &&
     !event.emergency_means &&
     event.treated_count <= 0
   )

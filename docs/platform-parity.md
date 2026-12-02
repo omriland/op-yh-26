@@ -140,6 +140,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 | Shift-born events: shared crew report | crew | ✅ | ✅ | ❌ | Android 0.3.51; iPhone only lists them |
 | Crew enters shift odometer | crew | ✅ | ✅ | ❌ | |
 | Choose the event אחמ״ש when logging a shift event | responder | ✅ | ❌ | ❌ | Web 2026-11-27; the old main אחמ״ש becomes a secondary |
+| ניידת במקום on a live-shift event | crew | ✅ | ❌ | ❌ | Web: optional text, 16 characters, on the shared report. Column `events.on_site_patrol`. Phones read the same table and do not show or write the field yet. |
 | Super admin reopens a responder log | super admin | ✅ | — | — | Web-only |
 
 ## Volunteer profile and availability
@@ -216,6 +217,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 
 ## Change log
 
+- 2026-12-02: web: ניידת במקום, optional short text on an event opened during a live shift. Android and iPhone do not show it. The column is on `events`, which the phones read.
 - 2026-12-02: web: a person on a shift can delete an empty event of that shift, including a shift lead who is on the crew but is not the shift's lead. A filled event stays. Android and iPhone have no live shift screen.
 - 2026-12-02: web: optional מיקום הנת״צ beside נת״צ on the regular event form, and on the event page when a value is saved. Phones do not have it. The database column is already live.
 - 2026-12-02: web: a documented event shows `סה״כ ק״מ` on the event page, including to a plain responder. Android and iPhone do not.

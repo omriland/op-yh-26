@@ -1,11 +1,16 @@
 # Yahpaz (יחפ״צ) — Project Memory
 
-Last updated: 2026-12-02 (empty shift-event delete, מיקום הנת״צ, and documented `סה״כ ק״מ`)
+Last updated: 2026-12-02 (ניידת במקום, empty shift-event delete, מיקום הנת״צ, documented `סה״כ ק״מ`)
+
+## ניידת במקום (2026-12-02)
+
+- Optional short text on an event opened during a live shift (a shift with hours). Label `ניידת במקום`. Column `events.on_site_patrol`, max 16 characters, same cap as `patrol_callsign_prefix`. Blank stores null. Shown on the shared report `תיעוד אירוע ממשמרת` (create, edit, and the read-only report) and on the live shift event row when it has a value. Not required to finish the report.
+- Migration `supabase/migrations/20261202150000_event_on_site_patrol.sql`. **Already on** `rtvizpsfvtjowbimugns` (applied by hand 2026-12-02), including the 14-argument `save_shift_born_event_fill`. Deploy Edge Functions runs that file in the same transaction as the shift replay, after the lead file that recreates the 13-argument save, so the commit leaves only the 14-argument function. Omitting `p_on_site_patrol` leaves the column unchanged, so a phone save does not clear it. Android and iPhone do not show or write the field until a phone release.
 
 ## Empty shift-event delete (2026-12-02)
 
 - `delete_empty_shift_event` refused a shift lead who is not `shifts.shift_lead_id`, with `אין הרשאה למחוק אירוע שנוצר על ידי אחמ״ש אחר.`, before the empty check. A shift lead who is also on the crew could not delete an empty event on that shift. The product decision (Omri, 2026-12-02): deleting an empty shift event is allowed.
-- The other-lead refusal now also requires `not is_assigned_to_shift`. A shift lead who is neither on the crew nor the shift's lead is still refused. Non-empty events, events that are not live shift events, and `delete_event` are unchanged. Migration `supabase/migrations/20261202150000_delete_empty_shift_event_on_shift.sql`. The deploy workflow replays `20261122120000_shift_live_events.sql`, which puts the old body back, so this file runs again in that same transaction. **Already on** `rtvizpsfvtjowbimugns` (applied by hand 2026-12-02). The same replay would also leave the 13-argument `save_shift_born_event_fill` beside the 14-argument one; `.github/workflows/keep-one-shift-fill.sql` drops the 13-argument overload only when the 14-argument function is present.
+- The other-lead refusal now also requires `not is_assigned_to_shift`. A shift lead who is neither on the crew nor the shift's lead is still refused. Non-empty events, events that are not live shift events, and `delete_event` are unchanged. Migration `supabase/migrations/20261202150000_delete_empty_shift_event_on_shift.sql`. The deploy workflow replays `20261122120000_shift_live_events.sql`, which puts the old body back, so this file runs again in that same transaction, after the on-site patrol file. **Already on** `rtvizpsfvtjowbimugns` (applied by hand 2026-12-02). `.github/workflows/keep-one-shift-fill.sql` still drops a leftover 13-argument `save_shift_born_event_fill` when the 14-argument function is present.
 
 ## מיקום הנת״צ (2026-12-02)
 

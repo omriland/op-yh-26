@@ -318,10 +318,16 @@ export function resolveShiftFormStash(
   let bornRestored = false
   const bornRows = server.bornRows.map((row) => {
     const typed = bornDrafts.find((item) => item.id === row.id)
-    if (!typed || JSON.stringify(typed.draft) === JSON.stringify(row.draft)) return row
+    if (!typed) return row
+    // A device copy from before ניידת במקום has no key: keep the server's text.
+    const typedDraft = {
+      ...typed.draft,
+      on_site_patrol: typed.draft.on_site_patrol ?? row.draft.on_site_patrol,
+    }
+    if (JSON.stringify(typedDraft) === JSON.stringify(row.draft)) return row
     bornRestored = true
     if (typed.base_updated_at !== row.expected_updated_at) bornMovedOn = true
-    return { ...row, draft: typed.draft }
+    return { ...row, draft: typedDraft }
   })
   if (!bornRestored && JSON.stringify(draft) === JSON.stringify(server.draft)) return unchanged
   return {

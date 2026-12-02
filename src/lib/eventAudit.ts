@@ -40,6 +40,7 @@ const FIELD_LABELS: Record<string, string> = {
   notes: 'הערות',
   road_id: 'כביש',
   location: 'מיקום',
+  on_site_patrol: 'ניידת במקום',
   status: 'סטטוס',
   created_at: 'נוצר',
   updated_at: 'עודכן',

@@ -4,6 +4,7 @@ import {
   isMissingEventTypeDetailColumn,
   isMissingStationColumn,
 } from './eventForm'
+import { isMissingOnSitePatrolColumn } from './onSitePatrol'
 import { addCalendarDays } from './mineListSections'
 import { searchQueryVariants } from './searchQuery'
 import type { EventOrigin } from './shiftBornEvents'
@@ -339,6 +340,8 @@ export type EventDetail = Omit<EventListItem, 'responders'> & {
   bus_lane: boolean
   bus_lane_location: string | null
   road_id: string | null
+  /** ניידת במקום. Absent until the column exists. */
+  on_site_patrol?: string | null
   location_lat: number | null
   location_lng: number | null
   location_pin_source: string | null
@@ -363,6 +366,7 @@ const EVENT_DETAIL_SELECT = `
   started_at,
   ended_at,
   location,
+  on_site_patrol,
   road_id,
   location_lat,
   location_lng,
@@ -391,6 +395,7 @@ const EVENT_DETAIL_SELECT = `
   shift:shifts!events_shift_id_fkey(
     shift_date,
     shift_kind,
+    starts_at,
     vehicle_type,
     personal_vehicle:vehicles!shifts_personal_vehicle_id_fkey(plate_number)
   ),
@@ -421,6 +426,7 @@ const EVENT_DETAIL_SELECT_NO_PLATES = `
   started_at,
   ended_at,
   location,
+  on_site_patrol,
   road_id,
   location_lat,
   location_lng,
@@ -449,6 +455,7 @@ const EVENT_DETAIL_SELECT_NO_PLATES = `
   shift:shifts!events_shift_id_fkey(
     shift_date,
     shift_kind,
+    starts_at,
     vehicle_type,
     personal_vehicle:vehicles!shifts_personal_vehicle_id_fkey(plate_number)
   ),
@@ -495,6 +502,7 @@ function normalizeEventDetail(raw: EventDetailRaw): EventDetail {
     station: raw.station ?? null,
     bus_lane: Boolean(raw.bus_lane),
     bus_lane_location: raw.bus_lane_location?.trim() || null,
+    on_site_patrol: raw.on_site_patrol ?? null,
     treated_plates,
     shared_plates: treated_plates,
     responders: (raw.responders ?? []).map((responder) => ({
@@ -517,7 +525,8 @@ export async function fetchEventDetail(eventId: string): Promise<EventDetail | n
     (isMissingBusLaneColumn(error) ||
       isMissingBusLaneLocationColumn(error) ||
       isMissingEventTypeDetailColumn(error) ||
-      isMissingStationColumn(error))
+      isMissingStationColumn(error) ||
+      isMissingOnSitePatrolColumn(error))
   ) {
     const retry = await supabase
       .from('events')
@@ -526,6 +535,7 @@ export async function fetchEventDetail(eventId: string): Promise<EventDetail | n
           .replace(/\n  event_type_detail,/, '')
           .replace(/\n  station,/, '')
           .replace(/\n  bus_lane_location,/, '')
+          .replace(/\n  on_site_patrol,/, '')
           .replace(/\n  bus_lane,/, ''),
       )
       .eq('id', eventId)
@@ -557,7 +567,8 @@ async function fetchEventDetailWithPlateQueries(eventId: string): Promise<EventD
     (isMissingBusLaneColumn(error) ||
       isMissingBusLaneLocationColumn(error) ||
       isMissingEventTypeDetailColumn(error) ||
-      isMissingStationColumn(error))
+      isMissingStationColumn(error) ||
+      isMissingOnSitePatrolColumn(error))
   ) {
     const retry = await supabase
       .from('events')
@@ -566,6 +577,7 @@ async function fetchEventDetailWithPlateQueries(eventId: string): Promise<EventD
           .replace(/\n  event_type_detail,/, '')
           .replace(/\n  station,/, '')
           .replace(/\n  bus_lane_location,/, '')
+          .replace(/\n  on_site_patrol,/, '')
           .replace(/\n  bus_lane,/, ''),
       )
       .eq('id', eventId)
