@@ -18,6 +18,7 @@ export function eventToLogSnapshot(event: {
   treatment_notes: string | null
   road_id?: string | null
   location?: string | null
+  on_site_patrol?: string | null
   emergency_means?: boolean
   treated?: ReadonlyArray<{ quantity?: number | null }> | null
   treated_plates?: ReadonlyArray<unknown> | null
@@ -34,6 +35,7 @@ export function eventToLogSnapshot(event: {
     treatment_notes: event.treatment_notes,
     road_id: event.road_id,
     location: event.location,
+    on_site_patrol: event.on_site_patrol,
     emergency_means: event.emergency_means,
     treated_count,
   }
@@ -83,6 +85,7 @@ export function shiftRecordLogStatus(shift: {
     treatment_notes: string | null
     road_id?: string | null
     location?: string | null
+    on_site_patrol?: string | null
     emergency_means?: boolean
     treated?: ReadonlyArray<{ quantity?: number | null }> | null
     treated_plates?: ReadonlyArray<unknown> | null

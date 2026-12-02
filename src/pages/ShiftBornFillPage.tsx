@@ -60,6 +60,7 @@ import {
   type SaveRuleIssue,
 } from '../lib/eventSaveRules'
 import { fetchEventPhotoCoverage, withPendingPhotoLinks } from '../lib/eventVehiclePhotos'
+import { ON_SITE_PATROL_LABEL, ON_SITE_PATROL_MAX_LENGTH, onSitePatrolForInput } from '../lib/onSitePatrol'
 import { treatmentDetailCounter } from '../lib/treatmentDetail'
 import { Button } from '../components/ui/Button'
 import { CounterStepper } from '../components/ui/CounterStepper'
@@ -759,6 +760,18 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
                 patchDraft({ police_event_id: policeEventIdForInput(event.target.value) })
               }
             />
+            {ctx.event.shift?.starts_at || (draft.on_site_patrol ?? '').trim() ? (
+              <TextField
+                label={ON_SITE_PATROL_LABEL}
+                maxLength={ON_SITE_PATROL_MAX_LENGTH}
+                autoComplete="off"
+                value={draft.on_site_patrol}
+                disabled={readOnly}
+                onChange={(event) =>
+                  patchDraft({ on_site_patrol: onSitePatrolForInput(event.target.value) })
+                }
+              />
+            ) : null}
             <SelectField
               label="כביש"
               searchable

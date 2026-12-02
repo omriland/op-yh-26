@@ -51,6 +51,7 @@ on:
       - "supabase/migrations/20261127121000_shift_born_event_lead.sql"
       - "supabase/migrations/20261127122000_event_enrichments.sql"
       - "supabase/migrations/20261129120000_responder_log_edit_window.sql"
+      - "supabase/migrations/20261202150000_event_on_site_patrol.sql"
       - ".github/workflows/deploy-edge-functions.yml"
   workflow_dispatch:
 
@@ -146,11 +147,15 @@ jobs:
           # It puts back the older list_shift_lead_profiles, which answers nobody
           # on a shift crew, so the shift-born lead file runs in the same
           # transaction and the crew's אחמ״ש list never goes missing mid-deploy.
+          # The on-site patrol file follows in that transaction: the lead file
+          # recreates the 13-argument save, and this one replaces it.
           {
             echo 'begin;'
             cat supabase/migrations/20261029180000_prelaunch_gate.sql
             echo
             cat supabase/migrations/20261127121000_shift_born_event_lead.sql
+            echo
+            cat supabase/migrations/20261202150000_event_on_site_patrol.sql
             echo
             echo 'commit;'
           } > "$RUNNER_TEMP/prelaunch_gate_with_shift_born_lead.sql"
@@ -211,6 +216,8 @@ jobs:
               cat supabase/migrations/20261122120000_shift_live_events.sql
               echo
               cat supabase/migrations/20261127121000_shift_born_event_lead.sql
+              echo
+              cat supabase/migrations/20261202150000_event_on_site_patrol.sql
               echo
               echo 'commit;'
             } > "$combined"
@@ -296,6 +303,8 @@ jobs:
             cat supabase/migrations/20261122120000_shift_live_events.sql
             echo
             cat supabase/migrations/20261127121000_shift_born_event_lead.sql
+            echo
+            cat supabase/migrations/20261202150000_event_on_site_patrol.sql
             echo
             echo 'commit;'
           } > "$RUNNER_TEMP/live_shifts_with_shift_born_lead.sql"

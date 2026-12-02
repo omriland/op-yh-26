@@ -1,6 +1,11 @@
 # Yahpaz (יחפ״צ) — Project Memory
 
-Last updated: 2026-11-24 (end odometer trip `(6 ק״מ סה״כ)` is live)
+Last updated: 2026-12-02 (ניידת במקום on live-shift events; migration not applied)
+
+## ניידת במקום (2026-12-02, branch only)
+
+- Optional short text on an event opened during a live shift (a shift with hours). Label `ניידת במקום`. Column `events.on_site_patrol`, max 16 characters, same cap as `patrol_callsign_prefix`. Blank stores null. Shown on the shared report `תיעוד אירוע ממשמרת` (create, edit, and the read-only report) and on the live shift event row when it has a value. Not required to finish the report.
+- Migration `supabase/migrations/20261202150000_event_on_site_patrol.sql`. Not applied to `rtvizpsfvtjowbimugns`. Listed last in Deploy Edge Functions so a merge applies it after the replays that recreate `save_shift_born_event_fill`. Omitting `p_on_site_patrol` leaves the column unchanged, so a phone save does not clear it. Android and iPhone do not show or write the field until a phone release.
 
 ## Feedback card titles (2026-11-09, branch only — not pushed/deployed)
 

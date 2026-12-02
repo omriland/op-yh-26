@@ -137,6 +137,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 | Shift-born events: shared crew report | crew | ✅ | ✅ | ❌ | Android 0.3.51; iPhone only lists them |
 | Crew enters shift odometer | crew | ✅ | ✅ | ❌ | |
 | Choose the event אחמ״ש when logging a shift event | responder | ✅ | ❌ | ❌ | Web 2026-11-27; the old main אחמ״ש becomes a secondary |
+| ניידת במקום on a live-shift event | crew | ✅ | ❌ | ❌ | Web: optional text, 16 characters, on the shared report. Column `events.on_site_patrol`. Phones read the same table and do not show or write the field yet. |
 | Super admin reopens a responder log | super admin | ✅ | — | — | Web-only |
 
 ## Volunteer profile and availability
@@ -213,6 +214,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 
 ## Change log
 
+- 2026-12-02: web: ניידת במקום, optional short text on an event opened during a live shift. Android and iPhone do not show it. The column is on `events`, which the phones read.
 - 2026-11-30: web: a cancelled event that still needs a report shows בוטל, ממתין לתיעוד. Lists still show הושלם and תועד חלקית. Android source has the same label and is not published. iPhone unchanged.
 - 2026-11-29: web: a volunteer can edit their own finished report for 12 hours after the first time they finished it. The Android source has the same window and is not published. iPhone unchanged.
 - 2026-11-27: web: a shift lead can delete a shift they created while nothing is logged on it.

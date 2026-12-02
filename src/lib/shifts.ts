@@ -2,6 +2,7 @@ import { addCalendarDays } from './mineListSections'
 import { searchQueryVariants } from './searchQuery'
 import { shiftRecordLogStatus } from './shiftLogStatus'
 import { supabase } from './supabase'
+import { isMissingOnSitePatrolColumn } from './onSitePatrol'
 import { RESPONDER_FREEZE_FIELDS, withResponderFreeze } from './responderFreezeSchema'
 import type { EventStatus, ShiftStatus } from './status'
 
@@ -58,6 +59,7 @@ export type ShiftBornEventSummary = {
   treatment_notes: string | null
   road_id: string | null
   location: string | null
+  on_site_patrol?: string | null
   emergency_means: boolean
   event_type: { name: string } | null
   last_saved: { full_name: string } | null
@@ -123,6 +125,7 @@ export const SHIFT_LIST_SELECT = `
     treatment_notes,
     road_id,
     location,
+    on_site_patrol,
     emergency_means,
     frozen_over_60km,
     frozen_suspicious_duplicate,
@@ -214,19 +217,27 @@ export function filterUnitShiftsForList(
   return sortShiftsByDateDesc(matched)
 }
 
+function withoutOnSitePatrol(select: string): string {
+  return select.replace('\n    on_site_patrol,', '')
+}
+
 /** Unit-wide list for shift-leads and admins; RLS narrows it for everyone else. */
 export async function fetchShifts(opts?: { limit?: number }): Promise<ShiftListItem[]> {
-  let query = supabase
-    .from('shifts')
-    .select(await withResponderFreeze(SHIFT_LIST_SELECT))
-    .order('shift_date', { ascending: false })
-    .order('created_at', { ascending: false })
-
-  if (opts?.limit != null) {
-    query = query.limit(opts.limit)
+  const full = await withResponderFreeze(SHIFT_LIST_SELECT)
+  const run = (select: string) => {
+    let query = supabase
+      .from('shifts')
+      .select(select)
+      .order('shift_date', { ascending: false })
+      .order('created_at', { ascending: false })
+    if (opts?.limit != null) query = query.limit(opts.limit)
+    return query
   }
 
-  const { data, error } = await query
+  let { data, error } = await run(full)
+  if (error && isMissingOnSitePatrolColumn(error)) {
+    ;({ data, error } = await run(withoutOnSitePatrol(full)))
+  }
 
   if (error) throw new Error(error.message)
   return (data ?? []) as unknown as ShiftListItem[]
@@ -244,13 +255,19 @@ export async function fetchShiftsByIds(ids: string[]): Promise<ShiftListItem[]> 
   }
 
   const rows: ShiftListItem[] = []
+  const full = await withResponderFreeze(SHIFT_LIST_SELECT)
   for (const chunk of chunks) {
-    const { data, error } = await supabase
-      .from('shifts')
-      .select(await withResponderFreeze(SHIFT_LIST_SELECT))
-      .in('id', chunk)
-      .order('shift_date', { ascending: false })
-      .order('created_at', { ascending: false })
+    const run = (select: string) =>
+      supabase
+        .from('shifts')
+        .select(select)
+        .in('id', chunk)
+        .order('shift_date', { ascending: false })
+        .order('created_at', { ascending: false })
+    let { data, error } = await run(full)
+    if (error && isMissingOnSitePatrolColumn(error)) {
+      ;({ data, error } = await run(withoutOnSitePatrol(full)))
+    }
 
     if (error) throw new Error(error.message)
     rows.push(...((data ?? []) as unknown as ShiftListItem[]))
@@ -288,11 +305,17 @@ export async function fetchMyShifts(userId: string): Promise<ShiftListItem[]> {
   const shiftIds = (assignments ?? []).map((row) => row.shift_id as string)
   if (shiftIds.length === 0) return []
 
-  const { data, error } = await supabase
-    .from('shifts')
-    .select(await withResponderFreeze(SHIFT_LIST_SELECT))
-    .in('id', shiftIds)
-    .order('shift_date', { ascending: false })
+  const full = await withResponderFreeze(SHIFT_LIST_SELECT)
+  const run = (select: string) =>
+    supabase
+      .from('shifts')
+      .select(select)
+      .in('id', shiftIds)
+      .order('shift_date', { ascending: false })
+  let { data, error } = await run(full)
+  if (error && isMissingOnSitePatrolColumn(error)) {
+    ;({ data, error } = await run(withoutOnSitePatrol(full)))
+  }
 
   if (error) throw new Error(error.message)
   return (data ?? []) as unknown as ShiftListItem[]
@@ -371,6 +394,7 @@ const SHIFT_DETAIL_SELECT = `
     treatment_notes,
     road_id,
     location,
+    on_site_patrol,
     emergency_means,
     updated_at,
     frozen_over_60km,
@@ -424,11 +448,17 @@ function isMissingCreatedByColumn(message: string): boolean {
 }
 
 export async function fetchShiftDetail(shiftId: string): Promise<ShiftDetail | null> {
-  let { data, error } = await selectShiftDetail(shiftId, SHIFT_DETAIL_SELECT)
+  let select = SHIFT_DETAIL_SELECT
+  let { data, error } = await selectShiftDetail(shiftId, select)
 
   if (error && isMissingCreatedByColumn(error.message)) {
-    const selectWithoutCreator = SHIFT_DETAIL_SELECT.replace('  created_by,\n', '')
-    ;({ data, error } = await selectShiftDetail(shiftId, selectWithoutCreator))
+    select = select.replace('  created_by,\n', '')
+    ;({ data, error } = await selectShiftDetail(shiftId, select))
+  }
+
+  if (error && isMissingOnSitePatrolColumn(error)) {
+    select = select.replace('\n    on_site_patrol,', '')
+    ;({ data, error } = await selectShiftDetail(shiftId, select))
   }
 
   if (error) throw new Error(error.message)

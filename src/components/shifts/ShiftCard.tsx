@@ -40,6 +40,7 @@ function bornSnapshot(event: ShiftBornEventSummary) {
     treatment_notes: event.treatment_notes,
     road_id: event.road_id,
     location: event.location,
+    on_site_patrol: event.on_site_patrol,
     treated_count: event.treated?.length ?? 0,
   }
 }

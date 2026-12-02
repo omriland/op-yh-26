@@ -27,6 +27,7 @@ import { EmptyState } from '../components/ui/EmptyState'
 import { Ledger, LedgerRow } from '../components/ui/Ledger'
 import { Skeleton } from '../components/ui/Skeleton'
 import { StampChip } from '../components/ui/StampChip'
+import { ON_SITE_PATROL_LABEL } from '../lib/onSitePatrol'
 import { crewCanEdit, shiftWindowPhase, type ShiftPhase } from '../lib/shiftWindow'
 import { canDeleteShiftEvent } from '../lib/currentShift'
 import { isShiftBornEventEmpty } from '../lib/shiftBornEvents'
@@ -55,6 +56,7 @@ function bornSnapshot(event: ShiftBornEventSummary) {
     treatment_notes: event.treatment_notes,
     road_id: event.road_id,
     location: event.location,
+    on_site_patrol: event.on_site_patrol,
     emergency_means: event.emergency_means,
     treated_count: (event.treated?.length ?? 0) + (event.treated_plates?.length ?? 0),
   }
@@ -173,6 +175,9 @@ function LiveShiftScreen({
                     <span className="t-caption text-muted">
                       {policeEventLabel(event.police_event_id)}
                       {event.location ? ` · ${event.location}` : ''}
+                      {event.on_site_patrol?.trim()
+                        ? ` · ${ON_SITE_PATROL_LABEL} ${event.on_site_patrol.trim()}`
+                        : ''}
                       {event.created_at ? ` · נפתח ב-${israelTime(event.created_at)}` : ''}
                     </span>
                   </button>

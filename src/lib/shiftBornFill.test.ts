@@ -44,6 +44,19 @@ describe('shiftBornCompleteErrors', () => {
     expect(longer.treatment_detail).toBeUndefined()
   })
 
+  it('does not require ניידת במקום', () => {
+    const errors = shiftBornCompleteErrors(
+      draft({
+        road_id: 'r1',
+        location: 'מחלף שורק',
+        treatment_detail: 'א'.repeat(25),
+        on_site_patrol: '',
+      }),
+    )
+    expect(errors).toEqual({})
+    expect(errors).not.toHaveProperty('on_site_patrol')
+  })
+
   it('allows a blank or short פירוט when the event is cancelled', () => {
     for (const treatment_detail of ['', '   ', 'בוטל', 'א'.repeat(24)]) {
       const errors = shiftBornCompleteErrors(
