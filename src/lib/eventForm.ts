@@ -71,6 +71,8 @@ export type LookupOption = { id: string; name: string; code?: string | null }
 export const OTHER_EVENT_TYPE_NAME = 'אחר'
 export const EVENT_TYPE_DETAIL_MAX_LENGTH = 80
 export const STATION_MAX_LENGTH = 80
+/** Optional מיקום הנת״צ, same short-text cap as תחנה and פירוט. */
+export const BUS_LANE_LOCATION_MAX_LENGTH = 80
 export const LEAD_KM_MAX_DIGITS = 3
 /** @deprecated Use PATROL_CALLSIGN_PREFIX_MAX_LENGTH / NUMBER. Kept for old tests. */
 export const PATROL_CALLSIGN_MAX_LENGTH = 16
@@ -116,6 +118,18 @@ export function stationForSave(input: {
   const trimmed = input.station.trim()
   if (!trimmed) return null
   return trimmed.slice(0, STATION_MAX_LENGTH)
+}
+
+/** Keep typed spaces; only the stored value is trimmed. */
+export function busLaneLocationForInput(raw: string): string {
+  return raw.slice(0, BUS_LANE_LOCATION_MAX_LENGTH)
+}
+
+/** Optional. Blank saves as null. Longer text is cut to the short-field cap. */
+export function busLaneLocationForSave(raw: string | null | undefined): string | null {
+  const trimmed = (raw ?? '').trim()
+  if (!trimmed) return null
+  return trimmed.slice(0, BUS_LANE_LOCATION_MAX_LENGTH)
 }
 
 export type AssignableUser = {
@@ -481,6 +495,8 @@ export type EventFormDraft = {
   is_cancelled: boolean
   /** נת״צ — event took place in a bus / public-transit lane. */
   bus_lane: boolean
+  /** Optional short place of the נת״צ. Empty on older stashes. */
+  bus_lane_location?: string
   /** Creator — not the last editor. Missing on older stashes. */
   shift_lead_id?: string
   shift_lead: { full_name: string; callsign: string }
@@ -639,6 +655,7 @@ export function emptyEventDraft(lead: {
     station: '',
     is_cancelled: false,
     bus_lane: false,
+    bus_lane_location: '',
     shift_lead_id: lead.id,
     shift_lead: { full_name: lead.full_name, callsign: lead.callsign },
     secondary_leads: [],
@@ -670,6 +687,7 @@ export function isAbandonedEmptyEventDraft(
   if (draft.event_type_detail.trim()) return false
   if ((draft.station ?? '').trim()) return false
   if (draft.bus_lane) return false
+  if ((draft.bus_lane_location ?? '').trim()) return false
   if ((draft.secondary_leads ?? []).length > 0) return false
   const originalLead = originalShiftLeadId?.trim() ?? ''
   const currentLead = draft.shift_lead_id?.trim() ?? ''
@@ -834,7 +852,20 @@ export function isMissingBusLaneColumn(error: {
   return (
     error?.code === '42703' ||
     error?.code === 'PGRST204' ||
-    /events\.bus_lane|column.*bus_lane/i.test(message)
+    /events\.bus_lane(?!_location)|column.*\bbus_lane\b(?!_location)/i.test(message)
+  )
+}
+
+/** PostgREST 42703 / PGRST204 when `events.bus_lane_location` has not been migrated yet. */
+export function isMissingBusLaneLocationColumn(error: {
+  code?: string
+  message?: string
+} | null): boolean {
+  const message = error?.message ?? ''
+  return (
+    error?.code === '42703' ||
+    error?.code === 'PGRST204' ||
+    /events\.bus_lane_location|column.*bus_lane_location/i.test(message)
   )
 }
 
@@ -884,6 +915,7 @@ function isMissingOptionalEventColumn(error: {
 } | null): boolean {
   return (
     isMissingBusLaneColumn(error) ||
+    isMissingBusLaneLocationColumn(error) ||
     isMissingEventTypeDetailColumn(error) ||
     isMissingStationColumn(error) ||
     isMissingEventCallsignTimeColumns(error)
@@ -896,6 +928,8 @@ function stripOptionalEventColumnsFromSelect(select: string): string {
     .replace(/\n  event_type_detail,/, '')
     .replace(', station', '')
     .replace(/\n  station,/, '')
+    .replace(', bus_lane_location', '')
+    .replace(/\n  bus_lane_location,/, '')
     .replace(', bus_lane', '')
     .replace(/\n  bus_lane,/, '')
     .replace(
@@ -909,6 +943,7 @@ function stripOptionalEventColumnsFromPayload<T extends Record<string, unknown>>
 ): Omit<
   T,
   | 'bus_lane'
+  | 'bus_lane_location'
   | 'event_type_detail'
   | 'station'
   | 'patrol_callsign_prefix'
@@ -918,6 +953,7 @@ function stripOptionalEventColumnsFromPayload<T extends Record<string, unknown>>
 > {
   const {
     bus_lane: _busLane,
+    bus_lane_location: _busLaneLocation,
     event_type_detail: _detail,
     station: _station,
     patrol_callsign_prefix: _prefix,
@@ -934,7 +970,7 @@ const EVENT_EDIT_SELECT = `
       patrol_callsign_prefix, patrol_callsign_number, started_at, ended_at,
       event_type_id, road_id, location, location_place_id, location_lat, location_lng,
       location_pin_source, location_pinned_at, location_pinned_by,
-      notes, event_type_detail, station, is_cancelled, bus_lane, shift_lead_id,
+      notes, event_type_detail, station, is_cancelled, bus_lane, bus_lane_location, shift_lead_id,
       shift_lead:profiles!events_shift_lead_id_fkey(full_name, callsign),
       ${EVENT_SECONDARY_LEADS_EMBED},
       responders:event_responders(
@@ -994,6 +1030,7 @@ export async function fetchEventForEdit(eventId: string): Promise<EventFormDraft
     station: string | null
     is_cancelled: boolean
     bus_lane: boolean
+    bus_lane_location?: string | null
     shift_lead_id: string | null
     shift_lead: { full_name: string; callsign: string } | null
     secondary_leads?: unknown
@@ -1047,6 +1084,7 @@ export async function fetchEventForEdit(eventId: string): Promise<EventFormDraft
     station: row.station ?? '',
     is_cancelled: row.is_cancelled ?? false,
     bus_lane: row.bus_lane ?? false,
+    bus_lane_location: row.bus_lane_location ?? '',
     shift_lead_id: row.shift_lead_id ?? undefined,
     shift_lead: row.shift_lead ?? { full_name: '—', callsign: '—' },
     secondary_leads: mapSecondaryLeadRows(row.secondary_leads),
@@ -1665,6 +1703,7 @@ export function eventPersistColumns(input: {
     }),
     is_cancelled: Boolean(draft.is_cancelled),
     bus_lane: Boolean(draft.bus_lane),
+    bus_lane_location: busLaneLocationForSave(draft.bus_lane_location),
     status: eventStatusForRowWriteBeforeResponders(deriveEventStatus(draft)),
   }
   if (draft.shift_lead_id) columns.shift_lead_id = mainLeadId

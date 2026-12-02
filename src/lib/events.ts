@@ -1,5 +1,6 @@
 import {
   isMissingBusLaneColumn,
+  isMissingBusLaneLocationColumn,
   isMissingEventTypeDetailColumn,
   isMissingStationColumn,
 } from './eventForm'
@@ -336,6 +337,7 @@ export type EventDetail = Omit<EventListItem, 'responders'> & {
   event_type_detail: string | null
   station: string | null
   bus_lane: boolean
+  bus_lane_location: string | null
   road_id: string | null
   location_lat: number | null
   location_lng: number | null
@@ -369,6 +371,7 @@ const EVENT_DETAIL_SELECT = `
   event_type_detail,
   station,
   bus_lane,
+  bus_lane_location,
   status,
   is_cancelled,
   origin,
@@ -426,6 +429,7 @@ const EVENT_DETAIL_SELECT_NO_PLATES = `
   event_type_detail,
   station,
   bus_lane,
+  bus_lane_location,
   status,
   is_cancelled,
   origin,
@@ -490,6 +494,7 @@ function normalizeEventDetail(raw: EventDetailRaw): EventDetail {
     event_type_detail: raw.event_type_detail ?? null,
     station: raw.station ?? null,
     bus_lane: Boolean(raw.bus_lane),
+    bus_lane_location: raw.bus_lane_location?.trim() || null,
     treated_plates,
     shared_plates: treated_plates,
     responders: (raw.responders ?? []).map((responder) => ({
@@ -510,6 +515,7 @@ export async function fetchEventDetail(eventId: string): Promise<EventDetail | n
   if (
     error &&
     (isMissingBusLaneColumn(error) ||
+      isMissingBusLaneLocationColumn(error) ||
       isMissingEventTypeDetailColumn(error) ||
       isMissingStationColumn(error))
   ) {
@@ -519,6 +525,7 @@ export async function fetchEventDetail(eventId: string): Promise<EventDetail | n
         detailSelect
           .replace(/\n  event_type_detail,/, '')
           .replace(/\n  station,/, '')
+          .replace(/\n  bus_lane_location,/, '')
           .replace(/\n  bus_lane,/, ''),
       )
       .eq('id', eventId)
@@ -548,6 +555,7 @@ async function fetchEventDetailWithPlateQueries(eventId: string): Promise<EventD
   if (
     error &&
     (isMissingBusLaneColumn(error) ||
+      isMissingBusLaneLocationColumn(error) ||
       isMissingEventTypeDetailColumn(error) ||
       isMissingStationColumn(error))
   ) {
@@ -557,6 +565,7 @@ async function fetchEventDetailWithPlateQueries(eventId: string): Promise<EventD
         detailSelect
           .replace(/\n  event_type_detail,/, '')
           .replace(/\n  station,/, '')
+          .replace(/\n  bus_lane_location,/, '')
           .replace(/\n  bus_lane,/, ''),
       )
       .eq('id', eventId)
