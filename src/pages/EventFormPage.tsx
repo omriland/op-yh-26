@@ -141,6 +141,7 @@ import {
   foreignEventEditLeadName,
   foreignEventEditTitle,
   isForeignShiftLeadEvent,
+  shiftLeadIdForForeignEdit,
 } from '../lib/foreignEventEdit'
 import {
   ASSIGNED_VOLUNTEER_EVENT_EDIT_ERROR,
@@ -259,6 +260,10 @@ export function EventFormPage({
   const jointConfirmedKey = useRef<string | null>(null)
   const [sheetResponderKey, setSheetResponderKey] = useState<string | null>(null)
   const [foreignEditAcked, setForeignEditAcked] = useState(false)
+  /** Main אחמ״ש already stored. Empty until the first save, so a creator who
+   * picks someone else is still the owner of this visit. */
+  const [savedForeignLeadId, setSavedForeignLeadId] = useState('')
+  const savedForeignLeadIdRef = useRef('')
   const [assignedVolunteerBlocked, setAssignedVolunteerBlocked] = useState(false)
   const [assignedEditDialog, setAssignedEditDialog] = useState(false)
   const cockpitPreviewing =
@@ -352,6 +357,9 @@ export function EventFormPage({
           setLoadState('denied')
           return
         }
+        const savedLeadId = existing?.shift_lead_id?.trim() ?? ''
+        savedForeignLeadIdRef.current = savedLeadId
+        setSavedForeignLeadId(savedLeadId)
         const blocked = Boolean(
           existing &&
             isAssignedVolunteerEventEditBlocked({
@@ -688,7 +696,10 @@ export function EventFormPage({
       if (
         isForeignShiftLeadEvent({
           viewerId: user.id,
-          shiftLeadId: current.shift_lead_id,
+          shiftLeadId: shiftLeadIdForForeignEdit({
+            viewerId: user.id,
+            savedShiftLeadId: savedForeignLeadIdRef.current,
+          }),
         }) &&
         !foreignEditAckedRef.current
       ) {
@@ -1169,12 +1180,16 @@ export function EventFormPage({
     setSaving(false)
   }
 
+  const foreignPromptLeadId = shiftLeadIdForForeignEdit({
+    viewerId: userId,
+    savedShiftLeadId: savedForeignLeadId,
+  })
   const foreignEditPending =
     !cockpitPreviewing &&
     !assignedVolunteerBlocked &&
     isForeignShiftLeadEvent({
       viewerId: userId,
-      shiftLeadId: draft?.shift_lead_id,
+      shiftLeadId: foreignPromptLeadId,
     }) &&
     !foreignEditAcked
 
