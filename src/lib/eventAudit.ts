@@ -62,6 +62,7 @@ const FIELD_LABELS: Record<string, string> = {
   location_pinned_at: 'סיכה עודכנה',
   location_pinned_by: 'סיכה עודכנה ע״י',
   bus_lane: 'נתיב תחבורה ציבורית',
+  bus_lane_location: 'מיקום הנת״צ',
   event_id: 'אירוע',
   responder_id: 'כונן',
   vehicle_plate: 'לוחית',

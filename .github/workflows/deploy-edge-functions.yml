@@ -153,6 +153,8 @@ jobs:
             echo
             cat supabase/migrations/20261127121000_shift_born_event_lead.sql
             echo
+            cat .github/workflows/keep-one-shift-fill.sql
+            echo
             echo 'commit;'
           } > "$RUNNER_TEMP/prelaunch_gate_with_shift_born_lead.sql"
           supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
@@ -212,6 +214,10 @@ jobs:
               cat supabase/migrations/20261122120000_shift_live_events.sql
               echo
               cat supabase/migrations/20261127121000_shift_born_event_lead.sql
+              echo
+              cat supabase/migrations/20261202150000_delete_empty_shift_event_on_shift.sql
+              echo
+              cat .github/workflows/keep-one-shift-fill.sql
               echo
               echo 'commit;'
             } > "$combined"
@@ -297,6 +303,10 @@ jobs:
             cat supabase/migrations/20261122120000_shift_live_events.sql
             echo
             cat supabase/migrations/20261127121000_shift_born_event_lead.sql
+            echo
+            cat supabase/migrations/20261202150000_delete_empty_shift_event_on_shift.sql
+            echo
+            cat .github/workflows/keep-one-shift-fill.sql
             echo
             echo 'commit;'
           } > "$RUNNER_TEMP/live_shifts_with_shift_born_lead.sql"

@@ -7698,6 +7698,24 @@ html[data-keyboard-open] .event-form__footer {
   min-height: 44px;
 }
 
+/* נת״צ toggle beside the optional מיקום הנת״צ field. Stacks when the row is narrow. */
+.bus-lane-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-4);
+}
+
+.bus-lane-row__toggle {
+  flex: 0 0 auto;
+  min-inline-size: 8rem;
+}
+
+.bus-lane-row__location {
+  flex: 1 1 12rem;
+  min-inline-size: min(100%, 12rem);
+}
+
 .toggle-row.is-disabled {
   opacity: 0.4;
   pointer-events: none;

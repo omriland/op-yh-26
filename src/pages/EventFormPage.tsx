@@ -33,6 +33,7 @@ import {
   canAssignResponder,
   validateEventMinimum,
   isOtherEventTypeId,
+  BUS_LANE_LOCATION_MAX_LENGTH,
   EVENT_TYPE_DETAIL_MAX_LENGTH,
   LEAD_KM_MAX_DIGITS,
   PATROL_CALLSIGN_NUMBER_LABEL,
@@ -41,6 +42,7 @@ import {
   PATROL_CALLSIGN_NUMBER_MAX_LENGTH,
   STATION_MAX_LENGTH,
   formatPatrolCallsign,
+  busLaneLocationForInput,
   leadKmForInput,
   patrolCallsignNumberForInput,
   patrolCallsignPrefixForInput,
@@ -139,6 +141,7 @@ import {
   foreignEventEditLeadName,
   foreignEventEditTitle,
   isForeignShiftLeadEvent,
+  shiftLeadIdForForeignEdit,
 } from '../lib/foreignEventEdit'
 import {
   ASSIGNED_VOLUNTEER_EVENT_EDIT_ERROR,
@@ -257,6 +260,10 @@ export function EventFormPage({
   const jointConfirmedKey = useRef<string | null>(null)
   const [sheetResponderKey, setSheetResponderKey] = useState<string | null>(null)
   const [foreignEditAcked, setForeignEditAcked] = useState(false)
+  /** Main אחמ״ש already stored. Empty until the first save, so a creator who
+   * picks someone else is still the owner of this visit. */
+  const [savedForeignLeadId, setSavedForeignLeadId] = useState('')
+  const savedForeignLeadIdRef = useRef('')
   const [assignedVolunteerBlocked, setAssignedVolunteerBlocked] = useState(false)
   const [assignedEditDialog, setAssignedEditDialog] = useState(false)
   const cockpitPreviewing =
@@ -350,6 +357,9 @@ export function EventFormPage({
           setLoadState('denied')
           return
         }
+        const savedLeadId = existing?.shift_lead_id?.trim() ?? ''
+        savedForeignLeadIdRef.current = savedLeadId
+        setSavedForeignLeadId(savedLeadId)
         const blocked = Boolean(
           existing &&
             isAssignedVolunteerEventEditBlocked({
@@ -686,7 +696,10 @@ export function EventFormPage({
       if (
         isForeignShiftLeadEvent({
           viewerId: user.id,
-          shiftLeadId: current.shift_lead_id,
+          shiftLeadId: shiftLeadIdForForeignEdit({
+            viewerId: user.id,
+            savedShiftLeadId: savedForeignLeadIdRef.current,
+          }),
         }) &&
         !foreignEditAckedRef.current
       ) {
@@ -1167,12 +1180,16 @@ export function EventFormPage({
     setSaving(false)
   }
 
+  const foreignPromptLeadId = shiftLeadIdForForeignEdit({
+    viewerId: userId,
+    savedShiftLeadId: savedForeignLeadId,
+  })
   const foreignEditPending =
     !cockpitPreviewing &&
     !assignedVolunteerBlocked &&
     isForeignShiftLeadEvent({
       viewerId: userId,
-      shiftLeadId: draft?.shift_lead_id,
+      shiftLeadId: foreignPromptLeadId,
     }) &&
     !foreignEditAcked
 
@@ -2193,6 +2210,9 @@ export function EventFormPage({
                                       : 'ללא רכבים'}
                                     {responder.emergency_means ? ' · אמצעים' : ''}
                                     {draft.bus_lane ? ' · נת״צ' : ''}
+                                    {(draft.bus_lane_location ?? '').trim()
+                                      ? ` · ${(draft.bus_lane_location ?? '').trim()}`
+                                      : ''}
                                   </>
                                 ) : null}
                               </span>
@@ -2234,6 +2254,15 @@ export function EventFormPage({
                                 updateDraft({ bus_lane })
                                 queueMicrotask(() => void persistLatest())
                               }}
+                              busLaneLocation={
+                                variant === 'cockpit' ? undefined : (draft.bus_lane_location ?? '')
+                              }
+                              onChangeBusLaneLocation={
+                                variant === 'cockpit'
+                                  ? undefined
+                                  : (bus_lane_location) =>
+                                      updateDraft({ bus_lane_location })
+                              }
                               onPersist={() => void persistLatest()}
                               onBumpTreated={(kindId, delta) =>
                                 bumpTreated(responder.key, kindId, delta)
@@ -2433,6 +2462,10 @@ export function EventFormPage({
               updateDraft({ bus_lane })
               queueMicrotask(() => void persistLatest())
             }}
+            busLaneLocation={draft.bus_lane_location ?? ''}
+            onChangeBusLaneLocation={(bus_lane_location) =>
+              updateDraft({ bus_lane_location })
+            }
             onPersist={() => void persistLatest()}
             onBumpTreated={(kindId, delta) => bumpTreated(sheetResponder.key, kindId, delta)}
           />
@@ -2450,6 +2483,8 @@ function ResponderLeadFields({
   onToggleMeans,
   busLane,
   onToggleBusLane,
+  busLaneLocation,
+  onChangeBusLaneLocation,
   onPersist,
   onBumpTreated,
 }: {
@@ -2460,9 +2495,27 @@ function ResponderLeadFields({
   onToggleMeans: (value: boolean) => void
   busLane: boolean
   onToggleBusLane: (value: boolean) => void
+  /** Set on the regular event form. Absent on the live cockpit form. */
+  busLaneLocation?: string
+  onChangeBusLaneLocation?: (value: string) => void
   onPersist: () => void
   onBumpTreated: (kindId: string, delta: number) => void
 }) {
+  const busLaneLocationField =
+    onChangeBusLaneLocation != null ? (
+      <div className="bus-lane-row__location">
+        <TextField
+          label="מיקום הנת״צ"
+          value={busLaneLocation ?? ''}
+          maxLength={BUS_LANE_LOCATION_MAX_LENGTH}
+          onChange={(event) =>
+            onChangeBusLaneLocation(busLaneLocationForInput(event.target.value))
+          }
+          onBlur={onPersist}
+        />
+      </div>
+    ) : null
+
   return (
     <>
       <TextField
@@ -2483,11 +2536,24 @@ function ResponderLeadFields({
         checked={responder.emergency_means}
         onChange={onToggleMeans}
       />
-      <Toggle
-        label="נת״צ"
-        checked={busLane}
-        onChange={onToggleBusLane}
-      />
+      {busLaneLocationField ? (
+        <div className="bus-lane-row">
+          <div className="bus-lane-row__toggle">
+            <Toggle
+              label="נת״צ"
+              checked={busLane}
+              onChange={onToggleBusLane}
+            />
+          </div>
+          {busLaneLocationField}
+        </div>
+      ) : (
+        <Toggle
+          label="נת״צ"
+          checked={busLane}
+          onChange={onToggleBusLane}
+        />
+      )}
       <div className="assignment-card__treated">
         <p className="t-label text-secondary">רכבים שטופלו</p>
         <div className="assignment-card__steppers">
