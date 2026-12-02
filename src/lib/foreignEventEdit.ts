@@ -12,6 +12,21 @@ export function isForeignShiftLeadEvent(input: {
   return Boolean(viewerId && shiftLeadId && viewerId !== shiftLeadId)
 }
 
+/**
+ * The אחמ״ש the foreign-edit prompt is about.
+ * A new event still belongs to the person who opened it after they pick
+ * someone else as אחמ״ש ראשי. A saved event belongs to the main already
+ * stored, not to a main chosen in this visit and not saved yet.
+ */
+export function shiftLeadIdForForeignEdit(input: {
+  viewerId?: string | null
+  savedShiftLeadId?: string | null
+}): string {
+  const saved = input.savedShiftLeadId?.trim() ?? ''
+  if (saved) return saved
+  return input.viewerId?.trim() ?? ''
+}
+
 export function foreignEventEditLeadName(lead: {
   full_name?: string | null
   callsign?: string | null

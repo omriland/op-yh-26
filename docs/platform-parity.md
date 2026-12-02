@@ -94,6 +94,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 | KM freeze at 80 | lead, admin | ✅ | ✅ | ✅ | Android: KM_EXCEPTION_THRESHOLD = 80, frozen mark |
 | Event form autosave on device | lead | ✅ | ✅ | ✅ | |
 | 7-day edit lock for non-admins | lead | ✅ | ✅ | ✅ | |
+| מיקום הנת״צ next to נת״צ | lead | ✅ | ❌ | ❌ | Optional short text on the regular event form and the event page (2026-12-02). Column `events.bus_lane_location` is already on the live database. Phones read `events` and do not show or write it. |
 
 ## Event page and photos
 
@@ -105,6 +106,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 | Personal-vehicle prompt for photo with no vehicle | responder | ✅ | ✅ | ❌ | Android 0.3.62; no prompt code in build 19 |
 | Map pin on highway events | all | ✅ | ✅ | ✅ | |
 | העשרות (comments) with gold mark | all | ✅ | ❌ | ❌ | Web 2026-11-27; not yet on the shift-born event screen |
+| Event kilometer total on a documented event | all | ✅ | ❌ | ❌ | Web 2026-12-02. `סה״כ ק״מ` on the event page sums each responder's stored lead kilometers. A plain responder sees it once the event is in תועדו. Each person's `ק״מ (אחמ״ש)` stays hidden from them. |
 
 ## Responder fill (filling in the event report)
 
@@ -134,6 +136,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 | My shifts (המשמרות שלי) | responder | ✅ | ✅ | ✅ | |
 | Shift hours with overlap checks | shift lead | ✅ | ❌ | ❌ | Web 2026-11-22 |
 | Live shift screen, crew completes events | crew | ✅ | ❌ | ❌ | Web 2026-11-22 |
+| Delete an empty event on the shift you are on | crew | ✅ | ❌ | ❌ | Web 2026-12-02. A shift lead on the crew can delete it even when they are not that shift's lead. A filled event stays. |
 | Shift-born events: shared crew report | crew | ✅ | ✅ | ❌ | Android 0.3.51; iPhone only lists them |
 | Crew enters shift odometer | crew | ✅ | ✅ | ❌ | |
 | Choose the event אחמ״ש when logging a shift event | responder | ✅ | ❌ | ❌ | Web 2026-11-27; the old main אחמ״ש becomes a secondary |
@@ -215,6 +218,9 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 ## Change log
 
 - 2026-12-02: web: ניידת במקום, optional short text on an event opened during a live shift. Android and iPhone do not show it. The column is on `events`, which the phones read.
+- 2026-12-02: web: a person on a shift can delete an empty event of that shift, including a shift lead who is on the crew but is not the shift's lead. A filled event stays. Android and iPhone have no live shift screen.
+- 2026-12-02: web: optional מיקום הנת״צ beside נת״צ on the regular event form, and on the event page when a value is saved. Phones do not have it. The database column is already live.
+- 2026-12-02: web: a documented event shows `סה״כ ק״מ` on the event page, including to a plain responder. Android and iPhone do not.
 - 2026-11-30: web: a cancelled event that still needs a report shows בוטל, ממתין לתיעוד. Lists still show הושלם and תועד חלקית. Android source has the same label and is not published. iPhone unchanged.
 - 2026-11-29: web: a volunteer can edit their own finished report for 12 hours after the first time they finished it. The Android source has the same window and is not published. iPhone unchanged.
 - 2026-11-27: web: a shift lead can delete a shift they created while nothing is logged on it.

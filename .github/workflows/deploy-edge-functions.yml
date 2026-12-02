@@ -51,6 +51,7 @@ on:
       - "supabase/migrations/20261127121000_shift_born_event_lead.sql"
       - "supabase/migrations/20261127122000_event_enrichments.sql"
       - "supabase/migrations/20261129120000_responder_log_edit_window.sql"
+      - "supabase/migrations/20261202150000_delete_empty_shift_event_on_shift.sql"
       - "supabase/migrations/20261202150000_event_on_site_patrol.sql"
       - ".github/workflows/deploy-edge-functions.yml"
   workflow_dispatch:
@@ -157,6 +158,8 @@ jobs:
             echo
             cat supabase/migrations/20261202150000_event_on_site_patrol.sql
             echo
+            cat .github/workflows/keep-one-shift-fill.sql
+            echo
             echo 'commit;'
           } > "$RUNNER_TEMP/prelaunch_gate_with_shift_born_lead.sql"
           supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
@@ -218,6 +221,10 @@ jobs:
               cat supabase/migrations/20261127121000_shift_born_event_lead.sql
               echo
               cat supabase/migrations/20261202150000_event_on_site_patrol.sql
+              echo
+              cat supabase/migrations/20261202150000_delete_empty_shift_event_on_shift.sql
+              echo
+              cat .github/workflows/keep-one-shift-fill.sql
               echo
               echo 'commit;'
             } > "$combined"
@@ -306,6 +313,10 @@ jobs:
             echo
             cat supabase/migrations/20261202150000_event_on_site_patrol.sql
             echo
+            cat supabase/migrations/20261202150000_delete_empty_shift_event_on_shift.sql
+            echo
+            cat .github/workflows/keep-one-shift-fill.sql
+            echo
             echo 'commit;'
           } > "$RUNNER_TEMP/live_shifts_with_shift_born_lead.sql"
           supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
@@ -331,6 +342,17 @@ jobs:
         run: |
           supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
             -f supabase/migrations/20261129120000_responder_log_edit_window.sql
+      - name: Apply empty shift-event delete
+        # After "Reapply live shifts migration". That step puts back
+        # delete_empty_shift_event from 20261122120000, which refuses a shift
+        # lead who is on the crew but is not the shift's lead. This file allows
+        # that delete for an empty event only. Nothing later replaces the function.
+        if: ${{ !cancelled() && steps.creds.outputs.present == 'true' }}
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
+            -f supabase/migrations/20261202150000_delete_empty_shift_event_on_shift.sql
       - name: Deploy functions
         if: steps.creds.outputs.present == 'true'
         env:
