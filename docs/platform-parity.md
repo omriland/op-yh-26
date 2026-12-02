@@ -105,6 +105,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 | Personal-vehicle prompt for photo with no vehicle | responder | ✅ | ✅ | ❌ | Android 0.3.62; no prompt code in build 19 |
 | Map pin on highway events | all | ✅ | ✅ | ✅ | |
 | העשרות (comments) with gold mark | all | ✅ | ❌ | ❌ | Web 2026-11-27; not yet on the shift-born event screen |
+| Event kilometer total on a documented event | all | ✅ | ❌ | ❌ | Web 2026-12-02. `סה״כ ק״מ` on the event page sums each responder's stored lead kilometers. A plain responder sees it once the event is in תועדו. Each person's `ק״מ (אחמ״ש)` stays hidden from them. |
 
 ## Responder fill (filling in the event report)
 
@@ -213,6 +214,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 
 ## Change log
 
+- 2026-12-02: web: a documented event shows `סה״כ ק״מ` on the event page, including to a plain responder. Android and iPhone do not.
 - 2026-11-30: web: a cancelled event that still needs a report shows בוטל, ממתין לתיעוד. Lists still show הושלם and תועד חלקית. Android source has the same label and is not published. iPhone unchanged.
 - 2026-11-29: web: a volunteer can edit their own finished report for 12 hours after the first time they finished it. The Android source has the same window and is not published. iPhone unchanged.
 - 2026-11-27: web: a shift lead can delete a shift they created while nothing is logged on it.
