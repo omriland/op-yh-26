@@ -134,6 +134,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 | My shifts (המשמרות שלי) | responder | ✅ | ✅ | ✅ | |
 | Shift hours with overlap checks | shift lead | ✅ | ❌ | ❌ | Web 2026-11-22 |
 | Live shift screen, crew completes events | crew | ✅ | ❌ | ❌ | Web 2026-11-22 |
+| Delete an empty event on the shift you are on | crew | ✅ | ❌ | ❌ | Web 2026-12-02. A shift lead on the crew can delete it even when they are not that shift's lead. A filled event stays. |
 | Shift-born events: shared crew report | crew | ✅ | ✅ | ❌ | Android 0.3.51; iPhone only lists them |
 | Crew enters shift odometer | crew | ✅ | ✅ | ❌ | |
 | Choose the event אחמ״ש when logging a shift event | responder | ✅ | ❌ | ❌ | Web 2026-11-27; the old main אחמ״ש becomes a secondary |
@@ -213,6 +214,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 
 ## Change log
 
+- 2026-12-02: web: a person on a shift can delete an empty event of that shift, including a shift lead who is on the crew but is not the shift's lead. A filled event stays. Android and iPhone have no live shift screen.
 - 2026-11-30: web: a cancelled event that still needs a report shows בוטל, ממתין לתיעוד. Lists still show הושלם and תועד חלקית. Android source has the same label and is not published. iPhone unchanged.
 - 2026-11-29: web: a volunteer can edit their own finished report for 12 hours after the first time they finished it. The Android source has the same window and is not published. iPhone unchanged.
 - 2026-11-27: web: a shift lead can delete a shift they created while nothing is logged on it.
