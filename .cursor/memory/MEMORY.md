@@ -1,6 +1,10 @@
 # Yahpaz (יחפ״צ) — Project Memory
 
-Last updated: 2026-11-24 (end odometer trip `(6 ק״מ סה״כ)` is live)
+Last updated: 2026-12-02 (creator can set another main אחמ״ש)
+
+## Main אחמ״ש on an event the creator opened (2026-12-02)
+
+- Picking another אחמ״ש ראשי used to make the form treat the event as someone else's (`isForeignShiftLeadEvent` on the draft lead). The confirm then blocked the save, and ביטול left the form. The prompt now uses the main already stored, or the creator when nothing is saved yet (`shiftLeadIdForForeignEdit`). Opening an event whose saved main is someone else still asks. The lead list and the database rule are unchanged: an active `shift_lead` on the same side of the demo split, and a non-admin can still change the main only while no אחמ״ש משני exists.
 
 ## Feedback card titles (2026-11-09, branch only — not pushed/deployed)
 
