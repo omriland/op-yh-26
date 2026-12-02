@@ -12,6 +12,11 @@ import {
 } from '../lib/events'
 import { isOtherEventTypeName } from '../lib/eventForm'
 import {
+  DOCUMENTED_EVENT_KM_LABEL,
+  documentedEventKmTotal,
+  viewerSeesDocumentedEventKm,
+} from '../lib/documentedEventKm'
+import {
   LEAD_KM_VIEW_LABEL,
   responderCardShowsLeadKm,
   responderCardShowsOdometers,
@@ -281,6 +286,14 @@ export function EventDetailPage({
     event.responders.length > 0
   const mine = event.responders.find((row) => row.responder_id === user?.id)?.status ?? null
   const mineKm = event.responders.find((row) => row.responder_id === user?.id)?.total_km ?? null
+  const documentedKmTotal = documentedEventKmTotal(event.responders)
+  const showDocumentedEventKm = viewerSeesDocumentedEventKm({
+    hasLeadRole: canSeeLeadKm,
+    origin: event.origin,
+    ownParticipation: mine,
+    ownTotalKm: mineKm,
+    total: documentedKmTotal,
+  })
   const secondaryLeadIds = mapSecondaryLeadRows(event.secondary_leads).map((row) => row.user_id)
   const eventLead = viewerIsEventLead({
     viewerId: user?.id,
@@ -572,6 +585,16 @@ export function EventDetailPage({
               missing={missingLeadFields.has('location')}
             />
             <LedgerRow label="נת״צ" value={event.bus_lane ? 'כן' : 'לא'} />
+            {showDocumentedEventKm && documentedKmTotal != null ? (
+              <LedgerRow
+                label={DOCUMENTED_EVENT_KM_LABEL}
+                value={
+                  <>
+                    <span className="mono">{formatNumber(documentedKmTotal)}</span> ק״מ
+                  </>
+                }
+              />
+            ) : null}
             {event.origin === 'shift' ? (
               <LedgerRow
                 label="מספרי כלי רכב"
