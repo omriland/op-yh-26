@@ -585,6 +585,9 @@ export function EventDetailPage({
               missing={missingLeadFields.has('location')}
             />
             <LedgerRow label="נת״צ" value={event.bus_lane ? 'כן' : 'לא'} />
+            {event.bus_lane_location ? (
+              <LedgerRow label="מיקום הנת״צ" value={event.bus_lane_location} />
+            ) : null}
             {showDocumentedEventKm && documentedKmTotal != null ? (
               <LedgerRow
                 label={DOCUMENTED_EVENT_KM_LABEL}

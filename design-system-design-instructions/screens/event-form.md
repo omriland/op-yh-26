@@ -41,6 +41,7 @@ Form section with counter `חלק א׳`. Fields (types per `06-components.md`; H
   - `קילומטרים` — numeric (manual in v1). If the assigned responder has no active (non-archived) vehicles on their profile, the field is disabled, grayed (`--surface-sunken`), and shows placeholder `מתנדב ללא רכב`. No `total_km` is stored.
   - `אמצעים` — toggle, immediately after `קילומטרים`
   - `נת״צ` — event-level toggle (`bus_lane`), immediately after `אמצעים`
+  - `מיקום הנת״צ` — optional short text (`bus_lane_location`, 80 characters, same cap as `תחנה` and `פירוט`), immediately beside `נת״צ` on the regular event form. Hidden on the live cockpit form. Empty saves as null.
   - `רכבים שטופלו` — counter steppers, one per vehicle kind from the closed list
 - Responder-owned fields do NOT appear here (plate, odometers, route, treatment detail) — the lead never fills them.
 

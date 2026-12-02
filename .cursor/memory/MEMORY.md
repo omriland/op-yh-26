@@ -1,6 +1,10 @@
 # Yahpaz (יחפ״צ) — Project Memory
 
-Last updated: 2026-12-02 (documented event `סה״כ ק״מ` is live; creator can set another main אחמ״ש)
+Last updated: 2026-12-02 (מיקום הנת״צ column is live; documented event `סה״כ ק״מ` is live; creator can set another main אחמ״ש)
+
+## מיקום הנת״צ (2026-12-02)
+
+- Regular event form (אחמ״ש, not the live cockpit): optional short text `מיקום הנת״צ` beside the `נת״צ` toggle. Cap 80, same as `station` / `event_type_detail`. Empty saves as null. Event page ledger shows the value when it is saved. Column `events.bus_lane_location` in `supabase/migrations/20261202140000_events_bus_lane_location.sql`. **Already on** `rtvizpsfvtjowbimugns` (applied by hand 2026-12-02). The file is not in Deploy Edge Functions, and nothing in that workflow drops the column. Android and iPhone read `events` and do not show or write this column until a phone release.
 
 ## Main אחמ״ש on an event the creator opened (2026-12-02)
 

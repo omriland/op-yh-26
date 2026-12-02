@@ -94,6 +94,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 | KM freeze at 80 | lead, admin | ✅ | ✅ | ✅ | Android: KM_EXCEPTION_THRESHOLD = 80, frozen mark |
 | Event form autosave on device | lead | ✅ | ✅ | ✅ | |
 | 7-day edit lock for non-admins | lead | ✅ | ✅ | ✅ | |
+| מיקום הנת״צ next to נת״צ | lead | ✅ | ❌ | ❌ | Optional short text on the regular event form and the event page (2026-12-02). Column `events.bus_lane_location` is already on the live database. Phones read `events` and do not show or write it. |
 
 ## Event page and photos
 
@@ -214,6 +215,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 
 ## Change log
 
+- 2026-12-02: web: optional מיקום הנת״צ beside נת״צ on the regular event form, and on the event page when a value is saved. Phones do not have it. The database column is already live.
 - 2026-12-02: web: a documented event shows `סה״כ ק״מ` on the event page, including to a plain responder. Android and iPhone do not.
 - 2026-11-30: web: a cancelled event that still needs a report shows בוטל, ממתין לתיעוד. Lists still show הושלם and תועד חלקית. Android source has the same label and is not published. iPhone unchanged.
 - 2026-11-29: web: a volunteer can edit their own finished report for 12 hours after the first time they finished it. The Android source has the same window and is not published. iPhone unchanged.

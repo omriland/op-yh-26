@@ -22,7 +22,7 @@ The record itself. This screen is where the document metaphor is strongest: an e
 
 Card with form-section heading `פרטי האירוע` sitting on its rule. Content = **ledger rows** (dl/dt/dd):
 
-`אחמ״ש` (or `אחמ״ש ראשי` when secondaries exist) · one `אחמ״ש משני` ledger row per secondary · `תאריך` · `מספר אירוע` (mono) · `שלוחה` · `או״ק ניידת` (mono) · `סוג אירוע` · `כביש` · `מיקום` · `נת״צ` (`כן`/`לא`) · `סה״כ ק״מ` · `הערות` (notes render full-width below the ledger as a paragraph, `--type-body`, with label above).
+`אחמ״ש` (or `אחמ״ש ראשי` when secondaries exist) · one `אחמ״ש משני` ledger row per secondary · `תאריך` · `מספר אירוע` (mono) · `שלוחה` · `או״ק ניידת` (mono) · `סוג אירוע` · `כביש` · `מיקום` · `נת״צ` (`כן`/`לא`) · `מיקום הנת״צ` (only when a value is saved) · `סה״כ ק״מ` · `הערות` (notes render full-width below the ledger as a paragraph, `--type-body`, with label above).
 
 **`סה״כ ק״מ`:** the sum of every assigned responder's stored lead `total_km` (0 counts; a null is left out; מד אוץ never counts). Format `142 ק״מ`, the number in mono. A plain כונן sees the row only once their own participation is in תועדו (fill done and their `total_km` is stored). אחמ״ש and מנהל see it whenever any kilometers are stored. The row is absent when nothing is stored, and on a shift-born event. It is not the per-responder `ק״מ (אחמ״ש)` row, and it is not the odometer trip `(124 ק״מ סה״כ)`.
 

@@ -33,6 +33,7 @@ import {
   canAssignResponder,
   validateEventMinimum,
   isOtherEventTypeId,
+  BUS_LANE_LOCATION_MAX_LENGTH,
   EVENT_TYPE_DETAIL_MAX_LENGTH,
   LEAD_KM_MAX_DIGITS,
   PATROL_CALLSIGN_NUMBER_LABEL,
@@ -41,6 +42,7 @@ import {
   PATROL_CALLSIGN_NUMBER_MAX_LENGTH,
   STATION_MAX_LENGTH,
   formatPatrolCallsign,
+  busLaneLocationForInput,
   leadKmForInput,
   patrolCallsignNumberForInput,
   patrolCallsignPrefixForInput,
@@ -2208,6 +2210,9 @@ export function EventFormPage({
                                       : 'ללא רכבים'}
                                     {responder.emergency_means ? ' · אמצעים' : ''}
                                     {draft.bus_lane ? ' · נת״צ' : ''}
+                                    {(draft.bus_lane_location ?? '').trim()
+                                      ? ` · ${(draft.bus_lane_location ?? '').trim()}`
+                                      : ''}
                                   </>
                                 ) : null}
                               </span>
@@ -2249,6 +2254,15 @@ export function EventFormPage({
                                 updateDraft({ bus_lane })
                                 queueMicrotask(() => void persistLatest())
                               }}
+                              busLaneLocation={
+                                variant === 'cockpit' ? undefined : (draft.bus_lane_location ?? '')
+                              }
+                              onChangeBusLaneLocation={
+                                variant === 'cockpit'
+                                  ? undefined
+                                  : (bus_lane_location) =>
+                                      updateDraft({ bus_lane_location })
+                              }
                               onPersist={() => void persistLatest()}
                               onBumpTreated={(kindId, delta) =>
                                 bumpTreated(responder.key, kindId, delta)
@@ -2448,6 +2462,10 @@ export function EventFormPage({
               updateDraft({ bus_lane })
               queueMicrotask(() => void persistLatest())
             }}
+            busLaneLocation={draft.bus_lane_location ?? ''}
+            onChangeBusLaneLocation={(bus_lane_location) =>
+              updateDraft({ bus_lane_location })
+            }
             onPersist={() => void persistLatest()}
             onBumpTreated={(kindId, delta) => bumpTreated(sheetResponder.key, kindId, delta)}
           />
@@ -2465,6 +2483,8 @@ function ResponderLeadFields({
   onToggleMeans,
   busLane,
   onToggleBusLane,
+  busLaneLocation,
+  onChangeBusLaneLocation,
   onPersist,
   onBumpTreated,
 }: {
@@ -2475,9 +2495,27 @@ function ResponderLeadFields({
   onToggleMeans: (value: boolean) => void
   busLane: boolean
   onToggleBusLane: (value: boolean) => void
+  /** Set on the regular event form. Absent on the live cockpit form. */
+  busLaneLocation?: string
+  onChangeBusLaneLocation?: (value: string) => void
   onPersist: () => void
   onBumpTreated: (kindId: string, delta: number) => void
 }) {
+  const busLaneLocationField =
+    onChangeBusLaneLocation != null ? (
+      <div className="bus-lane-row__location">
+        <TextField
+          label="מיקום הנת״צ"
+          value={busLaneLocation ?? ''}
+          maxLength={BUS_LANE_LOCATION_MAX_LENGTH}
+          onChange={(event) =>
+            onChangeBusLaneLocation(busLaneLocationForInput(event.target.value))
+          }
+          onBlur={onPersist}
+        />
+      </div>
+    ) : null
+
   return (
     <>
       <TextField
@@ -2498,11 +2536,24 @@ function ResponderLeadFields({
         checked={responder.emergency_means}
         onChange={onToggleMeans}
       />
-      <Toggle
-        label="נת״צ"
-        checked={busLane}
-        onChange={onToggleBusLane}
-      />
+      {busLaneLocationField ? (
+        <div className="bus-lane-row">
+          <div className="bus-lane-row__toggle">
+            <Toggle
+              label="נת״צ"
+              checked={busLane}
+              onChange={onToggleBusLane}
+            />
+          </div>
+          {busLaneLocationField}
+        </div>
+      ) : (
+        <Toggle
+          label="נת״צ"
+          checked={busLane}
+          onChange={onToggleBusLane}
+        />
+      )}
       <div className="assignment-card__treated">
         <p className="t-label text-secondary">רכבים שטופלו</p>
         <div className="assignment-card__steppers">
