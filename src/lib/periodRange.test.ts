@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   defaultPeriod,
   formatPeriodLabel,
+  initialPeriod,
   periodToRange,
   type PeriodValue,
 } from './periodRange'
@@ -15,6 +16,19 @@ describe('defaultPeriod', () => {
       from: '2026-08-01',
       to: '2026-08-15',
     })
+  })
+})
+
+describe('initialPeriod', () => {
+  it('opens on the current month when the report has no recent-days default', () => {
+    expect(initialPeriod(undefined, now)).toEqual(defaultPeriod(now))
+  })
+
+  it('opens on the last 90 days, today included, when the report asks for it', () => {
+    const period = initialPeriod(90, now)
+    expect(period).toEqual({ mode: 'recent', preset: { unit: 'days', amount: 90 } })
+    expect(periodToRange(period, now)).toEqual({ from: '2026-05-18', to: '2026-08-15' })
+    expect(formatPeriodLabel(period, now)).toBe('90 הימים האחרונים')
   })
 })
 

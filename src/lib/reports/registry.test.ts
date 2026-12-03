@@ -40,7 +40,21 @@ describe('REPORT_KINDS', () => {
     expect(REPORT_KINDS.find((kind) => kind.id === 'open_documentation')?.hasPeriodPicker).toBe(true)
     expect(REPORT_KINDS.find((kind) => kind.id === 'km_exceptions')?.hasDateRange).toBe(true)
     expect(REPORT_KINDS.find((kind) => kind.id === 'km_exceptions')?.hasPeriodPicker).toBe(true)
-    expect(REPORT_KINDS.find((kind) => kind.id === 'duplicate_events')?.hasDateRange).toBe(false)
+    expect(REPORT_KINDS.find((kind) => kind.id === 'duplicate_events')?.hasDateRange).toBe(true)
+    expect(REPORT_KINDS.find((kind) => kind.id === 'duplicate_events')?.hasPeriodPicker).toBe(true)
+  })
+
+  it('opens exactly three reports on the last 90 days', () => {
+    expect(
+      REPORT_KINDS.filter((kind) => kind.defaultRecentDays !== undefined).map((kind) => [
+        kind.id,
+        kind.defaultRecentDays,
+      ]),
+    ).toEqual([
+      ['km_discrepancy', 90],
+      ['km_exceptions', 90],
+      ['duplicate_events', 90],
+    ])
   })
 
   it('describes duplicate events as same responder, place, and half-hour window', () => {

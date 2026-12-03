@@ -27,7 +27,7 @@ import {
   defaultFuelRefundRange,
   isValidFuelRefundRange,
 } from '../../lib/fuelRefundReport'
-import { defaultPeriod, periodToRange, type PeriodValue } from '../../lib/periodRange'
+import { initialPeriod, periodToRange, type PeriodValue } from '../../lib/periodRange'
 
 type ReportRunnerProps = {
   kind: ReportKind
@@ -48,7 +48,7 @@ export function ReportRunner({ kind, viewer, asTable, onBack, onOpenEvent }: Rep
   const defaults = defaultFuelRefundRange()
   const [from, setFrom] = useState(defaults.from)
   const [to, setTo] = useState(defaults.to)
-  const [period, setPeriod] = useState<PeriodValue>(() => defaultPeriod())
+  const [period, setPeriod] = useState<PeriodValue>(() => initialPeriod(kind.defaultRecentDays))
   const [query, setQuery] = useState('')
   const [rows, setRows] = useState<ReportTableRow[] | null>(null)
   const [failed, setFailed] = useState(false)

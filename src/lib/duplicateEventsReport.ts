@@ -228,11 +228,16 @@ const DUPLICATE_SELECT = `
   )
 `
 
-export async function fetchDuplicateClusters(): Promise<DuplicateCluster[]> {
-  const { data, error } = await supabase
+export async function fetchDuplicateClusters(from?: string, to?: string): Promise<DuplicateCluster[]> {
+  let query = supabase
     .from('events')
     .select(DUPLICATE_SELECT)
     .order('event_date', { ascending: false })
+
+  if (from) query = query.gte('event_date', from)
+  if (to) query = query.lte('event_date', to)
+
+  const { data, error } = await query
 
   if (error) throw new Error(error.message)
   return buildDuplicateClusters(flattenEvents((data ?? []) as unknown as EventQueryRow[]))

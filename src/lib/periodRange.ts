@@ -23,6 +23,13 @@ export function defaultPeriod(now: Date = new Date()): PeriodValue {
   return { mode: 'range', from: range.from, to: range.to }
 }
 
+export type RecentDayPreset = Extract<RecentPreset, { unit: 'days' }>['amount']
+
+export function initialPeriod(defaultRecentDays?: RecentDayPreset, now: Date = new Date()): PeriodValue {
+  if (defaultRecentDays === undefined) return defaultPeriod(now)
+  return { mode: 'recent', preset: { unit: 'days', amount: defaultRecentDays } }
+}
+
 export function todayYmd(now: Date = new Date()): string {
   return toLocalDateString(now)
 }

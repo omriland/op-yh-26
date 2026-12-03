@@ -2,6 +2,11 @@
 
 Last updated: 2026-12-03 (login OTP SMS fixes, ניידת במקום, empty shift-event delete, מיקום הנת״צ, documented `סה״כ ק״מ`)
 
+## Reports open on the last 90 days (2026-12-03, branch `cursor/report-default-90-days-c19c`, not merged)
+
+- Omri: `חריגי ק״מ`, `אירועים כפולים` and `אירועים עם פערי דיווח ק״מ` open on `90 הימים האחרונים` (today included) instead of the current month. Other reports unchanged; the period picker still lets a person pick any dates. Field `defaultRecentDays` on `ReportKind`, `initialPeriod` in `src/lib/periodRange.ts`.
+- `אירועים כפולים` had no date range (it read every event). It now has the same period picker and filters `events.event_date`; a duplicate pair always shares one date, so no pair is cut. Web only, no schema change.
+
 ## Login OTP SMS fixes (2026-12-03, PR #115, branch `cursor/fix-login-otp-sms-c93f`, not merged)
 
 - Reports (Omri): login code slow or only arrives after **Resend**; codes texted at random during the day. Found by code trace (no live OTP sent, no production data touched):
