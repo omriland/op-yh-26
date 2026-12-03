@@ -1,6 +1,12 @@
 # Yahpaz (יחפ״צ) — Project Memory
 
-Last updated: 2026-12-03 (login OTP SMS fixes, ניידת במקום, empty shift-event delete, מיקום הנת״צ, documented `סה״כ ק״מ`)
+Last updated: 2026-12-03 (km gap report hide button, login OTP SMS fixes, ניידת במקום, empty shift-event delete, מיקום הנת״צ, documented `סה״כ ק״מ`)
+
+## Km gap report: השארת ק״מ אחמ״ש (2026-12-03, branch `cursor/km-gap-keep-lead-km-7b6d`, not merged)
+
+- Admin report `אירועים עם פערי דיווח ק״מ`: each row has a button `השארת ק״מ אחמ״ש` (confirm first). It keeps the אחמ״ש's `event_responders.total_km` and hides the whole event from this report. Nothing else changes: no km or odometer is written.
+- Stored in `km_gap_hidden_events` (one row per event, `event_id` primary key, `hidden_by`, `hidden_at`; RLS admin and super_admin select and insert only; no update or delete, so there is no un-hide). Migration `supabase/migrations/20261203120000_km_gap_hidden_events.sql`, listed in Deploy Edge Functions (paths and a step after the event-enrichments file), so a merge applies it. **Not yet on** `rtvizpsfvtjowbimugns`. Until it is, the report still opens (a missing table reads as nothing hidden) and the button fails with a toast.
+- Code: `hideEventFromKmDiscrepancy` / `loadHiddenKmDiscrepancyEventIds` in `src/lib/kmDiscrepancyReport.ts`, command `keep_lead_km` in `src/lib/reports/registry.ts`, tests `src/lib/kmDiscrepancyHide.test.ts`.
 
 ## Reports open on the last 90 days (2026-12-03, branch `cursor/report-default-90-days-c19c`, not merged)
 
