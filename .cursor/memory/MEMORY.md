@@ -1,6 +1,16 @@
 # Yahpaz (יחפ״צ) — Project Memory
 
-Last updated: 2026-12-02 (ניידת במקום, empty shift-event delete, מיקום הנת״צ, documented `סה״כ ק״מ`)
+Last updated: 2026-12-03 (login OTP SMS fixes, ניידת במקום, empty shift-event delete, מיקום הנת״צ, documented `סה״כ ק״מ`)
+
+## Login OTP SMS fixes (2026-12-03, PR branch `fix/login-otp-sms`, not merged)
+
+- Reports (Omri): login code slow or only arrives after **Resend**; codes texted at random during the day. Found by code trace (no live OTP sent, no production data touched):
+  - **Failed first send looked like success.** `phone-otp` `otp_start` claimed the 100 s cooldown and stored the code before the Twilio call; on a Twilio error it returned 502 but kept both, so the next press (or Resend) inside 100 s was answered `reused: true` with **no SMS**. Now the claim and stored code are dropped on any non-sent exit (`supabase/functions/_shared/otpStart.ts`, `runOtpStart`), and Twilio/Soprano calls time out after 15 s.
+  - **Gate restarted on tab focus / token refresh.** `App.tsx` depended on the `session` object, which Supabase replaces on every refresh and tab focus. A person waiting on the gate was bounced to "checking", the gate remounted and auto-sent again (after 100 s a new SMS and a new code, so the first code stopped working). The effect now depends on `loginOtpGateKey` (who is signed in), not the session object.
+  - **Failed status check texted trusted devices.** A failed `otp_status` (network, cold start, trust lookup error) opened the gate and auto-sent. Now `resolveOtpGate` retries twice, the server answers 500 instead of "required" when the trust lookup fails, and if it still cannot answer the gate opens with a **שלח קוד** button and sends nothing. Same for the users-page gate.
+  - **Impersonation in another tab.** The "view as" flag is per tab (sessionStorage) but the session is shared, so another tab of the super admin became the volunteer, passed the gate with no flag and texted the volunteer. `otp_start` now also refuses when the JWT's session id is in `impersonation_audit` (same check as `delete-account`).
+- Not changed: Twilio stays for login and users page, Soprano for other texts; 100 s cooldown; device trust is a fixed 48 h from verify (not sliding), so a user is asked again 48 h after their last code even if active. Carrier delay on Twilio cannot be checked from code. Android does not call `phone-otp` from this repo (Android repo not available here to confirm).
+- Ships with Edge Functions deploy (`phone-otp` is in the deploy workflow list) plus the web build. No migration.
 
 ## ניידת במקום (2026-12-02)
 

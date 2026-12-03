@@ -4,6 +4,8 @@ export function otpGateLede(input: {
   purpose: OtpPurpose
   maskedPhone: string | null
   sentOnce: boolean
+  /** False when the gate opened without a code on its way (status check failed). */
+  autoSend?: boolean
 }): {
   securityNote: string | null
   deliveryNote: string
@@ -29,10 +31,15 @@ export function otpGateLede(input: {
     }
   }
 
+  const waitingForRequest = input.autoSend === false && !input.sentOnce
   return {
     securityNote,
     deliveryNote,
-    fallbackLine: input.sentOnce ? 'נשלח קוד לנייד שלכם' : 'שולחים קוד לנייד שלכם…',
+    fallbackLine: input.sentOnce
+      ? 'נשלח קוד לנייד שלכם'
+      : waitingForRequest
+        ? 'לא הצלחנו לבדוק את המכשיר. לחצו על ״שלח קוד״ כדי לקבל קוד ב-SMS.'
+        : 'שולחים קוד לנייד שלכם…',
     phonePrefix: null,
     maskedPhone: null,
   }

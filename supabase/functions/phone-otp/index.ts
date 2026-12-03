@@ -6,7 +6,9 @@ import {
   jsonResponse as json,
   runWithCors,
 } from "../_shared/cors.ts";
-import { buildOtpSmsMessage, otpSmsProvider } from "../_shared/otpSms.ts";
+import { otpSmsProvider } from "../_shared/otpSms.ts";
+import { isImpersonationSession, jwtSessionId } from "../_shared/deleteAccount.ts";
+import { isValidIlMobile, maskIlMobile, runOtpStart } from "../_shared/otpStart.ts";
 
 installDatadogLogs("phone-otp");
 
@@ -38,9 +40,6 @@ const DEVICE_HEADER = "x-yahpaz-otp-device";
 const IMPERSONATING_HEADER = "x-yahpaz-impersonating";
 const LOGIN_TRUST_MS = 48 * 60 * 60 * 1000;
 const STEP_UP_MS = 20 * 60 * 1000;
-/** Keep in sync with `OTP_START_COOLDOWN_MS` in src/lib/otpStartPolicy.ts */
-const START_COOLDOWN_MS = 100 * 1000;
-const CODE_TTL_MS = 10 * 60 * 1000;
 const MAX_ATTEMPTS = 5;
 const SOPRANO_API_URL = "https://sec.soprano.co.il/";
 const TWILIO_MESSAGES_URL = (accountSid: string) =>
@@ -50,28 +49,7 @@ const ALLOW_HEADERS =
   "authorization, x-client-info, apikey, content-type, x-yahpaz-otp-device, x-yahpaz-impersonating";
 
 const startCooldown = new Map<string, number>();
-
-
-function phoneDigits(raw: string): string {
-  return raw.replace(/\D/g, "").slice(0, 10);
-}
-
-function isValidIlMobile(raw: string | null | undefined): boolean {
-  if (!raw) return false;
-  const digits = phoneDigits(raw);
-  return digits.length === 10 && digits.startsWith("05");
-}
-
-function toE164IlMobile(raw: string | null | undefined): string | null {
-  if (!isValidIlMobile(raw)) return null;
-  return `+972${phoneDigits(raw!).slice(1)}`;
-}
-
-function maskIlMobile(raw: string | null | undefined): string | null {
-  if (!isValidIlMobile(raw)) return null;
-  const digits = phoneDigits(raw!);
-  return `${digits.slice(0, 3)}-***-${digits.slice(6)}`;
-}
+const SMS_SEND_TIMEOUT_MS = 15_000;
 
 function isImpersonating(req: Request): boolean {
   return req.headers.get(IMPERSONATING_HEADER)?.trim() === "1";
@@ -125,6 +103,7 @@ async function sendTwilioSms(
         "Content-Type": "application/x-www-form-urlencoded",
       },
       body: formData.toString(),
+      signal: AbortSignal.timeout(SMS_SEND_TIMEOUT_MS),
     });
     const text = await res.text();
     if (!res.ok) {
@@ -172,6 +151,7 @@ async function sendSopranoSms(
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: formData.toString(),
+      signal: AbortSignal.timeout(SMS_SEND_TIMEOUT_MS),
     });
     const text = await res.text();
     if (!res.ok) {
@@ -205,6 +185,7 @@ async function loadProfile(
   return data as ProfileOtpRow;
 }
 
+/** Throws on a lookup failure: a failed lookup must not read as "device not trusted" (that sends an SMS). */
 async function hasValidDeviceTrust(
   adminClient: SupabaseClient,
   userId: string,
@@ -219,7 +200,8 @@ async function hasValidDeviceTrust(
     .eq("device_key_hash", hash)
     .gt("trusted_until", new Date().toISOString())
     .maybeSingle();
-  if (error || !data) return false;
+  if (error) throw new Error(`device trust lookup failed: ${error.message}`);
+  if (!data) return false;
   await adminClient
     .from("otp_device_trust")
     .update({ last_seen_at: new Date().toISOString() })
@@ -304,7 +286,12 @@ async function handleOtpStatus(
 
   let loginRequired = false;
   if (profile.otp_login_enabled && isValidIlMobile(profile.phone)) {
-    loginRequired = !(await hasValidDeviceTrust(adminClient, userId, deviceToken));
+    try {
+      loginRequired = !(await hasValidDeviceTrust(adminClient, userId, deviceToken));
+    } catch (err) {
+      console.error("phone-otp: otp_status trust lookup", err);
+      return json(500, { error: "בדיקת האימות נכשלה. נסו שוב." });
+    }
   }
 
   let usersPageRequired = false;
@@ -315,110 +302,71 @@ async function handleOtpStatus(
   return json(200, { loginRequired, usersPageRequired, maskedPhone });
 }
 
-function shouldReuseOtpChallenge(
-  createdAtIso: string,
-  nowMs: number,
-  cooldownMs: number,
-): boolean {
-  const createdMs = Date.parse(createdAtIso);
-  if (!Number.isFinite(createdMs)) return false;
-  return nowMs - createdMs < cooldownMs;
-}
-
 async function handleOtpStart(
   adminClient: SupabaseClient,
   userId: string,
   req: Request,
   body: OtpStartBody,
 ) {
-  if (isImpersonating(req)) {
-    return json(403, { error: "לא ניתן לשלוח OTP במצב צפייה כמשתמש." });
-  }
-
-  const purpose = body.purpose;
-  if (purpose !== "login_device" && purpose !== "users_page") {
-    return json(400, { error: "מטרת האימות אינה תקינה." });
-  }
-
-  const cooldownKey = `${userId}:${purpose}`;
-  const nowMs = Date.now();
-  const last = startCooldown.get(cooldownKey) ?? 0;
-  if (nowMs - last < START_COOLDOWN_MS) {
-    // Duplicate start (Strict Mode / race): succeed without rotating the code or SMS.
-    const profile = await loadProfile(adminClient, userId);
-    return json(200, { ok: true, maskedPhone: maskIlMobile(profile?.phone), reused: true });
-  }
-  // Claim cooldown immediately so concurrent starts cannot both send SMS.
-  startCooldown.set(cooldownKey, nowMs);
-
-  const profile = await loadProfile(adminClient, userId);
-  if (!profile) return json(404, { error: "הפרופיל לא נמצא." });
-
-  const flagOn =
-    purpose === "login_device" ? profile.otp_login_enabled : profile.otp_users_page_enabled;
-  if (!flagOn) {
-    return json(400, { error: "אימות SMS אינו פעיל עבור פעולה זו." });
-  }
-
-  const e164 = toE164IlMobile(profile.phone);
-  if (!e164) {
-    return json(400, { error: "מספר הטלפון אינו תקין לשליחת SMS." });
-  }
-
-  // DB-backed reuse: survives multi-isolate cold starts where the in-memory map is empty.
-  const { data: recent } = await adminClient
-    .from("otp_challenges")
-    .select("id, created_at, expires_at, code_hash")
-    .eq("user_id", userId)
-    .eq("purpose", purpose)
-    .gt("expires_at", new Date(nowMs).toISOString())
-    .maybeSingle();
-
-  if (
-    recent &&
-    shouldReuseOtpChallenge(recent.created_at as string, nowMs, START_COOLDOWN_MS)
-  ) {
-    return json(200, { ok: true, maskedPhone: maskIlMobile(profile.phone), reused: true });
-  }
-
-  const code = randomOtpCode();
-  const codeHash = await sha256Hex(code);
-  const expiresAt = new Date(nowMs + CODE_TTL_MS).toISOString();
-
-  const { error: upsertError } = await adminClient.from("otp_challenges").upsert(
+  const result = await runOtpStart(
     {
-      user_id: userId,
-      purpose,
-      code_hash: codeHash,
-      expires_at: expiresAt,
-      attempts: 0,
-      created_at: new Date(nowMs).toISOString(),
+      nowMs: () => Date.now(),
+      cooldown: startCooldown,
+      // The header is set by the tab that started "view as". Another tab of the
+      // same browser shares the session but not the header, so the session
+      // itself is also checked against the impersonation audit.
+      isImpersonating: async () =>
+        isImpersonating(req) ||
+        (await isImpersonationSession(
+          adminClient,
+          jwtSessionId(req.headers.get("Authorization")),
+        )),
+      loadProfile: () => loadProfile(adminClient, userId),
+      loadFreshChallenge: async (nowIso) => {
+        const { data } = await adminClient
+          .from("otp_challenges")
+          .select("created_at")
+          .eq("user_id", userId)
+          .eq("purpose", body.purpose)
+          .gt("expires_at", nowIso)
+          .maybeSingle();
+        return data ? { created_at: data.created_at as string } : null;
+      },
+      saveChallenge: async (row) => {
+        const { error } = await adminClient
+          .from("otp_challenges")
+          .upsert(row, { onConflict: "user_id,purpose" });
+        if (error) console.error("phone-otp: challenge upsert failed", error);
+        return !error;
+      },
+      storedCodeHash: async () => {
+        const { data } = await adminClient
+          .from("otp_challenges")
+          .select("code_hash")
+          .eq("user_id", userId)
+          .eq("purpose", body.purpose)
+          .maybeSingle();
+        return (data?.code_hash as string | undefined) ?? null;
+      },
+      deleteChallenge: async (codeHash) => {
+        await adminClient
+          .from("otp_challenges")
+          .delete()
+          .eq("user_id", userId)
+          .eq("purpose", body.purpose)
+          .eq("code_hash", codeHash);
+      },
+      newCode: randomOtpCode,
+      hashCode: sha256Hex,
+      sendSms: (e164, message) =>
+        otpSmsProvider(body.purpose) === "twilio"
+          ? sendTwilioSms(e164, message)
+          : sendSopranoSms(e164.replace(/^\+/, ""), message),
     },
-    { onConflict: "user_id,purpose" },
+    userId,
+    body.purpose,
   );
-  if (upsertError) {
-    console.error("phone-otp: challenge upsert failed", upsertError);
-    return json(500, { error: "יצירת קוד האימות נכשלה." });
-  }
-
-  // Compare-and-swap: if another isolate won the upsert race, do not SMS a stale code.
-  const { data: winner } = await adminClient
-    .from("otp_challenges")
-    .select("code_hash")
-    .eq("user_id", userId)
-    .eq("purpose", purpose)
-    .maybeSingle();
-  if (!winner || winner.code_hash !== codeHash) {
-    return json(200, { ok: true, maskedPhone: maskIlMobile(profile.phone), reused: true });
-  }
-
-  const message = buildOtpSmsMessage(code);
-  const sent = otpSmsProvider(purpose) === "twilio"
-    ? await sendTwilioSms(e164, message)
-    : await sendSopranoSms(e164.replace(/^\+/, ""), message);
-  if (!sent.ok) return json(502, { error: sent.error });
-
-  return json(200, { ok: true, maskedPhone: maskIlMobile(profile.phone) });
+  return json(result.status, result.body);
 }
 
 async function handleOtpVerify(
