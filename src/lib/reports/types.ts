@@ -87,6 +87,8 @@ export type ReportKind = {
   audience: ReportAudience
   hasDateRange: boolean
   hasPeriodPicker?: boolean
+  /** Opening period of the period picker; without it the report opens on the current month. */
+  defaultRecentDays?: 7 | 30 | 90
   searchPlaceholder?: string
   csvFilename: string
   columns: ReportColumn[]

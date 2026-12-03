@@ -166,6 +166,7 @@ const kmDiscrepancy: ReportKind = {
   audience: 'admin',
   hasDateRange: true,
   hasPeriodPicker: true,
+  defaultRecentDays: 90,
   searchPlaceholder: 'מתנדב, אירוע או מיקום',
   csvFilename: 'פערי-דיווח-קמ.csv',
   columns: [
@@ -226,6 +227,7 @@ const kmExceptions: ReportKind = {
   audience: 'admin_and_shift_lead',
   hasDateRange: true,
   hasPeriodPicker: true,
+  defaultRecentDays: 90,
   csvFilename: 'חריגי-קמ.csv',
   columns: [
     { id: 'date', header: 'תאריך', numeric: true },
@@ -286,7 +288,9 @@ const duplicateEvents: ReportKind = {
   title: 'אירועים כפולים',
   includes: 'אירועים עם אותו המתנדב, באותו מקום בחלון זמן של חצי שעה',
   audience: 'admin_and_shift_lead',
-  hasDateRange: false,
+  hasDateRange: true,
+  hasPeriodPicker: true,
+  defaultRecentDays: 90,
   csvFilename: 'אירועים-כפולים.csv',
   columns: [
     { id: 'date', header: 'תאריך', numeric: true },
@@ -296,8 +300,10 @@ const duplicateEvents: ReportKind = {
     { id: 'place', header: 'כביש / מיקום' },
     { id: 'police', header: 'מספר אירוע', numeric: true },
   ],
-  async load() {
-    const clusters = await fetchDuplicateClusters()
+  async load(inputs) {
+    const range = requireRange(inputs)
+    if (!range) return []
+    const clusters = await fetchDuplicateClusters(range.from, range.to)
     return clusters.flatMap((cluster) =>
       cluster.members.map(
         (member): ReportTableRow => ({
