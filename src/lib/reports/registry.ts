@@ -9,6 +9,7 @@ import {
 import { formatDate, formatDayHeading, formatNumber, formatTime } from '../format'
 import {
   applyLeadKmFromOdometer,
+  hideEventFromKmDiscrepancy,
   loadKmDiscrepancyReport,
   policeEventLabel,
 } from '../kmDiscrepancyReport'
@@ -189,6 +190,25 @@ const kmDiscrepancy: ReportKind = {
       await applyLeadKmFromOdometer(row.assignmentId)
     },
   },
+  commands: [
+    {
+      id: 'keep_lead_km',
+      label: 'השארת ק״מ אחמ״ש',
+      variant: 'secondary',
+      confirmTitle: 'להשאיר את ק״מ האחמ״ש?',
+      confirmBody: () =>
+        'הקילומטרים של האחמ״ש יישארו כפי שהם, והאירוע לא יופיע יותר בדוח הזה. הקילומטרים של המתנדב לא ישתנו.',
+      confirmLabel: 'השארת ק״מ אחמ״ש',
+      loadingLabel: 'מסתיר…',
+      successToast: 'האירוע הוסתר מהדוח',
+      failToast: 'הסתרת האירוע נכשלה. בדקו את החיבור ונסו שוב.',
+      visible: (row, viewer) => Boolean(viewer.isAdmin && row.eventId),
+      async apply(row) {
+        if (!row.eventId) throw new Error('missing event')
+        await hideEventFromKmDiscrepancy(row.eventId)
+      },
+    },
+  ],
   async load(inputs) {
     const range = requireRange(inputs)
     if (!range) return []

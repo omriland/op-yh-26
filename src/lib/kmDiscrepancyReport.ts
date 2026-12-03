@@ -77,10 +77,12 @@ export function resolveLeadKmReplacement(input: {
 export function buildKmDiscrepancyRows(
   events: KmDiscrepancyEventSource[],
   range: { from: string; to: string },
+  hiddenEventIds: ReadonlySet<string> = new Set(),
 ): KmDiscrepancyRow[] {
   const rows: KmDiscrepancyRow[] = []
 
   for (const event of events) {
+    if (hiddenEventIds.has(event.id)) continue
     if (event.event_date < range.from || event.event_date > range.to) continue
     for (const responder of event.responders) {
       if (responder.status !== 'done') continue
@@ -141,16 +143,41 @@ const KM_DISCREPANCY_SELECT = `
   )
 `
 
+const MISSING_TABLE_CODES = new Set(['42P01', 'PGRST205'])
+
+export async function loadHiddenKmDiscrepancyEventIds(): Promise<Set<string>> {
+  const { data, error } = await supabase.from('km_gap_hidden_events').select('event_id')
+  if (error) {
+    if (error.code && MISSING_TABLE_CODES.has(error.code)) return new Set()
+    throw new Error(error.message)
+  }
+  return new Set((data ?? []).map((row) => row.event_id as string))
+}
+
+export async function hideEventFromKmDiscrepancy(eventId: string): Promise<void> {
+  const { error } = await supabase
+    .from('km_gap_hidden_events')
+    .upsert({ event_id: eventId }, { onConflict: 'event_id', ignoreDuplicates: true })
+  if (error) throw new Error(error.message)
+}
+
 export async function loadKmDiscrepancyReport(from: string, to: string): Promise<KmDiscrepancyRow[]> {
-  const { data, error } = await supabase
-    .from('events')
-    .select(KM_DISCREPANCY_SELECT)
-    .gte('event_date', from)
-    .lte('event_date', to)
-    .order('event_date', { ascending: false })
+  const [{ data, error }, hiddenEventIds] = await Promise.all([
+    supabase
+      .from('events')
+      .select(KM_DISCREPANCY_SELECT)
+      .gte('event_date', from)
+      .lte('event_date', to)
+      .order('event_date', { ascending: false }),
+    loadHiddenKmDiscrepancyEventIds(),
+  ])
 
   if (error) throw new Error(error.message)
-  return buildKmDiscrepancyRows((data ?? []) as unknown as KmDiscrepancyEventSource[], { from, to })
+  return buildKmDiscrepancyRows(
+    (data ?? []) as unknown as KmDiscrepancyEventSource[],
+    { from, to },
+    hiddenEventIds,
+  )
 }
 
 export async function applyLeadKmFromOdometer(assignmentId: string): Promise<'replaced' | 'already_aligned'> {
