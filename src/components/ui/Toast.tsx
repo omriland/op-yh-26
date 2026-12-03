@@ -1,4 +1,5 @@
 import { Alert, CloseButton } from '@heroui/react'
+import { RotateCcw } from 'lucide-react'
 import {
   createContext,
   useCallback,
@@ -19,10 +20,21 @@ type ToastItem = {
   id: number
   message: string
   tone: ToastTone
+  /** An undo toast stays until its owner dismisses it; it never times out on its own. */
+  undo?: { label: string; onUndo: () => void }
+  closing?: boolean
+}
+
+export type UndoToastOptions = {
+  message: string
+  onUndo: () => void
+  undoLabel?: string
 }
 
 type ToastApi = {
   show: (message: string, tone?: ToastTone) => void
+  /** A toast with an undo button. The caller removes it with the returned `dismiss`. */
+  showUndo: (options: UndoToastOptions) => { dismiss: () => void }
 }
 
 const ToastContext = createContext<ToastApi | null>(null)
@@ -42,7 +54,22 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setItems((prev) => [...prev, { id, message: formatToastMessage(message), tone }])
   }, [])
 
-  const value = useMemo(() => ({ show }), [show])
+  const showUndo = useCallback(
+    ({ message, onUndo, undoLabel = 'ביטול הפעולה' }: UndoToastOptions) => {
+      const id = Date.now() + Math.floor(Math.random() * 1000)
+      setItems((prev) => [
+        ...prev,
+        { id, message: formatToastMessage(message), tone: 'info', undo: { label: undoLabel, onUndo } },
+      ])
+      return {
+        dismiss: () =>
+          setItems((prev) => prev.map((item) => (item.id === id ? { ...item, closing: true } : item))),
+      }
+    },
+    [],
+  )
+
+  const value = useMemo(() => ({ show, showUndo }), [show, showUndo])
 
   return (
     <ToastContext.Provider value={value}>
@@ -70,11 +97,18 @@ function ToastCard({ item, onDismiss }: { item: ToastItem; onDismiss: (id: numbe
     setLeaving(true)
   }, [])
 
+  const keepsItself = Boolean(item.undo)
+
   useEffect(() => {
+    if (keepsItself) return
     const ms = isStickyToastTone(item.tone) ? 6000 : 4000
     const timer = window.setTimeout(beginDismiss, ms)
     return () => window.clearTimeout(timer)
-  }, [item, beginDismiss])
+  }, [item.tone, keepsItself, beginDismiss])
+
+  useEffect(() => {
+    if (item.closing) beginDismiss()
+  }, [item.closing, beginDismiss])
 
   useEffect(() => {
     if (!leaving) return
@@ -94,6 +128,12 @@ function ToastCard({ item, onDismiss }: { item: ToastItem; onDismiss: (id: numbe
         <Alert.Content>
           <Alert.Title>{item.message}</Alert.Title>
         </Alert.Content>
+        {item.undo ? (
+          <button type="button" className="toast__undo" onClick={item.undo.onUndo}>
+            <RotateCcw size={18} strokeWidth={1.75} aria-hidden="true" className="icon-mirror" />
+            {item.undo.label}
+          </button>
+        ) : null}
         {sticky ? <CloseButton aria-label="סגירה" onPress={beginDismiss} /> : null}
       </Alert>
     </div>

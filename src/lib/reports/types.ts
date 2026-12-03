@@ -41,6 +41,8 @@ export type ReportRowAction = {
   hoverText: string
   confirmTitle: string
   confirmBody: (row: ReportTableRow) => string
+  /** What the undo bar says while the action waits; used when the report has `undoableActions`. */
+  undoMessage?: (row: ReportTableRow) => string
   apply: (row: ReportTableRow) => Promise<void>
 }
 
@@ -54,6 +56,10 @@ export type ReportRowCommand = {
   loadingLabel: string
   successToast: string
   failToast: string
+  /** What the undo bar says while the command waits; used when the report has `undoableActions`. */
+  undoMessage?: (row: ReportTableRow) => string
+  /** The command settles the whole event, so every row of that event leaves the list while it waits. */
+  settlesWholeEvent?: boolean
   visible?: (row: ReportTableRow, viewer: ReportViewer) => boolean
   apply: (row: ReportTableRow) => Promise<void>
 }
@@ -96,6 +102,8 @@ export type ReportKind = {
   daysInput?: ReportDaysInput
   action?: ReportRowAction
   commands?: ReportRowCommand[]
+  /** Every action button runs on click with no confirmation, and an undo bar stays for `UNDO_WINDOW_MS`. */
+  undoableActions?: boolean
   /** Desktop table rows show a floating preview of the event while hovered or focused. */
   previewEventOnHover?: boolean
   load: (inputs: ReportInputs) => Promise<ReportTableRow[]>

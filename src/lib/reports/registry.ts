@@ -168,6 +168,7 @@ const kmDiscrepancy: ReportKind = {
   hasDateRange: true,
   hasPeriodPicker: true,
   defaultRecentDays: 90,
+  undoableActions: true,
   searchPlaceholder: 'מתנדב, אירוע או מיקום',
   csvFilename: 'פערי-דיווח-קמ.csv',
   columns: [
@@ -186,6 +187,8 @@ const kmDiscrepancy: ReportKind = {
     confirmTitle: 'החלפת קילומטרים?',
     confirmBody: (row) =>
       `הקילומטרים שהזין האחמ״ש יוחלפו ב־${formatNumber(row.actionValue ?? 0)} ק״מ לפי מד האוץ של המתנדב.`,
+    undoMessage: (row) =>
+      `ק״מ האחמ״ש יוחלף ב־${formatNumber(row.actionValue ?? 0)} ק״מ לפי מד האוץ של המתנדב`,
     async apply(row) {
       if (!row.assignmentId) throw new Error('missing assignment')
       await applyLeadKmFromOdometer(row.assignmentId)
@@ -203,6 +206,8 @@ const kmDiscrepancy: ReportKind = {
       loadingLabel: 'מסתיר…',
       successToast: 'האירוע הוסתר מהדוח',
       failToast: 'הסתרת האירוע נכשלה. בדקו את החיבור ונסו שוב.',
+      undoMessage: () => 'ק״מ האחמ״ש והמתנדב יישארו כפי שהם והאירוע יוסר מהדוח',
+      settlesWholeEvent: true,
       visible: (row, viewer) => Boolean(viewer.isAdmin && row.eventId),
       async apply(row) {
         if (!row.eventId) throw new Error('missing event')
