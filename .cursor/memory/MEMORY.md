@@ -2,7 +2,7 @@
 
 Last updated: 2026-12-03 (login OTP SMS fixes, ניידת במקום, empty shift-event delete, מיקום הנת״צ, documented `סה״כ ק״מ`)
 
-## Login OTP SMS fixes (2026-12-03, PR branch `fix/login-otp-sms`, not merged)
+## Login OTP SMS fixes (2026-12-03, PR #115, branch `cursor/fix-login-otp-sms-c93f`, not merged)
 
 - Reports (Omri): login code slow or only arrives after **Resend**; codes texted at random during the day. Found by code trace (no live OTP sent, no production data touched):
   - **Failed first send looked like success.** `phone-otp` `otp_start` claimed the 100 s cooldown and stored the code before the Twilio call; on a Twilio error it returned 502 but kept both, so the next press (or Resend) inside 100 s was answered `reused: true` with **no SMS**. Now the claim and stored code are dropped on any non-sent exit (`supabase/functions/_shared/otpStart.ts`, `runOtpStart`), and Twilio/Soprano calls time out after 15 s.
