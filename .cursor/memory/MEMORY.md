@@ -2,7 +2,7 @@
 
 Last updated: 2026-12-03 (km gap report undo instead of confirm, km gap report hide button, login OTP SMS fixes, ניידת במקום, empty shift-event delete, מיקום הנת״צ, documented `סה״כ ק״מ`)
 
-## Km gap report: no confirmation, 5-second undo (2026-12-03, branch `cursor/km-gap-undo-eaa7`, not merged)
+## Km gap report: no confirmation, 5-second undo (2026-12-03, PR #118, branch `cursor/km-gap-undo-eaa7`, not merged)
 
 - Omri: every action button on `אירועים עם פערי דיווח ק״מ` (the km value that replaces the אחמ״ש's km, and `השארת ק״מ אחמ״ש`) runs on click with no pop-up. The row (for `השארת ק״מ אחמ״ש`, every row of that event) leaves the list at once and a toast with `ביטול הפעולה` stays 5 seconds. Other reports keep their confirmation dialogs (`undoableActions` is set only on `km_discrepancy`).
 - Approach: **delay the write** by `UNDO_WINDOW_MS` (5000). Nothing is written before the window ends, so undo has nothing to restore; no schema change (the hide table has no delete, by design). Leaving the report, or `pagehide`, writes what still waits (best effort on a closed tab). A refused write brings the row back with the red toast. Code: `src/lib/reports/undoQueue.ts` (queue, `withoutPendingRows`), `undoActions.ts`, hook `src/components/reports/useUndoableReportActions.ts`, `showUndo` in `src/components/ui/Toast.tsx`; tests `undoQueue.test.ts`, `undoActions.test.ts`.
