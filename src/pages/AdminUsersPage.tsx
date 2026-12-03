@@ -70,6 +70,7 @@ import { canImpersonateTarget } from '../lib/impersonationEligibility'
 import { isImpersonating } from '../lib/impersonationStash'
 import { isValidIlMobile } from '../lib/phoneE164'
 import { fetchOtpStatus, setOtpFlags } from '../lib/phoneOtp'
+import { resolveOtpGate } from '../lib/loginOtpGate'
 import { otpUserLabel } from '../lib/otpUserTags'
 import { passwordStrengthError } from '../lib/passwordRules'
 import {
@@ -360,7 +361,7 @@ export function AdminUsersPage({ editUserId }: { editUserId?: string } = {}) {
   >(null)
   const [usersPageOtp, setUsersPageOtp] = useState<
     | { state: 'checking' }
-    | { state: 'required'; maskedPhone: string | null }
+    | { state: 'required'; maskedPhone: string | null; autoSend: boolean }
     | { state: 'ok' }
   >({ state: 'checking' })
   const [passwordTarget, setPasswordTarget] = useState<AdminUserRow | null>(null)
@@ -484,22 +485,11 @@ export function AdminUsersPage({ editUserId }: { editUserId?: string } = {}) {
     }
     let active = true
     setUsersPageOtp({ state: 'checking' })
-    fetchOtpStatus()
-      .then((status) => {
-        if (!active) return
-        if ('error' in status) {
-          setUsersPageOtp({ state: 'required', maskedPhone: null })
-          return
-        }
-        if (status.usersPageRequired) {
-          setUsersPageOtp({ state: 'required', maskedPhone: status.maskedPhone })
-        } else {
-          setUsersPageOtp({ state: 'ok' })
-        }
-      })
-      .catch(() => {
-        if (active) setUsersPageOtp({ state: 'required', maskedPhone: null })
-      })
+    void resolveOtpGate('users_page', fetchOtpStatus, undefined, undefined, () => !active).then(
+      (gate) => {
+        if (active) setUsersPageOtp(gate)
+      },
+    )
     return () => {
       active = false
     }
@@ -824,7 +814,7 @@ export function AdminUsersPage({ editUserId }: { editUserId?: string } = {}) {
     )
     if (user.id === authUser?.id && kind === 'users_page') {
       if (enabled) {
-        setUsersPageOtp({ state: 'required', maskedPhone: null })
+        setUsersPageOtp({ state: 'required', maskedPhone: null, autoSend: true })
       } else {
         setUsersPageOtp({ state: 'ok' })
       }
@@ -1098,6 +1088,7 @@ export function AdminUsersPage({ editUserId }: { editUserId?: string } = {}) {
       <OtpGate
         purpose="users_page"
         maskedPhone={usersPageOtp.maskedPhone}
+        autoSend={usersPageOtp.autoSend}
         onVerified={() => setUsersPageOtp({ state: 'ok' })}
       />
     )

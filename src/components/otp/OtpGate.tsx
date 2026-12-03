@@ -12,6 +12,8 @@ const AUTO_START_DEDUP_MS = 8_000
 type OtpGateProps = {
   purpose: OtpPurpose
   maskedPhone: string | null
+  /** False when the status check failed: wait for the person to ask for the SMS. */
+  autoSend?: boolean
   onVerified: () => void
   /** Optional escape (e.g. leave users page). */
   onCancel?: () => void
@@ -21,6 +23,7 @@ type OtpGateProps = {
 export function OtpGate({
   purpose,
   maskedPhone,
+  autoSend = true,
   onVerified,
   onCancel,
   cancelLabel = 'ביטול',
@@ -40,6 +43,7 @@ export function OtpGate({
   }, [cooldown])
 
   useEffect(() => {
+    if (!autoSend) return
     const prev = autoStartAt.get(purpose) ?? 0
     if (Date.now() - prev < AUTO_START_DEDUP_MS) {
       setSentOnce(true)
@@ -88,7 +92,7 @@ export function OtpGate({
     onVerified()
   }
 
-  const lede = otpGateLede({ purpose, maskedPhone, sentOnce })
+  const lede = otpGateLede({ purpose, maskedPhone, sentOnce, autoSend })
 
   return (
     <div className="login login--setup" data-theme="command">
@@ -143,7 +147,7 @@ export function OtpGate({
                 loadingLabel="שולח…"
                 onClick={() => void sendCode()}
               >
-                {cooldown > 0 ? `שלח שוב (${cooldown})` : 'שלח שוב'}
+                {cooldown > 0 ? `שלח שוב (${cooldown})` : sentOnce || autoSend ? 'שלח שוב' : 'שלח קוד'}
               </Button>
               {onCancel ? (
                 <Button type="button" variant="ghost" block onClick={onCancel}>

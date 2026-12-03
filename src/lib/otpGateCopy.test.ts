@@ -35,4 +35,15 @@ describe('otpGateLede', () => {
     expect(copy.fallbackLine).toBe('שולחים קוד לנייד שלכם…')
     expect(copy.maskedPhone).toBeNull()
   })
+
+  it('asks the person to request the code when the gate opened without a send', () => {
+    const copy = otpGateLede({
+      purpose: 'login_device',
+      maskedPhone: null,
+      sentOnce: false,
+      autoSend: false,
+    })
+    expect(copy.fallbackLine).toMatch(/שלח קוד/)
+    expect(copy.fallbackLine).not.toMatch(/שולחים/)
+  })
 })

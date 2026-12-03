@@ -63,7 +63,7 @@ import { usePrelaunchGate } from './lib/usePrelaunchGate'
 import { PrelaunchGatePage } from './pages/PrelaunchGatePage'
 import { useCobrowse } from './lib/useCobrowse'
 import { fetchOtpStatus } from './lib/phoneOtp'
-import { loginOtpCheck } from './lib/loginOtpGate'
+import { loginOtpCheck, loginOtpGateKey, resolveOtpGate } from './lib/loginOtpGate'
 import { clearOpenAdminUserForm } from './lib/adminUserFormOpen'
 import {
   clearPostLoginFill,
@@ -145,7 +145,7 @@ function Gate() {
   const [loginOtp, setLoginOtp] = useState<
     | { state: 'idle' }
     | { state: 'checking' }
-    | { state: 'required'; maskedPhone: string | null }
+    | { state: 'required'; maskedPhone: string | null; autoSend: boolean }
     | { state: 'ok' }
   >({ state: 'idle' })
   const [superAdminChrome, setSuperAdminChrome] = useState(() => ({
@@ -564,6 +564,12 @@ function Gate() {
   }, [analyticsPath])
 
   const loginOtpClearedFor = useRef<string | null>(null)
+  const loginOtpKey = loginOtpGateKey({
+    signedIn: Boolean(session?.user),
+    passwordSetup: Boolean(passwordSetupReason),
+    otpLoginEnabled: Boolean(profile?.otp_login_enabled),
+    userId: session?.user?.id ?? user?.id ?? null,
+  })
   useEffect(() => {
     const userId = session?.user?.id ?? null
     const decision = loginOtpCheck({
@@ -587,29 +593,25 @@ function Gate() {
 
     let active = true
     setLoginOtp({ state: 'checking' })
-    fetchOtpStatus()
-      .then((status) => {
+    void resolveOtpGate('login_device', fetchOtpStatus, undefined, undefined, () => !active).then(
+      (gate) => {
         if (!active) return
-        if ('error' in status) {
-          // Flag is on — fail closed into the OTP gate (user can resend / retry).
-          setLoginOtp({ state: 'required', maskedPhone: null })
-          return
-        }
-        if (status.loginRequired) {
-          setLoginOtp({ state: 'required', maskedPhone: status.maskedPhone })
+        if (gate.state === 'required') {
+          setLoginOtp(gate)
           return
         }
         if (userId) loginOtpClearedFor.current = userId
         setLoginOtp({ state: 'ok' })
-      })
-      .catch(() => {
-        if (active) setLoginOtp({ state: 'required', maskedPhone: null })
-      })
+      },
+    )
 
     return () => {
       active = false
     }
-  }, [session, passwordSetupReason, user?.id, profile?.otp_login_enabled])
+    // Keyed on who is signed in, not on the session object: a token refresh or a
+    // tab coming back to the foreground must not restart the gate and text again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loginOtpKey])
 
   usePresenceHeartbeat(Boolean(session && !passwordSetupReason && loginOtp.state === 'ok'))
   const signedIn = Boolean(session && !passwordSetupReason && loginOtp.state === 'ok')
@@ -1004,6 +1006,7 @@ function Gate() {
       <OtpGate
         purpose="login_device"
         maskedPhone={loginOtp.maskedPhone}
+        autoSend={loginOtp.autoSend}
         onVerified={() => setLoginOtp({ state: 'ok' })}
       />
     )
