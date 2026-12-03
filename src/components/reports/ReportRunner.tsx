@@ -28,6 +28,9 @@ import {
   isValidFuelRefundRange,
 } from '../../lib/fuelRefundReport'
 import { initialPeriod, periodToRange, type PeriodValue } from '../../lib/periodRange'
+import { undoableActionRun, undoableCommandRun } from '../../lib/reports/undoActions'
+import { withoutPendingRows } from '../../lib/reports/undoQueue'
+import { useUndoableReportActions } from './useUndoableReportActions'
 
 type ReportRunnerProps = {
   kind: ReportKind
@@ -63,6 +66,15 @@ export function ReportRunner({ kind, viewer, asTable, onBack, onOpenEvent }: Rep
   const [sort, setSort] = useState<ReportSort | null>(null)
   const [openGroupRow, setOpenGroupRow] = useState<ReportTableRow | null>(null)
   const [daysText, setDaysText] = useState(String(kind.daysInput?.defaultValue ?? ''))
+
+  const undoable = useUndoableReportActions((run) => {
+    hoverPreview.forgetEventDetails()
+    if (run.afterCommit === 'reload') {
+      setReloadKey((key) => key + 1)
+      return
+    }
+    setRows((current) => (current ?? []).filter((row) => row.id !== run.meta.rowId))
+  })
 
   const periodRange = periodToRange(period)
   const rangeFrom = kind.hasPeriodPicker ? periodRange.from : from
@@ -106,13 +118,26 @@ export function ReportRunner({ kind, viewer, asTable, onBack, onOpenEvent }: Rep
     }
   }, [kind, rangeFrom, rangeTo, inputsValid, days, group, reloadKey, userId, isAdmin])
 
-  const filtered = useMemo(() => (rows ? filterReportRows(rows, query) : []), [rows, query])
+  const shownRows = useMemo(() => (rows ? withoutPendingRows(rows, undoable.pending) : null), [rows, undoable.pending])
+  const filtered = useMemo(() => (shownRows ? filterReportRows(shownRows, query) : []), [shownRows, query])
   const sorted = useMemo(
     () => (kind.grouping && sort ? kind.grouping.sortRows(filtered, sort.columnId, sort.direction) : filtered),
     [kind.grouping, filtered, sort],
   )
   const sections = useMemo(() => groupRows(sorted), [sorted])
   const totalsValues = kind.grouping && filtered.length > 0 ? kind.grouping.totalsValues(filtered, group, summaryRange) : null
+
+  function startAction(row: ReportTableRow) {
+    const run = undoableActionRun(kind, row)
+    if (run) undoable.run(run)
+    else setPendingRow(row)
+  }
+
+  function startCommand(command: ReportRowCommand, row: ReportTableRow) {
+    const run = undoableCommandRun(kind, command, row)
+    if (run) undoable.run(run)
+    else setPendingCommand({ command, row })
+  }
 
   async function confirmReplace() {
     if (!kind.action || !pendingRow) return
@@ -350,8 +375,8 @@ export function ReportRunner({ kind, viewer, asTable, onBack, onOpenEvent }: Rep
                   onOpenRow={kind.grouping ? setOpenGroupRow : undefined}
                   onOpenEvent={onOpenEvent}
                   previewRowProps={hoverPreview.rowProps}
-                  onAction={kind.action ? setPendingRow : undefined}
-                  onCommand={(command, row) => setPendingCommand({ command, row })}
+                  onAction={kind.action ? startAction : undefined}
+                  onCommand={startCommand}
                 />
               ) : (
                 <ul className="stack-3">
@@ -363,8 +388,8 @@ export function ReportRunner({ kind, viewer, asTable, onBack, onOpenEvent }: Rep
                       row={row}
                       onOpenRow={kind.grouping ? setOpenGroupRow : undefined}
                       onOpenEvent={onOpenEvent}
-                      onAction={kind.action ? setPendingRow : undefined}
-                      onCommand={(command, nextRow) => setPendingCommand({ command, row: nextRow })}
+                      onAction={kind.action ? startAction : undefined}
+                      onCommand={startCommand}
                     />
                   ))}
                 </ul>

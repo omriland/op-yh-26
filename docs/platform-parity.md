@@ -217,6 +217,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 
 ## Change log
 
+- 2026-12-03: web: on the km gap report (admin only), the action buttons no longer ask for a confirmation. A click runs the action, the row leaves the list, and an undo button stays for 5 seconds; after that the action stands. Other reports still confirm. Phones have no such report and no change to saved data.
 - 2026-12-03: web: on the km gap report (admin only), the button `השארת ק״מ אחמ״ש` keeps the shift lead's km and hides that event from the report. Phones have no such report. New table `km_gap_hidden_events`, which the phones do not read.
 - 2026-12-02: web: ניידת במקום, optional short text on an event opened during a live shift. Android and iPhone do not show it. The column is on `events`, which the phones read.
 - 2026-12-02: web: a person on a shift can delete an empty event of that shift, including a shift lead who is on the crew but is not the shift's lead. A filled event stays. Android and iPhone have no live shift screen.

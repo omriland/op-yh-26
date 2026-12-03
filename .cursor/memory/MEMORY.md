@@ -1,11 +1,18 @@
 # Yahpaz (יחפ״צ) — Project Memory
 
-Last updated: 2026-12-03 (km gap report hide button, login OTP SMS fixes, ניידת במקום, empty shift-event delete, מיקום הנת״צ, documented `סה״כ ק״מ`)
+Last updated: 2026-12-03 (km gap report undo instead of confirm, km gap report hide button, login OTP SMS fixes, ניידת במקום, empty shift-event delete, מיקום הנת״צ, documented `סה״כ ק״מ`)
+
+## Km gap report: no confirmation, 5-second undo (2026-12-03, PR #118, branch `cursor/km-gap-undo-eaa7`, not merged)
+
+- Omri: every action button on `אירועים עם פערי דיווח ק״מ` (the km value that replaces the אחמ״ש's km, and `השארת ק״מ אחמ״ש`) runs on click with no pop-up. The row (for `השארת ק״מ אחמ״ש`, every row of that event) leaves the list at once and a toast with `ביטול הפעולה` stays 5 seconds. Other reports keep their confirmation dialogs (`undoableActions` is set only on `km_discrepancy`).
+- Approach: **delay the write** by `UNDO_WINDOW_MS` (5000). Nothing is written before the window ends, so undo has nothing to restore; no schema change (the hide table has no delete, by design). Leaving the report, or `pagehide`, writes what still waits (best effort on a closed tab). A refused write brings the row back with the red toast. Code: `src/lib/reports/undoQueue.ts` (queue, `withoutPendingRows`), `undoActions.ts`, hook `src/components/reports/useUndoableReportActions.ts`, `showUndo` in `src/components/ui/Toast.tsx`; tests `undoQueue.test.ts`, `undoActions.test.ts`.
+- Bug report "השארת ק״מ אחמ״ש does not work" (Omri tested minutes after the merge): the click is wired to the hide action (source and the live bundle checked) and it works against a local PostgREST with the real migration. The migration step of Deploy Edge Functions finished at 07:37:50 UTC, about two minutes after the site went live, so a click in that gap hit a missing table and showed the failure toast. By 07:40 UTC the table exists on production (an anon read answers permission denied, not not-found). Lesson: a web change that needs a new table is live for a short while before the table is; say so in the PR.
+- Test suite note: `fillTokenReuse` (workflow text) and `fuelQuarterMath` (passes with `TZ=Asia/Jerusalem`) fail on a clean checkout of `infra/bootstrap`; not from this change.
 
 ## Km gap report: השארת ק״מ אחמ״ש (2026-12-03, branch `cursor/km-gap-keep-lead-km-7b6d`, not merged)
 
-- Admin report `אירועים עם פערי דיווח ק״מ`: each row has a button `השארת ק״מ אחמ״ש` (confirm first). It keeps the אחמ״ש's `event_responders.total_km` and hides the whole event from this report. Nothing else changes: no km or odometer is written.
-- Stored in `km_gap_hidden_events` (one row per event, `event_id` primary key, `hidden_by`, `hidden_at`; RLS admin and super_admin select and insert only; no update or delete, so there is no un-hide). Migration `supabase/migrations/20261203120000_km_gap_hidden_events.sql`, listed in Deploy Edge Functions (paths and a step after the event-enrichments file), so a merge applies it. **Not yet on** `rtvizpsfvtjowbimugns`. Until it is, the report still opens (a missing table reads as nothing hidden) and the button fails with a toast.
+- Admin report `אירועים עם פערי דיווח ק״מ`: each row has a button `השארת ק״מ אחמ״ש` (confirm first; now undo, see above). It keeps the אחמ״ש's `event_responders.total_km` and hides the whole event from this report. Nothing else changes: no km or odometer is written.
+- Stored in `km_gap_hidden_events` (one row per event, `event_id` primary key, `hidden_by`, `hidden_at`; RLS admin and super_admin select and insert only; no update or delete, so there is no un-hide). Migration `supabase/migrations/20261203120000_km_gap_hidden_events.sql`, listed in Deploy Edge Functions (paths and a step after the event-enrichments file), so a merge applies it. On `rtvizpsfvtjowbimugns` since 2026-12-03 07:37 UTC. Before a table exists the report still opens (a missing table reads as nothing hidden) and the button fails with a toast.
 - Code: `hideEventFromKmDiscrepancy` / `loadHiddenKmDiscrepancyEventIds` in `src/lib/kmDiscrepancyReport.ts`, command `keep_lead_km` in `src/lib/reports/registry.ts`, tests `src/lib/kmDiscrepancyHide.test.ts`.
 
 ## Reports open on the last 90 days (2026-12-03, branch `cursor/report-default-90-days-c19c`, not merged)
