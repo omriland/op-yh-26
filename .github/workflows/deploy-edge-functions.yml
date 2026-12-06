@@ -54,6 +54,7 @@ on:
       - "supabase/migrations/20261202150000_delete_empty_shift_event_on_shift.sql"
       - "supabase/migrations/20261202150000_event_on_site_patrol.sql"
       - "supabase/migrations/20261203120000_km_gap_hidden_events.sql"
+      - "supabase/migrations/20261206120000_km_gap_auto_approve_small.sql"
       - ".github/workflows/deploy-edge-functions.yml"
   workflow_dispatch:
 
@@ -296,6 +297,11 @@ jobs:
           # reads it when the report loads.
           supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
             -f supabase/migrations/20261203120000_km_gap_hidden_events.sql
+          # Gaps under 10 km: a before-trigger on event_responders raises total_km to the
+          # odometer km, plus a one-time backfill. It replaces no function above. Must land
+          # before the frontend report filter, which hides these rows.
+          supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
+            -f supabase/migrations/20261206120000_km_gap_auto_approve_small.sql
       - name: Reapply live shifts migration
         # Safety net: runs even when a migration above failed, so production
         # always ends on the live-shift versions (the three replays that touch
