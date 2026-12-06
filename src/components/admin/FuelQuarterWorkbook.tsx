@@ -344,6 +344,10 @@ export function FuelQuarterWorkbook() {
         </label>
       </div>
 
+      {workbook?.usesLegacyOpening ? (
+        <p className="t-caption text-muted">היתרות ברבעון זה הועברו מהמערכת הישנה</p>
+      ) : null}
+
       {workbook ? (
         <section className="card fuel-quarter-kpis" aria-label="סיכום היחידה לרבעון">
           <div className="fuel-quarter-kpis__cell">
