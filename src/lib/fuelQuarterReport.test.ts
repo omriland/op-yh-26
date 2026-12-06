@@ -24,6 +24,24 @@ describe('buildFuelQuarterRows', () => {
     expect(rows.map((r) => r.responder_id).sort()).toEqual(['a', 'b', 'c'])
   })
 
+  it('keeps a volunteer who has only an old-system balance', () => {
+    const rows = buildFuelQuarterRows({
+      year: 2026,
+      quarter: 4,
+      profiles,
+      participations: [],
+      openingByUser: { c: 150 },
+      savedByUser: {},
+    })
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({
+      responder_id: 'c',
+      opening_balance_km: 150,
+      quarter_km: 0,
+      payable_km: 150,
+    })
+  })
+
   it('defaults cards to suggested and computes remaining', () => {
     const rows = buildFuelQuarterRows({
       year: 2026,

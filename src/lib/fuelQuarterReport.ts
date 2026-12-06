@@ -2,6 +2,11 @@ import { includeParticipationInFuelAllocation } from './fuelAllocationPolicy'
 import { participationFrozen } from './eventFreeze'
 import { RESPONDER_FREEZE_FIELDS, withResponderFreeze } from './responderFreezeSchema'
 import { supabase } from './supabase'
+import {
+  isLegacyOpeningQuarter,
+  resolveOpeningBalances,
+  type LegacyBalanceRow,
+} from './fuelQuarterOpening'
 import { localDateRangeToUtcBounds } from './fuelRefundReport'
 import type { EventStatus, ParticipationStatus } from './status'
 import {
@@ -65,6 +70,7 @@ export type FuelQuarterWorkbook = {
   status: FuelQuarterStatus
   monthLabels: [string, string, string]
   rows: FuelQuarterRow[]
+  usesLegacyOpening: boolean
 }
 
 export function buildFuelQuarterRows(input: {
@@ -172,10 +178,24 @@ async function ensureFuelQuarter(
   return { id: created.id as string, status: created.status as FuelQuarterStatus }
 }
 
+async function fetchLegacyBalances(): Promise<LegacyBalanceRow[]> {
+  const { data, error } = await supabase
+    .from('fuel_legacy_balances')
+    .select('responder_id, balance_km, opens_year, opens_quarter')
+
+  if (error) throw new Error(error.message)
+  return (data ?? []).map((row) => ({
+    responder_id: row.responder_id as string,
+    balance_km: Number(row.balance_km),
+    opens_year: Number(row.opens_year),
+    opens_quarter: Number(row.opens_quarter),
+  }))
+}
+
 async function fetchOpeningByUser(
   year: number,
   quarter: 1 | 2 | 3 | 4,
-): Promise<Record<string, number>> {
+): Promise<{ openingByUser: Record<string, number>; usesLegacyOpening: boolean }> {
   const prev =
     quarter === 1
       ? { year: year - 1, quarter: 4 as const }
@@ -189,20 +209,33 @@ async function fetchOpeningByUser(
     .maybeSingle()
 
   if (error) throw new Error(error.message)
-  if (!prevQuarter || prevQuarter.status !== 'locked') return {}
+  const previousQuarterLocked = prevQuarter?.status === 'locked'
+  const previousRemainingByUser: Record<string, number> = {}
 
-  const { data: dists, error: distError } = await supabase
-    .from('fuel_quarter_distributions')
-    .select('responder_id, remaining_km')
-    .eq('quarter_id', prevQuarter.id)
+  if (prevQuarter && previousQuarterLocked) {
+    const { data: dists, error: distError } = await supabase
+      .from('fuel_quarter_distributions')
+      .select('responder_id, remaining_km')
+      .eq('quarter_id', prevQuarter.id)
 
-  if (distError) throw new Error(distError.message)
-
-  const opening: Record<string, number> = {}
-  for (const row of dists ?? []) {
-    opening[row.responder_id as string] = Number(row.remaining_km)
+    if (distError) throw new Error(distError.message)
+    for (const row of dists ?? []) {
+      previousRemainingByUser[row.responder_id as string] = Number(row.remaining_km)
+    }
   }
-  return opening
+
+  const legacyRows = previousQuarterLocked ? [] : await fetchLegacyBalances()
+
+  return {
+    openingByUser: resolveOpeningBalances({
+      year,
+      quarter,
+      previousQuarterLocked,
+      previousRemainingByUser,
+      legacyRows,
+    }),
+    usesLegacyOpening: isLegacyOpeningQuarter(year, quarter, legacyRows),
+  }
 }
 
 async function fetchParticipationsInQuarter(
@@ -308,7 +341,7 @@ export async function loadFuelQuarterWorkbook(
   quarter: 1 | 2 | 3 | 4,
 ): Promise<FuelQuarterWorkbook> {
   const q = await ensureFuelQuarter(year, quarter)
-  const [openingByUser, participations, savedByUser] = await Promise.all([
+  const [opening, participations, savedByUser] = await Promise.all([
     fetchOpeningByUser(year, quarter),
     fetchParticipationsInQuarter(year, quarter),
     fetchSavedDistributions(q.id),
@@ -316,7 +349,7 @@ export async function loadFuelQuarterWorkbook(
 
   const idSet = new Set<string>([
     ...participations.map((p) => p.responder_id),
-    ...Object.keys(openingByUser),
+    ...Object.keys(opening.openingByUser),
     ...Object.keys(savedByUser),
   ])
   const profiles = await fetchProfilesByIds([...idSet])
@@ -326,7 +359,7 @@ export async function loadFuelQuarterWorkbook(
     quarter,
     profiles,
     participations,
-    openingByUser,
+    openingByUser: opening.openingByUser,
     savedByUser,
   })
 
@@ -337,6 +370,7 @@ export async function loadFuelQuarterWorkbook(
     status: q.status,
     monthLabels: quarterMonthLabels(quarter),
     rows,
+    usesLegacyOpening: opening.usesLegacyOpening,
   }
 }
 
