@@ -27,7 +27,7 @@ function event(
         status: 'done',
         total_km: 10,
         odometer_start: 100,
-        odometer_end: 118,
+        odometer_end: 128,
         profile: { full_name: 'דנה כהן', callsign: 'D1' },
       },
     ],
@@ -70,7 +70,7 @@ describe('buildKmDiscrepancyRows', () => {
               status: 'done',
               total_km: 5,
               odometer_start: 0,
-              odometer_end: 9,
+              odometer_end: 19,
               profile: { full_name: 'משה', callsign: 'M1' },
             },
           ],
@@ -79,8 +79,8 @@ describe('buildKmDiscrepancyRows', () => {
       range,
     )
     expect(rows.map((row) => [row.event_id, row.lead_km, row.responder_km, row.diff])).toEqual([
-      ['gap', 10, 18, 8],
-      ['cancelled', 5, 9, 4],
+      ['gap', 10, 28, 18],
+      ['cancelled', 5, 19, 14],
     ])
   })
 
@@ -177,7 +177,7 @@ describe('buildKmDiscrepancyRows', () => {
               status: 'done',
               total_km: 10,
               odometer_start: 0,
-              odometer_end: 12,
+              odometer_end: 20,
               profile: { full_name: 'דנה', callsign: 'D1' },
             },
             {
@@ -205,7 +205,7 @@ describe('buildKmDiscrepancyRows', () => {
     )
     expect(rows.map((row) => [row.assignment_id, row.responder_callsign, row.diff])).toEqual([
       ['a3', 'M1', 12],
-      ['a1', 'D1', 2],
+      ['a1', 'D1', 10],
     ])
   })
 
@@ -237,7 +237,7 @@ describe('buildKmDiscrepancyRows', () => {
               status: 'done',
               total_km: 10,
               odometer_start: 0,
-              odometer_end: 12,
+              odometer_end: 22,
               profile: { full_name: 'בני', callsign: 'B' },
             },
             {
@@ -270,7 +270,7 @@ describe('buildKmDiscrepancyRows', () => {
               status: 'done',
               total_km: 2,
               odometer_start: 0,
-              odometer_end: 10,
+              odometer_end: 12,
               profile: { full_name: 'דנה כהן', callsign: 'D1' },
             },
             {
@@ -279,7 +279,7 @@ describe('buildKmDiscrepancyRows', () => {
               status: 'done',
               total_km: 10,
               odometer_start: 0,
-              odometer_end: 18,
+              odometer_end: 20,
               profile: { full_name: 'אבי לוי', callsign: 'A1' },
             },
           ],
@@ -302,7 +302,7 @@ describe('buildKmDiscrepancyRows', () => {
               status: 'done',
               total_km: 0,
               odometer_start: 10,
-              odometer_end: 15,
+              odometer_end: 25,
               profile: { full_name: 'א', callsign: 'A' },
             },
           ],
@@ -312,8 +312,8 @@ describe('buildKmDiscrepancyRows', () => {
     )
     expect(rows).toHaveLength(1)
     expect(rows[0]?.lead_km).toBe(0)
-    expect(rows[0]?.responder_km).toBe(5)
-    expect(rows[0]?.diff).toBe(5)
+    expect(rows[0]?.responder_km).toBe(15)
+    expect(rows[0]?.diff).toBe(15)
   })
 })
 
@@ -340,5 +340,49 @@ describe('resolveLeadKmReplacement', () => {
     expect(
       resolveLeadKmReplacement({ total_km: 10, odometer_start: 100, odometer_end: null }),
     ).toEqual({ status: 'invalid' })
+  })
+})
+
+describe('buildKmDiscrepancyRows small gaps', () => {
+  function rowsForGap(leadKm: number, odometerKm: number) {
+    return buildKmDiscrepancyRows(
+      [
+        event({
+          id: 'gap',
+          responders: [
+            {
+              id: 'a',
+              responder_id: 'r',
+              status: 'done',
+              total_km: leadKm,
+              odometer_start: 0,
+              odometer_end: odometerKm,
+              profile: { full_name: 'א', callsign: 'A' },
+            },
+          ],
+        }),
+      ],
+      range,
+    )
+  }
+
+  it.each([
+    ['volunteer higher by 9', 100, 109],
+    ['volunteer higher by 9.9', 100, 109.9],
+    ['lead higher by 9', 109, 100],
+    ['volunteer higher by 1', 100, 101],
+    ['lead higher by 1', 101, 100],
+  ])('leaves out a gap under 10 (%s)', (_label, leadKm, odometerKm) => {
+    expect(rowsForGap(leadKm, odometerKm)).toEqual([])
+  })
+
+  it.each([
+    ['volunteer higher by 10', 100, 110, 10],
+    ['lead higher by 10', 110, 100, -10],
+    ['volunteer higher by 25', 100, 125, 25],
+  ])('keeps a gap of 10 or more (%s)', (_label, leadKm, odometerKm, diff) => {
+    const rows = rowsForGap(leadKm, odometerKm)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]?.diff).toBe(diff)
   })
 })
