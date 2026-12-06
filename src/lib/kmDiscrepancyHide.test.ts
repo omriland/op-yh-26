@@ -29,7 +29,7 @@ function gappedEvent(id: string, responderIds: string[]): KmDiscrepancyEventSour
       status: 'done' as const,
       total_km: 10,
       odometer_start: 100,
-      odometer_end: 118,
+      odometer_end: 128,
       profile: { full_name: `מתנדב ${responderId}`, callsign: responderId },
     })),
   }
@@ -61,7 +61,7 @@ describe('hiding an event from the km gap report', () => {
       new Set(['hidden']),
     )
     expect(row?.lead_km).toBe(10)
-    expect(row?.responder_km).toBe(18)
+    expect(row?.responder_km).toBe(28)
   })
 
   it('saves the hide as one row with only the event id, in its own table', async () => {

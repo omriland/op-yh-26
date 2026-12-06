@@ -89,6 +89,7 @@ export function buildKmDiscrepancyRows(
       if (responder.total_km == null) continue
       const volunteerKm = responderKm(responder.odometer_start, responder.odometer_end)
       if (volunteerKm == null || volunteerKm === responder.total_km) continue
+      if (resolveSmallKmGap(responder.total_km, volunteerKm) !== 'leave_for_admin') continue
       rows.push({
         id: `${event.id}:${responder.id}`,
         assignment_id: responder.id,
