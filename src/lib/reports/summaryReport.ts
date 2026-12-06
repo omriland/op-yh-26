@@ -14,6 +14,8 @@ export type SummaryRpcRow = {
   shift_count: number
   km_total: number
   last_activity: string | null
+  /** Filled on the client from profiles; the RPC does not return it. */
+  group_callsign?: string | null
 }
 
 export type SummaryTotals = { events: number; shifts: number; km: number }
@@ -97,6 +99,29 @@ export function summaryColumns(group: SummaryGroup, range?: SummaryRange): Repor
   ]
 }
 
+function groupShowsCallsign(group: SummaryGroup): boolean {
+  return group === 'responder' || group === 'shift_lead'
+}
+
+/** Returns new rows with the callsign set, for the person groupings only. */
+export function withGroupCallsigns(
+  rows: SummaryRpcRow[],
+  group: SummaryGroup,
+  callsigns: Map<string, string | null>,
+): SummaryRpcRow[] {
+  if (!groupShowsCallsign(group)) return rows
+  return rows.map((row) => ({
+    ...row,
+    group_callsign: row.group_id ? (callsigns.get(row.group_id) ?? null) : null,
+  }))
+}
+
+/** "name · callsign", or just the name, or a dash when both are empty. */
+export function summaryLabelText(row: SummaryRpcRow, group: SummaryGroup): string {
+  const callsign = groupShowsCallsign(group) ? row.group_callsign : null
+  return [row.group_label, callsign].filter(Boolean).join(' · ') || '—'
+}
+
 function lastActivityText(row: SummaryRpcRow): string {
   return row.last_activity ? formatDate(row.last_activity) : '—'
 }
@@ -107,7 +132,7 @@ function summaryValues(row: SummaryRpcRow, group: SummaryGroup, range?: SummaryR
     : []
   const shifts = group === 'responder' ? [formatNumber(row.shift_count)] : []
   const km = summaryShowsKm(group) ? [formatNumber(row.km_total)] : []
-  return [row.group_label || '—', formatNumber(row.event_count), ...average, ...shifts, ...km, lastActivityText(row)]
+  return [summaryLabelText(row, group), formatNumber(row.event_count), ...average, ...shifts, ...km, lastActivityText(row)]
 }
 
 function summaryRowId(row: SummaryRpcRow): string {
@@ -122,7 +147,7 @@ export function summaryRowsToTable(
   return rows.map((row) => ({
     id: summaryRowId(row),
     values: summaryValues(row, group, range),
-    searchText: row.group_label,
+    searchText: summaryLabelText(row, group),
     summaryRow: row,
   }))
 }
@@ -187,7 +212,18 @@ export async function loadActivitySummary(
     p_group: group,
   })
   if (error) throw new Error(error.message)
-  return (data ?? []) as SummaryRpcRow[]
+  const rows = (data ?? []) as SummaryRpcRow[]
+  if (!groupShowsCallsign(group)) return rows
+  const callsigns = await loadProfileCallsigns()
+  return callsigns ? withGroupCallsigns(rows, group, callsigns) : rows
+}
+
+/** Null when the read fails: a missing callsign never blocks the report. */
+async function loadProfileCallsigns(): Promise<Map<string, string | null> | null> {
+  const { data, error } = await supabase.from('profiles').select('id, callsign')
+  if (error) return null
+  const profiles = (data ?? []) as { id: string; callsign: string | null }[]
+  return new Map(profiles.map((profile) => [profile.id, profile.callsign]))
 }
 
 function summaryRowsOf(rows: ReportTableRow[]): SummaryRpcRow[] {

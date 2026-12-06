@@ -1,6 +1,13 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const supabaseMock = vi.hoisted(() => ({ rpc: vi.fn(), from: vi.fn() }))
+vi.mock('../supabase', () => ({ supabase: supabaseMock }))
+
 import {
+  loadActivitySummary,
   sortSummaryRows,
+  summaryLabelText,
+  withGroupCallsigns,
   summaryColumns,
   summaryCsv,
   summaryRowsToTable,
@@ -180,5 +187,115 @@ describe('summaryCsv', () => {
     const road = summaryCsv('road', [road1])
     expect(volunteer.split('\r\n')[0].split(',')).toHaveLength(5)
     expect(road.split('\r\n')[0].split(',')).toHaveLength(3)
+  })
+})
+
+const person: SummaryRpcRow = {
+  group_id: 'p1',
+  group_label: 'ישראל ישראלי',
+  event_count: 3,
+  shift_count: 1,
+  km_total: 5,
+  last_activity: '2026-11-02',
+  group_callsign: '123',
+}
+
+describe('callsign next to the name', () => {
+  it.each(['responder', 'shift_lead'] as const)('shows name and callsign when grouped by %s', (group) => {
+    const [row] = summaryRowsToTable([person], group)
+    expect(row.values[0]).toBe('ישראל ישראלי · 123')
+  })
+
+  it('shows only the name when the person has no callsign', () => {
+    const [row] = summaryRowsToTable([{ ...person, group_callsign: null }], 'responder')
+    expect(row.values[0]).toBe('ישראל ישראלי')
+  })
+
+  it('shows a dash when there is no name and no callsign', () => {
+    expect(summaryLabelText({ ...unnamed }, 'responder')).toBe('—')
+    const [row] = summaryRowsToTable([unnamed], 'responder')
+    expect(row.values[0]).toBe('—')
+  })
+
+  it.each(['road', 'district', 'event_type'] as const)('leaves the %s grouping unchanged', (group) => {
+    const [withCallsign] = summaryRowsToTable([person], group)
+    const [without] = summaryRowsToTable([{ ...person, group_callsign: undefined }], group)
+    expect(withCallsign.values[0]).toBe('ישראל ישראלי')
+    expect(withCallsign.values).toEqual(without.values)
+  })
+
+  it('puts name and callsign in the first CSV column, header and totals unchanged', () => {
+    const lines = summaryCsv('responder', [person]).split('\r\n')
+    expect(lines[0]).toBe('מתנדב,אירועים,משמרות,ק״מ,פעילות אחרונה')
+    expect(lines[1].startsWith('ישראל ישראלי · 123,')).toBe(true)
+    expect(lines[2]).toBe('סה״כ,3,1,5,')
+  })
+
+  it('finds a person row by callsign in the search text', () => {
+    const [row] = summaryRowsToTable([person], 'responder')
+    expect(row.searchText).toContain('123')
+    expect(row.searchText).toContain('ישראל ישראלי')
+  })
+
+  it('still sorts by name, not by the combined text', () => {
+    const alef = { ...person, group_id: 'a', group_label: 'אבי', group_callsign: '999' }
+    const bet = { ...person, group_id: 'b', group_label: 'בני', group_callsign: '100' }
+    const sorted = sortSummaryRows([bet, alef], 'label', 'asc')
+    expect(sorted.map((row) => row.group_id)).toEqual(['a', 'b'])
+  })
+})
+
+describe('withGroupCallsigns', () => {
+  const callsigns = new Map([['p1', '123']])
+  const plain: SummaryRpcRow = { ...person, group_callsign: undefined }
+
+  it.each(['responder', 'shift_lead'] as const)('adds callsigns by group id for %s', (group) => {
+    const [row] = withGroupCallsigns([plain, { ...plain, group_id: 'p2' }], group, callsigns)
+    expect(row.group_callsign).toBe('123')
+    const rows = withGroupCallsigns([plain, { ...plain, group_id: 'p2' }], group, callsigns)
+    expect(rows[1].group_callsign ?? null).toBeNull()
+  })
+
+  it.each(['road', 'district', 'event_type'] as const)('returns %s rows unchanged', (group) => {
+    const rows = [plain]
+    expect(withGroupCallsigns(rows, group, callsigns)).toEqual(rows)
+    expect(withGroupCallsigns(rows, group, callsigns)[0].group_callsign).toBeUndefined()
+  })
+
+  it('does not change the input rows', () => {
+    withGroupCallsigns([plain], 'responder', callsigns)
+    expect(plain.group_callsign).toBeUndefined()
+  })
+})
+
+describe('loadActivitySummary', () => {
+  const rpcRow: SummaryRpcRow = { ...person, group_callsign: undefined }
+  const selectProfiles = (result: unknown) => ({ select: vi.fn().mockResolvedValue(result) })
+
+  beforeEach(() => {
+    supabaseMock.rpc.mockReset()
+    supabaseMock.from.mockReset()
+    supabaseMock.rpc.mockResolvedValue({ data: [rpcRow], error: null })
+  })
+
+  it('adds callsigns from profiles for the volunteer grouping', async () => {
+    supabaseMock.from.mockReturnValue(
+      selectProfiles({ data: [{ id: 'p1', callsign: '123' }], error: null }),
+    )
+    const rows = await loadActivitySummary('2026-11-01', '2026-11-30', 'responder')
+    expect(supabaseMock.from).toHaveBeenCalledWith('profiles')
+    expect(rows[0].group_callsign).toBe('123')
+  })
+
+  it('does not read profiles for a road grouping', async () => {
+    const rows = await loadActivitySummary('2026-11-01', '2026-11-30', 'road')
+    expect(supabaseMock.from).not.toHaveBeenCalled()
+    expect(rows).toEqual([rpcRow])
+  })
+
+  it('returns the names only when the profiles read fails', async () => {
+    supabaseMock.from.mockReturnValue(selectProfiles({ data: null, error: { message: 'denied' } }))
+    const rows = await loadActivitySummary('2026-11-01', '2026-11-30', 'shift_lead')
+    expect(rows).toEqual([rpcRow])
   })
 })
