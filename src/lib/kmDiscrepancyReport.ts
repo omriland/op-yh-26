@@ -89,6 +89,7 @@ export function buildKmDiscrepancyRows(
       if (responder.total_km == null) continue
       const volunteerKm = responderKm(responder.odometer_start, responder.odometer_end)
       if (volunteerKm == null || volunteerKm === responder.total_km) continue
+      if (resolveSmallKmGap(responder.total_km, volunteerKm) !== 'leave_for_admin') continue
       rows.push({
         id: `${event.id}:${responder.id}`,
         assignment_id: responder.id,
@@ -207,4 +208,26 @@ export async function applyLeadKmFromOdometer(assignmentId: string): Promise<'re
   if (updateError) throw new Error(updateError.message)
   if (!updated) throw new Error('update blocked')
   return 'replaced'
+}
+
+// Gaps smaller than this many km (volunteer odometer vs the lead's km) are settled by the
+// database. The SQL function public.auto_approve_small_km_gap() has the same constant:
+// supabase/migrations/20261206120000_km_gap_auto_approve_small.sql. Change both together.
+export const KM_GAP_AUTO_APPROVE_LIMIT = 10
+
+export type SmallKmGapResolution = 'raise_lead' | 'keep_lead' | 'leave_for_admin'
+
+// Mirrors the database rule. gap = odometer km - lead km.
+//   0 < gap < limit   -> 'raise_lead'      (the database sets the lead's km to the odometer km)
+//   -limit < gap <= 0 -> 'keep_lead'       (the lead's km is already the higher one; gap 0 included)
+//   anything else, or a missing number -> 'leave_for_admin'
+export function resolveSmallKmGap(
+  leadKm: number | null,
+  odometerKm: number | null,
+): SmallKmGapResolution {
+  if (leadKm == null || odometerKm == null) return 'leave_for_admin'
+  const gap = odometerKm - leadKm
+  if (gap > 0 && gap < KM_GAP_AUTO_APPROVE_LIMIT) return 'raise_lead'
+  if (gap <= 0 && gap > -KM_GAP_AUTO_APPROVE_LIMIT) return 'keep_lead'
+  return 'leave_for_admin'
 }
