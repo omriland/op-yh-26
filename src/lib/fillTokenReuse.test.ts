@@ -27,7 +27,7 @@ describe('fill-email link reuse', () => {
       'utf8',
     )
     expect(yml).toMatch(
-      /for fn in partner-auth responder-api responder-track ios-enroll responder-fill/,
+      /for fn in partner-auth responder-api responder-track ios-enroll plate-lookup responder-fill/,
     )
     expect(yml).toContain('20261007120000_fill_token_stretch_remaining.sql')
     expect(yml).not.toMatch(
