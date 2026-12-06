@@ -56,6 +56,7 @@ on:
       - "supabase/migrations/20261203120000_km_gap_hidden_events.sql"
       - "supabase/migrations/20261206120000_km_gap_auto_approve_small.sql"
       - "supabase/migrations/20261207130000_fuel_legacy_balances.sql"
+      - "supabase/migrations/20261207140000_fuel_legacy_balances_data.sql"
       - ".github/workflows/deploy-edge-functions.yml"
   workflow_dispatch:
 
@@ -307,6 +308,10 @@ jobs:
           # land before the frontend, which reads it when the fuel workbook loads.
           supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
             -f supabase/migrations/20261207130000_fuel_legacy_balances.sql
+          # Old-system fuel balances for Q4 2026: data only, an upsert keyed on the profile.
+          # Must stay after the table file above.
+          supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
+            -f supabase/migrations/20261207140000_fuel_legacy_balances_data.sql
       - name: Reapply live shifts migration
         # Safety net: runs even when a migration above failed, so production
         # always ends on the live-shift versions (the three replays that touch
