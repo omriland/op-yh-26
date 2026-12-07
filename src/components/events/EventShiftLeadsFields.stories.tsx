@@ -78,7 +78,7 @@ export const ShiftLeadMainLocked: Story = {
 
 export const MobileAddButton: Story = {
   args: { roles: ['shift_lead'], eventExists: false, secondaryAddButton: true },
-  parameters: { viewport: { defaultViewport: 'mobile' } },
+  globals: { viewport: { value: 'mobile' } },
 }
 
 export const ResponderReadOnly: Story = {
