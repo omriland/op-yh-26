@@ -9,6 +9,7 @@ type MockResult = {
 }
 
 type QueryState = {
+  table: string | null
   isWrite: boolean
   wantsSingleRow: boolean
 }
@@ -21,9 +22,24 @@ const OFFLINE_ERROR = {
   code: 'STORYBOOK_OFFLINE',
 }
 
+// Rows a story can plant per table. Filters (eq, gte, ...) are ignored: a
+// seeded table answers every read with all of its rows.
+const seededTables = new Map<string, unknown[]>()
+
+export function seedMockTables(tables: Record<string, unknown[]>) {
+  seededTables.clear()
+  for (const [table, rows] of Object.entries(tables)) seededTables.set(table, rows)
+}
+
+export function clearMockTables() {
+  seededTables.clear()
+}
+
 function resolveQuery(state: QueryState): MockResult {
   if (state.isWrite) return { data: null, error: OFFLINE_ERROR, count: null }
-  return { data: state.wantsSingleRow ? null : [], error: null, count: 0 }
+  const rows = (state.table && seededTables.get(state.table)) || []
+  if (state.wantsSingleRow) return { data: rows[0] ?? null, error: null, count: rows.length }
+  return { data: rows, error: null, count: rows.length }
 }
 
 // A query is a chain of calls (select, eq, order, ...) that can be awaited.
@@ -38,6 +54,7 @@ function createQuery(state: QueryState): unknown {
       if (typeof property === 'symbol') return undefined
       return () =>
         createQuery({
+          table: state.table,
           isWrite: state.isWrite || WRITE_METHODS.has(property),
           wantsSingleRow: state.wantsSingleRow || SINGLE_ROW_METHODS.has(property),
         })
@@ -45,8 +62,8 @@ function createQuery(state: QueryState): unknown {
   })
 }
 
-function createTable() {
-  return createQuery({ isWrite: false, wantsSingleRow: false })
+function createTable(table: string) {
+  return createQuery({ table, isWrite: false, wantsSingleRow: false })
 }
 
 function createChannel() {
@@ -73,8 +90,8 @@ function createStorageBucket() {
 
 function createClientMock() {
   return {
-    from: () => createTable(),
-    rpc: () => createQuery({ isWrite: false, wantsSingleRow: false }),
+    from: (table: string) => createTable(table),
+    rpc: () => createQuery({ table: null, isWrite: false, wantsSingleRow: false }),
     functions: {
       invoke: async () => ({ data: null, error: OFFLINE_ERROR }),
     },
