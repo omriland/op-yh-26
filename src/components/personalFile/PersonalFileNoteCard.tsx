@@ -22,10 +22,33 @@ export function PersonalFileNoteCard({ note, labels, onEdit, onDelete }: Persona
   const labelNames = labelNamesOf(note, labels)
   return (
     <article className="card personal-file-note">
-      <div className="personal-file-note__meta">
-        <span className="t-caption text-muted">{note.author_name ?? 'משתמש לא ידוע'}</span>
-        <span className="t-caption text-muted mono">{formatDateTime(note.created_at)}</span>
-        {isNoteEdited(note) ? <span className="t-caption text-muted">נערך</span> : null}
+      <div className="personal-file-note__top">
+        <div className="personal-file-note__meta">
+          <span className="t-caption text-muted">
+            נוצר ע"י {note.author_name ?? 'משתמש לא ידוע'}
+          </span>
+          <span className="t-caption text-muted mono">{formatDateTime(note.created_at)}</span>
+          {isNoteEdited(note) ? <span className="t-caption text-muted">נערך</span> : null}
+        </div>
+        <div className="personal-file-note__actions">
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="עריכה"
+            onClick={() => onEdit(note)}
+          >
+            <Pencil size={20} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="מחיקה"
+            onClick={() => onDelete(note)}
+          >
+            <Trash2 size={20} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        </div>
+
       </div>
       <BoldText text={note.body} />
       {labelNames.length > 0 ? (
@@ -37,24 +60,6 @@ export function PersonalFileNoteCard({ note, labels, onEdit, onDelete }: Persona
           ))}
         </ul>
       ) : null}
-      <div className="personal-file-note__actions">
-        <button
-          type="button"
-          className="icon-btn"
-          aria-label="עריכה"
-          onClick={() => onEdit(note)}
-        >
-          <Pencil size={20} strokeWidth={1.75} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          className="icon-btn"
-          aria-label="מחיקה"
-          onClick={() => onDelete(note)}
-        >
-          <Trash2 size={20} strokeWidth={1.75} aria-hidden="true" />
-        </button>
-      </div>
     </article>
   )
 }

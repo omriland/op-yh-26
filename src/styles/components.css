@@ -10447,6 +10447,18 @@ textarea.enrichments__input {
   min-width: 0;
 }
 
+.personal-file-head__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-3);
+  min-width: 0;
+}
+
+.personal-file-back {
+  padding-inline-start: 0;
+}
+
 .personal-file-notes {
   display: flex;
   flex-direction: column;
@@ -10487,9 +10499,25 @@ textarea.enrichments__input {
   color: var(--accent);
 }
 
+.personal-file-note__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.personal-file-note__top .personal-file-note__meta {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The 44px buttons overlap the card padding so the row stays as tall as the meta line. */
 .personal-file-note__actions {
   display: flex;
-  gap: var(--space-2);
+  flex-shrink: 0;
+  gap: var(--space-1);
+  margin-block: calc(var(--space-3) * -1);
+  margin-inline-end: calc(var(--space-3) * -1);
 }
 
 .personal-file-editor {
