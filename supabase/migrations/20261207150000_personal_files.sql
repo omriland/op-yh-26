@@ -77,7 +77,8 @@ values
   ('safety', 'בטיחות', 10),
   ('discipline', 'משמעת', 20),
   ('controlled_traffic', 'שמירה על תנועה נשלטת', 30),
-  ('harm_to_others', 'נזק לאחרים', 40)
+  ('harm_to_others', 'נזק לאחרים', 40),
+  ('commendation', 'ציון לשבח', 50)
 on conflict (key) do nothing;
 
 -- ---------------------------------------------------------------------------
