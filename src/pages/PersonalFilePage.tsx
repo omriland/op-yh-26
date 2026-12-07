@@ -128,14 +128,16 @@ export function PersonalFilePage({ subjectId, onBack }: PersonalFilePageProps) {
 
   return (
     <>
-      <Button
-        variant="ghost"
-        className="personal-file-back"
-        icon={<ArrowRight size={20} strokeWidth={1.75} aria-hidden="true" />}
-        onClick={onBack}
-      >
-        חזרה למשתמשים
-      </Button>
+      <div className="personal-file-back-row">
+        <Button
+          variant="ghost"
+          className="personal-file-back"
+          icon={<ArrowRight size={20} strokeWidth={1.75} aria-hidden="true" />}
+          onClick={onBack}
+        >
+          חזרה למשתמשים
+        </Button>
+      </div>
       <div className="page-head personal-file-head">
         <div className="personal-file-head__person">
           <Avatar name={subject.full_name} size="lg" />

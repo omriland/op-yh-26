@@ -10455,7 +10455,15 @@ textarea.enrichments__input {
   min-width: 0;
 }
 
+.personal-file-back-row {
+  display: flex;
+  justify-content: flex-start;
+  width: 100%;
+}
+
 .personal-file-back {
+  justify-content: flex-start;
+  min-width: 0;
   padding-inline-start: 0;
 }
 
