@@ -424,3 +424,48 @@ describe('personal file route', () => {
     expect(appPath(parsed.state)).toBe('/personal-file/p-7')
   })
 })
+
+describe('personal files list route', () => {
+  const none = { manages: false, hasMineList: false, isAdmin: false, isSuperAdmin: false }
+
+  it('is allowed only when canManagePersonalFiles is true, never by role alone', () => {
+    expect(
+      isAllowedAppView('personal_files', {
+        ...none,
+        manages: true,
+        hasMineList: true,
+        isAdmin: true,
+        isSuperAdmin: true,
+        canManagePersonalFiles: false,
+      }),
+    ).toBe(false)
+    expect(isAllowedAppView('personal_files', { ...none, canManagePersonalFiles: false })).toBe(false)
+    expect(isAllowedAppView('personal_files', { ...none, canManagePersonalFiles: true })).toBe(true)
+  })
+
+  it('parses /personal-files into the personal_files view', () => {
+    expect(parseAppPath('/personal-files')).toEqual({
+      kind: 'app',
+      state: listState('personal_files'),
+    })
+  })
+
+  it('still parses /personal-file/<id> as a single file, not the list', () => {
+    const parsed = parseAppPath('/personal-file/p-7')
+    expect(parsed.kind === 'app' && parsed.state.view).toBe('personal_file')
+  })
+
+  it('does not accept extra segments after /personal-files', () => {
+    expect(parseAppPath('/personal-files/x')).toEqual({ kind: 'home' })
+  })
+
+  it('builds /personal-files back from that state', () => {
+    const parsed = parseAppPath('/personal-files')
+    if (parsed.kind !== 'app') throw new Error('expected an app location')
+    expect(appPath(parsed.state)).toBe('/personal-files')
+  })
+
+  it('reads it as the boot route', () => {
+    expect(readBootRoute('/personal-files').view).toBe('personal_files')
+  })
+})

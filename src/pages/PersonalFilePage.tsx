@@ -10,6 +10,7 @@ import {
   type PersonalFileNote,
   type PersonalFileSubject,
 } from '../lib/personalFile'
+import { personalFileBackLink, type PersonalFileBackLink } from '../lib/personalFileBackLink'
 import { isValidSubjectId } from '../lib/personalFilePath'
 import { Avatar } from '../components/ui/Avatar'
 import { AlertDialog } from '../components/ui/AlertDialog'
@@ -31,7 +32,8 @@ type PersonalFileData = {
 
 type PersonalFilePageProps = {
   subjectId: string
-  onBack: () => void
+  isAdmin: boolean
+  onBack: (view: PersonalFileBackLink['view']) => void
 }
 
 type EditorState = { open: boolean; note: PersonalFileNote | null }
@@ -45,7 +47,7 @@ function SubjectNotFound() {
   )
 }
 
-export function PersonalFilePage({ subjectId, onBack }: PersonalFilePageProps) {
+export function PersonalFilePage({ subjectId, isAdmin, onBack }: PersonalFilePageProps) {
   const { show } = useToast()
   const [data, setData] = useState<PersonalFileData | null>(null)
   const [failed, setFailed] = useState(false)
@@ -125,6 +127,7 @@ export function PersonalFilePage({ subjectId, onBack }: PersonalFilePageProps) {
 
   const { subject } = data
   if (!subject) return <SubjectNotFound />
+  const backLink = personalFileBackLink(isAdmin)
 
   return (
     <>
@@ -133,9 +136,9 @@ export function PersonalFilePage({ subjectId, onBack }: PersonalFilePageProps) {
           variant="ghost"
           className="personal-file-back"
           icon={<ArrowRight size={20} strokeWidth={1.75} aria-hidden="true" />}
-          onClick={onBack}
+          onClick={() => onBack(backLink.view)}
         >
-          חזרה למשתמשים
+          {backLink.label}
         </Button>
       </div>
       <div className="page-head personal-file-head">

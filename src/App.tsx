@@ -31,6 +31,7 @@ import { FuelQuarterPage } from './pages/FuelQuarterPage'
 import { ReportsPage } from './pages/ReportsPage'
 import { CockpitPage } from './pages/CockpitPage'
 import { PersonalFilePage } from './pages/PersonalFilePage'
+import { PersonalFilesListPage } from './pages/PersonalFilesListPage'
 import { usePersonalFileAccess } from './lib/usePersonalFileAccess'
 import { EventDetailPage } from './pages/EventDetailPage'
 import { EventFormPage } from './pages/EventFormPage'
@@ -309,7 +310,7 @@ function Gate() {
   const fallbackView: AppView = defaultHomeView({ manages, hasMineList, isAdmin })
   const personalFileAccess = usePersonalFileAccess(session ? (user?.id ?? null) : null)
   const canManagePersonalFiles = personalFileAccess === 'allowed'
-  const personalFileCheckPending = view === 'personal_file' && personalFileAccess === 'loading'
+  const personalFileCheckPending = (view === 'personal_file' || view === 'personal_files') && personalFileAccess === 'loading'
 
   useSearchShortcut(isAdmin, () => navigate('search'))
   const [missingKmPopup, setMissingKmPopup] = useState<{ count: number } | null>(null)
@@ -706,6 +707,13 @@ function Gate() {
       label: 'מפה',
       icon: NAV_ICONS.map,
     })
+    if (canManagePersonalFiles) {
+      list.push({
+        view: 'personal_files',
+        label: 'תיקים אישיים',
+        icon: NAV_ICONS.personal_files,
+      })
+    }
 
     // Shift-lead tools (admins also get these via manages).
     if (manages) {
@@ -825,7 +833,17 @@ function Gate() {
     }
 
     return list
-  }, [manages, hasMineList, isAdmin, isSuperAdmin, showSuperAdminNav, isDesktop, navAttention, roles])
+  }, [
+    manages,
+    hasMineList,
+    isAdmin,
+    isSuperAdmin,
+    canManagePersonalFiles,
+    showSuperAdminNav,
+    isDesktop,
+    navAttention,
+    roles,
+  ])
 
   function isAllowedView(next: AppView): boolean {
     return isAllowedAppView(next, {
@@ -1325,8 +1343,15 @@ function Gate() {
           <PersonalFilePage
             key={personalFileSubjectId}
             subjectId={personalFileSubjectId}
-            onBack={() => navigate('users')}
+            isAdmin={isAdmin}
+            onBack={navigate}
           />
+        )
+      ) : activeView === 'personal_files' ? (
+        personalFileCheckPending ? (
+          <Skeleton height={320} />
+        ) : (
+          <PersonalFilesListPage key={sectionReset} onOpenFile={openPersonalFile} />
         )
       ) : activeView === 'highway_junctions' && isSuperAdmin ? (
         <HighwayJunctionsPage key={sectionReset} />

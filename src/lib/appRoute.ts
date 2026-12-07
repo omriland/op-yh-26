@@ -27,6 +27,7 @@ export type AppRouteView =
   | 'highway_junctions'
   | 'search'
   | 'personal_file'
+  | 'personal_files'
 
 export type EventSurface =
   | { kind: 'list' }
@@ -87,6 +88,7 @@ const VIEW_TO_SLUG: Record<AppRouteView, string> = {
   highway_junctions: 'highway-junctions',
   search: 'search',
   personal_file: 'personal-file',
+  personal_files: 'personal-files',
 }
 
 const SLUG_TO_VIEW = Object.fromEntries(
@@ -390,6 +392,7 @@ export function isAllowedAppView(view: AppRouteView, access: AppRouteAccess): bo
     case 'search':
       return access.isAdmin
     case 'personal_file':
+    case 'personal_files':
       return access.canManagePersonalFiles
     case 'feedback':
     case 'event_locations':
