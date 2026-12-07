@@ -1322,7 +1322,11 @@ function Gate() {
         personalFileCheckPending || !personalFileSubjectId ? (
           <Skeleton height={320} />
         ) : (
-          <PersonalFilePage key={personalFileSubjectId} subjectId={personalFileSubjectId} />
+          <PersonalFilePage
+            key={personalFileSubjectId}
+            subjectId={personalFileSubjectId}
+            onBack={() => navigate('users')}
+          />
         )
       ) : activeView === 'highway_junctions' && isSuperAdmin ? (
         <HighwayJunctionsPage key={sectionReset} />

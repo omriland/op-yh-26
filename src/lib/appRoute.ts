@@ -227,6 +227,7 @@ export function parseAppPath(rawPathname: string, rawSearch = ''): ParsedAppLoca
     return { kind: 'home' }
   }
   const view = SLUG_TO_VIEW[slug]
+  if (view === 'personal_file') return { kind: 'home' }
   if (EVENT_VIEWS.has(view)) {
     return {
       kind: 'app',

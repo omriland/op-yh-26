@@ -845,6 +845,9 @@ export function AdminUsersPage({ editUserId, onOpenPersonalFile }: AdminUsersPag
 
   function openPersonalFileContextMenu(event: React.MouseEvent, user: AdminUserRow) {
     if (!onOpenPersonalFile) return
+    const target = event.target as HTMLElement
+    const insideRow = event.currentTarget.contains(target)
+    if (!insideRow || target.closest('a, button, input, textarea, select, [role="menu"]')) return
     event.preventDefault()
     setMenuUserId(null)
     setContextMenu({ userId: user.id, pointer: { x: event.clientX, y: event.clientY } })

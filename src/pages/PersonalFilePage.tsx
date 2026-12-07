@@ -1,14 +1,16 @@
-import { useCallback, useEffect, useState } from 'react'
-import { FileText, Plus, UserRound } from 'lucide-react'
-import { fetchUnitContacts, type UnitContact } from '../lib/contacts'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { ArrowRight, FileText, Plus, UserRound } from 'lucide-react'
 import {
   deletePersonalFileNote,
   fetchPersonalFileLabels,
   fetchPersonalFileNotes,
+  fetchPersonalFileSubject,
   savePersonalFileNote,
   type PersonalFileLabel,
   type PersonalFileNote,
+  type PersonalFileSubject,
 } from '../lib/personalFile'
+import { isValidSubjectId } from '../lib/personalFilePath'
 import { Avatar } from '../components/ui/Avatar'
 import { AlertDialog } from '../components/ui/AlertDialog'
 import { Button } from '../components/ui/Button'
@@ -24,16 +26,26 @@ import {
 type PersonalFileData = {
   notes: PersonalFileNote[]
   labels: PersonalFileLabel[]
-  contacts: UnitContact[]
+  subject: PersonalFileSubject | null
 }
 
 type PersonalFilePageProps = {
   subjectId: string
+  onBack: () => void
 }
 
 type EditorState = { open: boolean; note: PersonalFileNote | null }
 
-export function PersonalFilePage({ subjectId }: PersonalFilePageProps) {
+function SubjectNotFound() {
+  return (
+    <EmptyState
+      icon={<UserRound size={40} strokeWidth={1.75} aria-hidden="true" />}
+      title="המתנדב לא נמצא"
+    />
+  )
+}
+
+export function PersonalFilePage({ subjectId, onBack }: PersonalFilePageProps) {
   const { show } = useToast()
   const [data, setData] = useState<PersonalFileData | null>(null)
   const [failed, setFailed] = useState(false)
@@ -41,22 +53,28 @@ export function PersonalFilePage({ subjectId }: PersonalFilePageProps) {
   const [noteToDelete, setNoteToDelete] = useState<PersonalFileNote | null>(null)
   const [deleting, setDeleting] = useState(false)
 
+  const hasLoadedRef = useRef(false)
+  const subjectIdIsValid = isValidSubjectId(subjectId)
+
   const load = useCallback(async () => {
+    if (!subjectIdIsValid) return
     setFailed(false)
     try {
-      const [notes, labels, contacts] = await Promise.all([
+      const [notes, labels, subject] = await Promise.all([
         fetchPersonalFileNotes(subjectId),
         fetchPersonalFileLabels(),
-        fetchUnitContacts(),
+        fetchPersonalFileSubject(subjectId),
       ])
-      setData({ notes, labels, contacts })
+      hasLoadedRef.current = true
+      setData({ notes, labels, subject })
     } catch {
-      setFailed(true)
-      show('טעינת התיק נכשלה', 'alert')
+      if (hasLoadedRef.current) show('רענון התיק נכשל', 'alert')
+      else setFailed(true)
     }
-  }, [subjectId, show])
+  }, [subjectId, subjectIdIsValid, show])
 
   useEffect(() => {
+    hasLoadedRef.current = false
     setData(null)
     void load()
   }, [load])
@@ -87,6 +105,8 @@ export function PersonalFilePage({ subjectId }: PersonalFilePageProps) {
     await load()
   }
 
+  if (!subjectIdIsValid) return <SubjectNotFound />
+
   if (failed) {
     return (
       <EmptyState
@@ -103,18 +123,18 @@ export function PersonalFilePage({ subjectId }: PersonalFilePageProps) {
 
   if (!data) return <EventListSkeleton />
 
-  const subject = data.contacts.find((contact) => contact.id === subjectId)
-  if (!subject) {
-    return (
-      <EmptyState
-        icon={<UserRound size={40} strokeWidth={1.75} aria-hidden="true" />}
-        title="המתנדב לא נמצא"
-      />
-    )
-  }
+  const { subject } = data
+  if (!subject) return <SubjectNotFound />
 
   return (
     <>
+      <Button
+        variant="ghost"
+        icon={<ArrowRight size={20} strokeWidth={1.75} aria-hidden="true" />}
+        onClick={onBack}
+      >
+        חזרה למשתמשים
+      </Button>
       <div className="page-head personal-file-head">
         <div className="personal-file-head__person">
           <Avatar name={subject.full_name} size="lg" />

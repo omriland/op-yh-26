@@ -50,6 +50,24 @@ export async function fetchPersonalFileNotes(subjectId: string): Promise<Persona
   return (data ?? []) as PersonalFileNote[]
 }
 
+export type PersonalFileSubject = {
+  id: string
+  full_name: string
+  callsign: string | null
+}
+
+/** Returns null when no such volunteer exists. Deactivated volunteers are included. */
+export async function fetchPersonalFileSubject(
+  subjectId: string,
+): Promise<PersonalFileSubject | null> {
+  const { data, error } = await supabase.rpc('get_personal_file_subject', {
+    p_subject_id: subjectId,
+  })
+  if (error) throw new Error(error.message)
+  const rows = (data ?? []) as PersonalFileSubject[]
+  return rows[0] ?? null
+}
+
 export async function fetchPersonalFileLabels(): Promise<PersonalFileLabel[]> {
   const { data, error } = await supabase
     .from('personal_file_labels')
