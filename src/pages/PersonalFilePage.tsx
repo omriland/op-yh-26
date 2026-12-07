@@ -10,7 +10,7 @@ import {
   type PersonalFileNote,
   type PersonalFileSubject,
 } from '../lib/personalFile'
-import { personalFileBackLink, type PersonalFileBackLink } from '../lib/personalFileBackLink'
+import { personalFileBackLink, type PersonalFileBackLink, type PersonalFileOrigin } from '../lib/personalFileBackLink'
 import { isValidSubjectId } from '../lib/personalFilePath'
 import { Avatar } from '../components/ui/Avatar'
 import { AlertDialog } from '../components/ui/AlertDialog'
@@ -33,6 +33,7 @@ type PersonalFileData = {
 type PersonalFilePageProps = {
   subjectId: string
   isAdmin: boolean
+  origin?: PersonalFileOrigin
   onBack: (view: PersonalFileBackLink['view']) => void
 }
 
@@ -47,7 +48,7 @@ function SubjectNotFound() {
   )
 }
 
-export function PersonalFilePage({ subjectId, isAdmin, onBack }: PersonalFilePageProps) {
+export function PersonalFilePage({ subjectId, isAdmin, origin, onBack }: PersonalFilePageProps) {
   const { show } = useToast()
   const [data, setData] = useState<PersonalFileData | null>(null)
   const [failed, setFailed] = useState(false)
@@ -127,7 +128,7 @@ export function PersonalFilePage({ subjectId, isAdmin, onBack }: PersonalFilePag
 
   const { subject } = data
   if (!subject) return <SubjectNotFound />
-  const backLink = personalFileBackLink(isAdmin)
+  const backLink = personalFileBackLink(isAdmin, origin)
 
   return (
     <>

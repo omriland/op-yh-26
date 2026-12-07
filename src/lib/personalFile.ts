@@ -113,8 +113,9 @@ export function isNoteEdited(note: Pick<PersonalFileNote, 'updated_at'>): boolea
 
 /** Returns a Hebrew error message, or null when the body can be saved. */
 export function validateNoteBody(body: string): string | null {
-  if (body.trim().length === 0) return 'יש לכתוב הערה'
-  if (body.length > PERSONAL_FILE_NOTE_MAX_LENGTH) {
+  const trimmedLength = [...body.trim()].length
+  if (trimmedLength === 0) return 'יש לכתוב הערה'
+  if (trimmedLength > PERSONAL_FILE_NOTE_MAX_LENGTH) {
     return `ההערה ארוכה מדי (עד ${PERSONAL_FILE_NOTE_MAX_LENGTH} תווים)`
   }
   return null

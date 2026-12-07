@@ -57,6 +57,11 @@ describe('validateNoteBody', () => {
     expect(validateNoteBody('')).not.toEqual(validateNoteBody('x'.repeat(5001)))
   })
 
+  it('counts code points of the trimmed body, like the server', () => {
+    expect(validateNoteBody(`  ${'😀'.repeat(2600)}  `)).toBeNull()
+    expect(validateNoteBody(`  ${'x'.repeat(5000)}  `)).toBeNull()
+  })
+
   it('accepts exactly 5000 characters', () => {
     expect(validateNoteBody('x'.repeat(5000))).toBeNull()
   })

@@ -12,4 +12,17 @@ describe('personalFileBackLink', () => {
       view: 'personal_files',
     })
   })
+
+  it('returns to the list when an admin opened the file from the list', () => {
+    expect(personalFileBackLink(true, 'personal_files').view).toBe('personal_files')
+  })
+
+  it('returns to users when opened from the users page', () => {
+    expect(personalFileBackLink(false, 'users')).toEqual({ label: 'חזרה למשתמשים', view: 'users' })
+  })
+
+  it('uses the role rule when the origin is unknown', () => {
+    expect(personalFileBackLink(true, undefined).view).toBe('users')
+    expect(personalFileBackLink(false, undefined).view).toBe('personal_files')
+  })
 })

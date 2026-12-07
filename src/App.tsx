@@ -31,6 +31,7 @@ import { FuelQuarterPage } from './pages/FuelQuarterPage'
 import { ReportsPage } from './pages/ReportsPage'
 import { CockpitPage } from './pages/CockpitPage'
 import { PersonalFilePage } from './pages/PersonalFilePage'
+import type { PersonalFileOrigin } from './lib/personalFileBackLink'
 import { PersonalFilesListPage } from './pages/PersonalFilesListPage'
 import { usePersonalFileAccess } from './lib/usePersonalFileAccess'
 import { EventDetailPage } from './pages/EventDetailPage'
@@ -138,6 +139,7 @@ function Gate() {
   const [sectionReset, setSectionReset] = useState(0)
   const [eventCreateNonce, setEventCreateNonce] = useState(0)
   const [cockpitEventId, setCockpitEventId] = useState<string | undefined>(boot.cockpitEventId)
+  const [personalFileOrigin, setPersonalFileOrigin] = useState<PersonalFileOrigin | undefined>(undefined)
   const [personalFileSubjectId, setPersonalFileSubjectId] = useState<string | undefined>(
     boot.personalFileSubjectId,
   )
@@ -461,6 +463,7 @@ function Gate() {
         setShiftSurface(parsed.state.shiftSurface)
         setCockpitEventId(parsed.state.cockpitEventId)
         setPersonalFileSubjectId(parsed.state.personalFileSubjectId)
+        if (parsed.state.view !== 'personal_file') setPersonalFileOrigin(undefined)
         setSearchQuery(parsed.state.searchQuery)
         setEditUserId(undefined)
         return
@@ -712,6 +715,7 @@ function Gate() {
         view: 'personal_files',
         label: 'תיקים אישיים',
         icon: NAV_ICONS.personal_files,
+        alsoCurrentFor: ['personal_file'],
       })
     }
 
@@ -1139,6 +1143,7 @@ function Gate() {
     setEventSurface({ kind: 'list' })
     setShiftSurface({ kind: 'list' })
     setPersonalFileSubjectId(subjectId)
+    setPersonalFileOrigin(view === 'users' || view === 'personal_files' ? view : undefined)
     setView('personal_file')
   }
 
@@ -1344,6 +1349,7 @@ function Gate() {
             key={personalFileSubjectId}
             subjectId={personalFileSubjectId}
             isAdmin={isAdmin}
+            origin={personalFileOrigin}
             onBack={navigate}
           />
         )
