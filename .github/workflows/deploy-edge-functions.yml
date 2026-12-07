@@ -57,6 +57,7 @@ on:
       - "supabase/migrations/20261206120000_km_gap_auto_approve_small.sql"
       - "supabase/migrations/20261207130000_fuel_legacy_balances.sql"
       - "supabase/migrations/20261207140000_fuel_legacy_balances_data.sql"
+      - "supabase/migrations/20261207150000_personal_files.sql"
       - ".github/workflows/deploy-edge-functions.yml"
   workflow_dispatch:
 
@@ -312,6 +313,11 @@ jobs:
           # Must stay after the table file above.
           supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
             -f supabase/migrations/20261207140000_fuel_legacy_balances_data.sql
+          # Personal file notes: a new table set (managers, labels, notes, note labels) and
+          # its functions, which no replay above touches. Must land before the frontend,
+          # which checks access and reads the notes when the page loads.
+          supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
+            -f supabase/migrations/20261207150000_personal_files.sql
       - name: Reapply live shifts migration
         # Safety net: runs even when a migration above failed, so production
         # always ends on the live-shift versions (the three replays that touch
