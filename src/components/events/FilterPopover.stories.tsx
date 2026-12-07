@@ -69,19 +69,19 @@ function PopoverDemo({ kind, wide }: { kind: 'dialog' | 'menu'; wide?: boolean }
 
 /** Menu of single-choice items, open on load. Arrow keys move between items. */
 export const MenuDesktop: Story = {
-  parameters: { viewport: { defaultViewport: 'desktop' } },
+  globals: { viewport: { value: 'desktop' } },
   render: () => <PopoverDemo kind="menu" />,
 }
 
 /** A wider panel for fields that hold inputs. */
 export const WidePanelDesktop: Story = {
-  parameters: { viewport: { defaultViewport: 'desktop' } },
+  globals: { viewport: { value: 'desktop' } },
   render: () => <PopoverDemo kind="dialog" wide />,
 }
 
 /** Below 768 px the same content opens as the bottom sheet. */
 export const SheetPhone: Story = {
-  parameters: { viewport: { defaultViewport: 'mobile' } },
+  globals: { viewport: { value: 'mobile' } },
   render: () => <PopoverDemo kind="menu" />,
 }
 

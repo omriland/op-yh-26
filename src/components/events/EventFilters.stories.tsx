@@ -47,8 +47,8 @@ const meta = {
         component:
           'סרגל הסינון של רשימת האירועים: חיפוש, תצוגות שמורות, תקופה, סטטוס וכללי סינון. ' +
           'בנייד (מתחת ל־768 פיקסלים) מוצגים רק חיפוש וכפתור סינון. ' +
-          'אין כאן שמירה אמיתית: שמירת תצוגה ומחיקתה נכשלות במכוון, והרשימות נקראות מנתוני דוגמה. ' +
-          'מצבים שאי אפשר להגיע אליהם בלי שינוי קוד: מצב "אחמ״ש ללא הרשאת סינון לפי כל הרשימה" נראה רק עם תפקיד כונן ו־leadFallback, והוא לא מוצג כאן.',
+          'אין כאן שמירה אמיתית: שמירת תצוגה ומחיקתה נכשלות במכוון, והרשימות נקראות מנתוני דוגמה. '+
+          ' כל המצבים של הרכיב ניתנים להצגה דרך ה־props, ואין מצב שדורש שינוי קוד.',
       },
     },
   },
@@ -60,65 +60,77 @@ type Story = StoryObj<typeof meta>
 
 /** Desktop, no rules: the whole row is visible. */
 export const DesktopEmpty: Story = {
-  parameters: { viewport: { defaultViewport: 'desktop' } },
+  globals: { viewport: { value: 'desktop' } },
   args: { ...BASE_ARGS, view: DEFAULT_EVENT_LIST_VIEW, onViewChange: () => undefined, query: '', onQueryChange: () => undefined },
 }
 
 /** Desktop with a status, the shifts toggle and three rule pills. */
 export const DesktopActivePills: Story = {
-  parameters: { viewport: { defaultViewport: 'desktop' } },
+  globals: { viewport: { value: 'desktop' } },
   args: { ...DesktopEmpty.args },
   render: (args) => <FiltersHost {...args} initialView={ACTIVE_FILTERS_VIEW} />,
 }
 
 /** Desktop inside the list card, as the table page uses it. */
 export const DesktopAsCard: Story = {
-  parameters: { viewport: { defaultViewport: 'desktop' } },
+  globals: { viewport: { value: 'desktop' } },
   args: { ...DesktopEmpty.args, asCard: true },
   render: (args) => <FiltersHost {...args} initialView={ACTIVE_FILTERS_VIEW} />,
 }
 
 /** The rule query failed: the list stays and the row offers a retry. */
 export const DesktopRuleQueryError: Story = {
-  parameters: { viewport: { defaultViewport: 'desktop' } },
+  globals: { viewport: { value: 'desktop' } },
   args: { ...DesktopEmpty.args, rulesError: { onRetry: () => undefined } },
   render: (args) => <FiltersHost {...args} initialView={ACTIVE_FILTERS_VIEW} />,
 }
 
 /** Phone: search plus a סינון button; the rest is folded away. */
 export const PhoneEmpty: Story = {
-  parameters: { viewport: { defaultViewport: 'mobile' } },
+  globals: { viewport: { value: 'mobile' } },
   args: { ...DesktopEmpty.args },
 }
 
 /** Phone with active rules; open the סינון button to see the pills. */
 export const PhoneActivePills: Story = {
-  parameters: { viewport: { defaultViewport: 'mobile' } },
+  globals: { viewport: { value: 'mobile' } },
   args: { ...DesktopEmpty.args },
   render: (args) => <FiltersHost {...args} initialView={ACTIVE_FILTERS_VIEW} />,
 }
 
 /** Phone with the rule query error. */
 export const PhoneRuleQueryError: Story = {
-  parameters: { viewport: { defaultViewport: 'mobile' } },
+  globals: { viewport: { value: 'mobile' } },
   args: { ...DesktopEmpty.args, rulesError: { onRetry: () => undefined } },
   render: (args) => <FiltersHost {...args} initialView={ACTIVE_FILTERS_VIEW} />,
 }
 
 /** The האירועים שלי list: its own search label and saved views. */
 export const MineScope: Story = {
-  parameters: { viewport: { defaultViewport: 'desktop' } },
+  globals: { viewport: { value: 'desktop' } },
   args: { ...DesktopEmpty.args, scope: 'mine', showOthersControl: false, viewerRoles: ['responder'] },
+}
+
+/** A responder filters by the leads on their own events only (leadFallback), not the unit's whole list. */
+export const ResponderLeadFallback: Story = {
+  globals: { viewport: { value: 'desktop' } },
+  args: {
+    ...DesktopEmpty.args,
+    scope: 'mine',
+    showOthersControl: false,
+    viewerRoles: ['responder'],
+    leadFallback: [{ id: 'story-lead-dana', label: 'דנה לוי · שלום 5' }],
+  },
 }
 
 /** Lookups never arrive: open the אחמ״ש or סוג רכב rule to see the loading state. */
 export const LookupsLoading: Story = {
-  parameters: { viewport: { defaultViewport: 'desktop' } },
+  globals: { viewport: { value: 'desktop' } },
   args: { ...DesktopEmpty.args, api: PENDING_LOOKUPS_API },
 }
 
 /** Lookups fail: open the אחמ״ש or סוג רכב rule to see the error state. */
 export const LookupsFailed: Story = {
-  parameters: { viewport: { defaultViewport: 'desktop' } },
+  globals: { viewport: { value: 'desktop' } },
   args: { ...DesktopEmpty.args, api: FAILING_LOOKUPS_API },
 }
