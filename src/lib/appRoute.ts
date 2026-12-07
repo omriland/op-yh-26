@@ -3,6 +3,7 @@ import { isIosDownloadPath, IOS_DOWNLOAD_PATH } from './iosDownload'
 import { cockpitPath, parseCockpitPath } from './cockpitPath'
 import { DELETE_DATA_PATH, isDeleteDataPath } from './deleteDataPage'
 import { isOAuthAuthorizePath } from './partnerOAuth'
+import { parsePersonalFilePath, personalFilePath } from './personalFilePath'
 import { isPrivacyPath, PRIVACY_PATH } from './privacyPageToken'
 import { isSupportPath, SUPPORT_PATH } from './supportPage'
 
@@ -25,6 +26,8 @@ export type AppRouteView =
   | 'ios_devices'
   | 'highway_junctions'
   | 'search'
+  | 'personal_file'
+  | 'personal_files'
 
 export type EventSurface =
   | { kind: 'list' }
@@ -42,6 +45,7 @@ export type AppRouteState = {
   eventSurface: EventSurface
   shiftSurface: ShiftSurface
   cockpitEventId?: string
+  personalFileSubjectId?: string
   searchQuery?: string
   legalPage?: 'privacy' | 'android' | 'ios' | 'delete_data' | 'support' | null
 }
@@ -61,6 +65,7 @@ export type AppRouteAccess = {
   hasMineList: boolean
   isAdmin: boolean
   isSuperAdmin: boolean
+  canManagePersonalFiles: boolean
 }
 
 const VIEW_TO_SLUG: Record<AppRouteView, string> = {
@@ -82,6 +87,8 @@ const VIEW_TO_SLUG: Record<AppRouteView, string> = {
   ios_devices: 'ios-devices',
   highway_junctions: 'highway-junctions',
   search: 'search',
+  personal_file: 'personal-file',
+  personal_files: 'personal-files',
 }
 
 const SLUG_TO_VIEW = Object.fromEntries(
@@ -203,12 +210,26 @@ export function parseAppPath(rawPathname: string, rawSearch = ''): ParsedAppLoca
     }
   }
 
+  const personalFile = parsePersonalFilePath(path)
+  if (personalFile) {
+    return {
+      kind: 'app',
+      state: {
+        view: 'personal_file',
+        eventSurface: { kind: 'list' },
+        shiftSurface: { kind: 'list' },
+        personalFileSubjectId: personalFile.subjectId,
+      },
+    }
+  }
+
   const parts = path.slice(1).split('/').filter(Boolean)
   const slug = parts[0]
   if (!slug || RESERVED_ROOTS.has(slug) || !(slug in SLUG_TO_VIEW)) {
     return { kind: 'home' }
   }
   const view = SLUG_TO_VIEW[slug]
+  if (view === 'personal_file') return { kind: 'home' }
   if (EVENT_VIEWS.has(view)) {
     return {
       kind: 'app',
@@ -267,6 +288,9 @@ export function appPath(state: AppRouteState): string {
   if (state.legalPage === 'support') return SUPPORT_PATH
   if (state.legalPage === 'privacy') return PRIVACY_PATH
   if (state.view === 'cockpit') return cockpitPath(state.cockpitEventId)
+  if (state.view === 'personal_file' && state.personalFileSubjectId) {
+    return personalFilePath(state.personalFileSubjectId)
+  }
   const root = `/${VIEW_TO_SLUG[state.view]}`
   if (state.view === 'search') {
     return state.searchQuery ? `${root}?q=${encodeURIComponent(state.searchQuery)}` : root
@@ -283,6 +307,7 @@ export function readBootRoute(pathname: string, search = ''): {
   eventSurface: EventSurface
   shiftSurface: ShiftSurface
   cockpitEventId?: string
+  personalFileSubjectId?: string
   searchQuery?: string
   legalPage: 'privacy' | 'android' | 'ios' | 'delete_data' | 'support' | null
 } {
@@ -334,6 +359,7 @@ export function readBootRoute(pathname: string, search = ''): {
       eventSurface: parsed.state.eventSurface,
       shiftSurface: parsed.state.shiftSurface,
       cockpitEventId: parsed.state.cockpitEventId,
+      personalFileSubjectId: parsed.state.personalFileSubjectId,
       searchQuery: parsed.state.searchQuery,
       legalPage: null,
     }
@@ -365,6 +391,9 @@ export function isAllowedAppView(view: AppRouteView, access: AppRouteAccess): bo
     case 'lists':
     case 'search':
       return access.isAdmin
+    case 'personal_file':
+    case 'personal_files':
+      return access.canManagePersonalFiles
     case 'feedback':
     case 'event_locations':
     case 'event_audit':

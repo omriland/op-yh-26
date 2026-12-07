@@ -38,7 +38,13 @@ import {
   readOpenAdminUserForm,
   writeOpenAdminUserForm,
 } from '../lib/adminUserFormOpen'
-import { SUPER_ADMIN_LOCK_ERROR, canMutateAdminUser, canToggleUsersPageOtp } from '../lib/adminUserMenu'
+import {
+  PERSONAL_FILE_MENU_LABEL,
+  SUPER_ADMIN_LOCK_ERROR,
+  canMutateAdminUser,
+  canToggleUsersPageOtp,
+  withPersonalFileItem,
+} from '../lib/adminUserMenu'
 import {
   highestRoleLabel,
   isAssignableRoleLocked,
@@ -104,6 +110,7 @@ import { Dialog } from '../components/ui/Dialog'
 import { EmptyState } from '../components/ui/EmptyState'
 import { HoverTip } from '../components/ui/HoverTip'
 import { OverflowMenu, type OverflowMenuItem } from '../components/ui/OverflowMenu'
+import { PointerContextMenu } from '../components/ui/PointerContextMenu'
 import { SelectField } from '../components/ui/SelectField'
 import { PasswordField, TextField } from '../components/ui/TextField'
 import { EventListSkeleton, EventRowsSkeleton } from '../components/ui/Skeleton'
@@ -314,7 +321,12 @@ function UserDataGapMark({ user }: { user: AdminUserRow }) {
   )
 }
 
-export function AdminUsersPage({ editUserId }: { editUserId?: string } = {}) {
+type AdminUsersPageProps = {
+  editUserId?: string
+  onOpenPersonalFile?: (profileId: string) => void
+}
+
+export function AdminUsersPage({ editUserId, onOpenPersonalFile }: AdminUsersPageProps = {}) {
   const isDesktop = useIsDesktop()
   const { user: authUser, roles, profile: authProfile } = useAuth()
   const authUserId = authUser?.id
@@ -372,6 +384,10 @@ export function AdminUsersPage({ editUserId }: { editUserId?: string } = {}) {
   const [passwordSaving, setPasswordSaving] = useState(false)
   const [latestAndroidVersionCode, setLatestAndroidVersionCode] = useState<number | null>(null)
   const [menuUserId, setMenuUserId] = useState<string | null>(null)
+  const [contextMenu, setContextMenu] = useState<{
+    userId: string
+    pointer: { x: number; y: number }
+  } | null>(null)
   const [vehicleBusyKey, setVehicleBusyKey] = useState<string | null>(null)
   const [vehicleConfirm, setVehicleConfirm] = useState<
     null | { mode: 'delete' | 'archive'; vehicle: DraftVehicle }
@@ -822,6 +838,21 @@ export function AdminUsersPage({ editUserId }: { editUserId?: string } = {}) {
     setReloadKey((value) => value + 1)
   }
 
+  function personalFileActionFor(user: AdminUserRow): (() => void) | undefined {
+    if (!onOpenPersonalFile) return undefined
+    return () => onOpenPersonalFile(user.id)
+  }
+
+  function openPersonalFileContextMenu(event: React.MouseEvent, user: AdminUserRow) {
+    if (!onOpenPersonalFile) return
+    const target = event.target as HTMLElement
+    const insideRow = event.currentTarget.contains(target)
+    if (!insideRow || target.closest('a, button, input, textarea, select, [role="menu"]')) return
+    event.preventDefault()
+    setMenuUserId(null)
+    setContextMenu({ userId: user.id, pointer: { x: event.clientX, y: event.clientY } })
+  }
+
   function menuActionsFor(user: AdminUserRow) {
     return {
       onEdit: () => {
@@ -1223,7 +1254,10 @@ export function AdminUsersPage({ editUserId }: { editUserId?: string } = {}) {
                 const otpLabel = otpUserLabel(user)
                 const canMutate = canMutateAdminUser(isSuperAdmin, user.roles)
                 const presence = presenceFromLastActive(user.last_active_at, Date.now(), user)
-                const menuItems = buildUserMenuItems(user, menuActionsFor(user), canMutate)
+                const menuItems = withPersonalFileItem(
+                  buildUserMenuItems(user, menuActionsFor(user), canMutate),
+                  personalFileActionFor(user),
+                )
                 const showMenu = menuItems.length > 0
                 return (
                 <tr
@@ -1236,6 +1270,7 @@ export function AdminUsersPage({ editUserId }: { editUserId?: string } = {}) {
                     setFormError(null)
                     setDraft(draftFromUser(user))
                   }}
+                  onContextMenu={(event) => openPersonalFileContextMenu(event, user)}
                 >
                   <td>
                     <span className="user-name-with-presence">
@@ -1330,10 +1365,9 @@ export function AdminUsersPage({ editUserId }: { editUserId?: string } = {}) {
               setDraft(draftFromUser(user))
             }
             const otpLabel = otpUserLabel(user)
-            const menuItems = buildUserMenuItems(
-              user,
-              { ...menuActionsFor(user), onEdit: openEdit },
-              canMutate,
+            const menuItems = withPersonalFileItem(
+              buildUserMenuItems(user, { ...menuActionsFor(user), onEdit: openEdit }, canMutate),
+              personalFileActionFor(user),
             )
             const showMenu = menuItems.length > 0
             const presence = presenceFromLastActive(user.last_active_at, Date.now(), user)
@@ -1360,6 +1394,7 @@ export function AdminUsersPage({ editUserId }: { editUserId?: string } = {}) {
               <div
                 key={user.id}
                 className={['card', 'user-card', !user.active ? 'is-muted' : ''].join(' ')}
+                onContextMenu={(event) => openPersonalFileContextMenu(event, user)}
               >
                 <div className="user-card__head">
                   <div className="user-card__identity-btn">
@@ -1949,6 +1984,21 @@ export function AdminUsersPage({ editUserId }: { editUserId?: string } = {}) {
             : VEHICLE_DELETE_CONFIRM}
         </p>
       </AlertDialog>
+      {onOpenPersonalFile ? (
+        <PointerContextMenu
+          open={contextMenu !== null}
+          pointer={contextMenu?.pointer ?? null}
+          items={[
+            {
+              label: PERSONAL_FILE_MENU_LABEL,
+              onSelect: () => {
+                if (contextMenu) onOpenPersonalFile(contextMenu.userId)
+              },
+            },
+          ]}
+          onClose={() => setContextMenu(null)}
+        />
+      ) : null}
     </div>
   )
 }

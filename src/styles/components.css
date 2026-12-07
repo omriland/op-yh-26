@@ -10438,3 +10438,154 @@ textarea.enrichments__input {
   overflow-y: auto;
   resize: none;
 }
+
+/* Personal file (volunteer notes) */
+.personal-file-head__person {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.personal-file-head__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-3);
+  min-width: 0;
+}
+
+.personal-file-back-row {
+  display: flex;
+  justify-content: flex-start;
+  width: 100%;
+}
+
+.personal-file-back {
+  justify-content: flex-start;
+  min-width: 0;
+  padding-inline-start: 0;
+}
+
+.personal-file-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.personal-file-note {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.personal-file-note__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.personal-file-bold-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.personal-file-note__labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.personal-file-note__label {
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--accent-subtle);
+  color: var(--accent);
+}
+
+.personal-file-note__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.personal-file-note__top .personal-file-note__meta {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The 44px buttons overlap the card padding so the row stays as tall as the meta line. */
+.personal-file-note__actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--space-1);
+  margin-block: calc(var(--space-3) * -1);
+  margin-inline-end: calc(var(--space-3) * -1);
+}
+
+.personal-file-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.personal-file-editor .field__input {
+  font-size: 16px;
+}
+
+.personal-file-editor__labels {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 640px) {
+  .personal-file-head {
+    flex-wrap: wrap;
+  }
+}
+
+/* Personal files list (one button row per volunteer) */
+.personal-files-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--stroke-hairline);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  overflow: hidden;
+}
+
+.personal-files-list li + li {
+  border-top: 1px solid var(--stroke-hairline);
+}
+
+.personal-files-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 56px;
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.personal-files-row:hover {
+  background: var(--surface-sunken);
+}
+
+.personal-files-row__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-3);
+  min-width: 0;
+}
