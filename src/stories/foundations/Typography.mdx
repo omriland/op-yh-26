@@ -1,0 +1,38 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+import { FoundationsPage } from './FoundationsPage'
+import { FontFamilySpecimen, RegistryNumberSpecimen, TypeScaleSpecimen } from './TypeSpecimen'
+
+<Meta title="Foundations/Typography" />
+
+<FoundationsPage>
+
+# טיפוגרפיה
+
+המקור: `03-typography.md`. הממשק כולו ב-IBM Plex Sans Hebrew. גופן המונו כולל ספרות ולטינית בלבד, **ללא עברית**.
+
+## משפחות גופנים
+
+<FontFamilySpecimen />
+
+## סולם הטיפוגרפיה
+
+הגדלים מוצגים בגרסת הדסקטופ. במובייל (עד 640 פיקסלים) הגדלים קטנים מעט, כמצוין ליד כל סגנון.
+
+<TypeScaleSpecimen />
+
+## מספרי רישום: לוחית ומד אוץ
+
+כל מספר תפעולי (לוחית רישוי, מד אוץ, קילומטרים, מספר אירוע) מוצג בגופן מונו.
+לוחית נעטפת כבידוד LTR; ספרות בודדות, כמו מד אוץ, לא צריכות בידוד.
+
+<RegistryNumberSpecimen />
+
+## כללים
+
+- כותרת מסך אחת בלבד בכל מסך. ההיררכיה שמתחתיה בנויה ממשקל ומרווח, לא מגדלים גדלים.
+- אין ריווח אותיות בטקסט עברי, מלבד `--type-label` ו-`--type-stamp`.
+- בשדות קלט הגודל לא קטן מ-16 פיקסלים.
+- ספרות מערביות (0–9) בלבד.
+- בקוד, ההחלטה אם ערך מוצג במונו נעשית ב-`monoClass()`.
+
+</FoundationsPage>
