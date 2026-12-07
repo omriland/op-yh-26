@@ -141,7 +141,7 @@ export function PersonalFilePage({ subjectId, onBack }: PersonalFilePageProps) {
           <Avatar name={subject.full_name} size="lg" />
           <div className="personal-file-head__name">
             <h1 className="t-title">{subject.full_name}</h1>
-            <span className="t-caption text-muted mono">{subject.callsign}</span>
+            <span className="t-section text-muted mono">{subject.callsign}</span>
           </div>
         </div>
         <Button
