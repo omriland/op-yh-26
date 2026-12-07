@@ -196,6 +196,28 @@ as $$
   order by n.created_at desc;
 $$;
 
+-- Name and callsign of the volunteer whose file is open. Unlike
+-- list_unit_contacts it keeps deactivated volunteers, who can still have notes.
+create or replace function public.get_personal_file_subject(p_subject_id uuid)
+returns table (
+  id uuid,
+  full_name text,
+  callsign text
+)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select p.id, p.full_name, p.callsign
+  from public.profiles p
+  where public.can_manage_personal_files()
+    and not public.is_prelaunch_blocked_caller()
+    and p.id = p_subject_id
+    and p.deleted_at is null
+    and not p.is_app_review_demo;
+$$;
+
 create or replace function public.save_personal_file_note(
   p_note_id uuid,
   p_subject_id uuid,
@@ -278,6 +300,8 @@ $$;
 
 revoke all on function public.list_personal_file_notes(uuid) from public, anon;
 grant execute on function public.list_personal_file_notes(uuid) to authenticated;
+revoke all on function public.get_personal_file_subject(uuid) from public, anon;
+grant execute on function public.get_personal_file_subject(uuid) to authenticated;
 revoke all on function public.save_personal_file_note(uuid, uuid, text, uuid[]) from public, anon;
 grant execute on function public.save_personal_file_note(uuid, uuid, text, uuid[]) to authenticated;
 
@@ -322,6 +346,7 @@ begin
       from yahpaz_admin;
     revoke all on function public.can_manage_personal_files(),
       public.list_personal_file_notes(uuid),
+      public.get_personal_file_subject(uuid),
       public.save_personal_file_note(uuid, uuid, text, uuid[])
       from yahpaz_admin;
   end if;
