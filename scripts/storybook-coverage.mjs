@@ -7,7 +7,7 @@
  * Run:  node scripts/storybook-coverage.mjs
  */
 
-import { readdirSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -44,6 +44,20 @@ export function findComponentsMissingStories({ componentFiles, storyFiles, excep
   return { missing, staleExceptions }
 }
 
+export const EXCEPTIONS_FILE = 'scripts/storybook-coverage-exceptions.json'
+
+export function loadExceptions() {
+  return JSON.parse(readFileSync(EXCEPTIONS_FILE, 'utf8'))
+}
+
+export function listComponentAndStoryFiles() {
+  const allFiles = listFilesRecursively('src/components')
+  return {
+    componentFiles: allFiles.filter((file) => file.endsWith('.tsx') && !file.endsWith('.stories.tsx')),
+    storyFiles: allFiles.filter((file) => file.endsWith('.stories.tsx')),
+  }
+}
+
 function listFilesRecursively(directory) {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const fullPath = path.posix.join(directory, entry.name)
@@ -54,19 +68,19 @@ function listFilesRecursively(directory) {
 function runCli() {
   const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
   process.chdir(repoRoot)
-  const allFiles = listFilesRecursively('src/components')
   const result = findComponentsMissingStories({
-    componentFiles: allFiles.filter((file) => file.endsWith('.tsx') && !file.endsWith('.stories.tsx')),
-    storyFiles: allFiles.filter((file) => file.endsWith('.stories.tsx')),
-    exceptions: {},
+    ...listComponentAndStoryFiles(),
+    exceptions: loadExceptions(),
   })
 
-  if (result.missing.length === 0) {
-    console.log('Every component has a story.')
+  if (result.missing.length === 0 && result.staleExceptions.length === 0) {
+    console.log('Every component has a story or a written exception.')
     return 0
   }
-  console.log(`${result.missing.length} components have no story yet:`)
-  result.missing.forEach((file) => console.log(`  ${file}`))
+  result.missing.forEach((file) => console.log(`No story and no exception: ${file}`))
+  result.staleExceptions.forEach(({ path: file, problem }) =>
+    console.log(`Stale exception (${problem}): ${file}`),
+  )
   return 1
 }
 
