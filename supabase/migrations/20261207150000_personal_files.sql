@@ -1,6 +1,10 @@
 -- Personal file for each volunteer: private notes with labels.
 -- Only people listed in personal_file_managers can read or write them. The list
 -- is edited by hand in SQL. Safe to run more than once.
+-- Labels are retired with active = false and never deleted; the seed insert
+-- below would put a hand-deleted seed label back on every replay.
+-- A "view as" session never counts as a manager. When an account is deleted,
+-- its notes (as subject) and its manager row are removed.
 
 -- ---------------------------------------------------------------------------
 -- Who may manage personal files
@@ -23,7 +27,17 @@ security definer
 set search_path = public
 as $$
   select exists (
-    select 1 from public.personal_file_managers m where m.user_id = auth.uid()
+    select 1
+    from public.personal_file_managers m
+    join public.profiles p on p.id = m.user_id
+    where m.user_id = auth.uid()
+      and p.active
+      and p.deleted_at is null
+      and not exists (
+        select 1
+        from public.impersonation_audit a
+        where a.session_id = nullif(auth.jwt() ->> 'session_id', '')::uuid
+      )
   );
 $$;
 
@@ -66,7 +80,7 @@ on conflict (key) do nothing;
 create table if not exists public.personal_file_notes (
   id uuid primary key default gen_random_uuid(),
   subject_id uuid not null references public.profiles(id) on delete cascade,
-  body text not null check (char_length(btrim(body)) between 1 and 5000),
+  body text not null check (char_length(btrim(body, E' \t\n\r')) >= 1 and char_length(body) <= 5000),
   created_by uuid references public.profiles(id) on delete set null,
   created_at timestamptz not null default now(),
   updated_by uuid references public.profiles(id) on delete set null,
@@ -189,6 +203,7 @@ as $$
 declare
   v_note_id uuid;
   v_label_ids uuid[] := coalesce(p_label_ids, '{}'::uuid[]);
+  v_body text := btrim(p_body, E' \t\n\r');
 begin
   if auth.uid() is null
      or not public.can_manage_personal_files()
@@ -196,7 +211,7 @@ begin
     raise exception 'אין הרשאה' using errcode = '42501';
   end if;
 
-  if p_body is null or char_length(btrim(p_body)) not between 1 and 5000 then
+  if v_body is null or char_length(v_body) not between 1 and 5000 then
     raise exception 'גוף ההערה ריק או ארוך מדי' using errcode = '22023';
   end if;
 
@@ -205,22 +220,38 @@ begin
     from unnest(v_label_ids) as wanted(label_id)
     where not exists (
       select 1 from public.personal_file_labels l
-      where l.id = wanted.label_id and l.active
+      where l.id = wanted.label_id
+        and (
+          l.active
+          or exists (
+            select 1 from public.personal_file_note_labels kept
+            where kept.note_id = p_note_id and kept.label_id = l.id
+          )
+        )
     )
   ) then
     raise exception 'תווית לא מוכרת או לא פעילה' using errcode = '22023';
   end if;
 
   if p_note_id is null then
+    if not exists (
+      select 1 from public.profiles p
+      where p.id = p_subject_id
+        and p.deleted_at is null
+        and not p.is_app_review_demo
+    ) then
+      raise exception 'המתנדב לא נמצא' using errcode = '22023';
+    end if;
+
     insert into public.personal_file_notes (subject_id, body, created_by)
-    values (p_subject_id, p_body, auth.uid())
+    values (p_subject_id, v_body, auth.uid())
     returning id into v_note_id;
   else
     update public.personal_file_notes
-    set body = p_body,
+    set body = v_body,
         updated_by = auth.uid(),
         updated_at = now()
-    where id = p_note_id
+    where id = p_note_id and subject_id = p_subject_id
     returning id into v_note_id;
 
     if v_note_id is null then
@@ -242,6 +273,52 @@ revoke all on function public.list_personal_file_notes(uuid) from public, anon;
 grant execute on function public.list_personal_file_notes(uuid) to authenticated;
 revoke all on function public.save_personal_file_note(uuid, uuid, text, uuid[]) from public, anon;
 grant execute on function public.save_personal_file_note(uuid, uuid, text, uuid[]) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Account deletion keeps the profiles row (anonymized), so the cascades never
+-- run. This trigger removes the personal file data when deleted_at is set.
+-- ---------------------------------------------------------------------------
+
+create or replace function public.remove_personal_file_data_on_account_deletion()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  delete from public.personal_file_notes where subject_id = new.id;
+  delete from public.personal_file_managers where user_id = new.id;
+  return new;
+end;
+$$;
+
+revoke all on function public.remove_personal_file_data_on_account_deletion() from public, anon, authenticated;
+
+drop trigger if exists profiles_remove_personal_file_data on public.profiles;
+create trigger profiles_remove_personal_file_data
+  after update of deleted_at on public.profiles
+  for each row
+  when (old.deleted_at is null and new.deleted_at is not null)
+  execute function public.remove_personal_file_data_on_account_deletion();
+
+-- ---------------------------------------------------------------------------
+-- The database login role yahpaz_admin gets no access (it has BYPASSRLS and
+-- default privileges on new tables), where that role exists.
+-- ---------------------------------------------------------------------------
+
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'yahpaz_admin') then
+    revoke all on public.personal_file_managers, public.personal_file_labels,
+      public.personal_file_notes, public.personal_file_note_labels
+      from yahpaz_admin;
+    revoke all on function public.can_manage_personal_files(),
+      public.list_personal_file_notes(uuid),
+      public.save_personal_file_note(uuid, uuid, text, uuid[])
+      from yahpaz_admin;
+  end if;
+end
+$$;
 
 -- ---------------------------------------------------------------------------
 -- Comments
