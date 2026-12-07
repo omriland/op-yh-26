@@ -20,6 +20,17 @@ npm run dev
 
 Local Vite prefers **http://localhost:5175** (5173/5174 are often other apps). The Google Maps key must allow `http://localhost:5175/*` and `http://127.0.0.1:5175/*` in Cloud Console (plus existing 5173 / yahpz.com), or the map and Places autocomplete fail locally while production still works.
 
+## Storybook
+
+A local-only component browser (Hebrew, right-to-left, Field / Command theme switch in the toolbar). Nothing is published.
+
+```bash
+npm run storybook        # http://localhost:6006
+npm run build-storybook  # static build into storybook-static/ (git-ignored)
+```
+
+Inside Storybook, `src/lib/supabase` is replaced by an offline mock (`.storybook/mocks/supabase.ts`): reads return empty data, writes return an error, and no request reaches Supabase. To show a component as a signed-in user, set the story parameter `auth: { role: 'shift_lead' }` (roles: `responder`, `shift_lead`, `admin`, `super_admin`).
+
 ## Hosting
 
 - Netlify site: https://yahpaz-2026.netlify.app
