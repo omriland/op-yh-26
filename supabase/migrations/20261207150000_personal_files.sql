@@ -10,6 +10,8 @@
 -- Who may manage personal files
 -- ---------------------------------------------------------------------------
 
+begin;
+
 create table if not exists public.personal_file_managers (
   user_id uuid primary key references public.profiles(id) on delete cascade,
   added_at timestamptz not null default now(),
@@ -19,6 +21,10 @@ create table if not exists public.personal_file_managers (
 alter table public.personal_file_managers enable row level security;
 revoke all on public.personal_file_managers from public, anon, authenticated;
 
+-- Known gap: view-as sessions are not recorded in impersonation_audit today
+-- (admin-users edge function), so this block cannot see them. Tracked as a
+-- separate fix.
+-- A token without a session id counts as not manager, so the check fails closed.
 create or replace function public.can_manage_personal_files()
 returns boolean
 language sql
@@ -26,7 +32,8 @@ stable
 security definer
 set search_path = public
 as $$
-  select exists (
+  select nullif(auth.jwt() ->> 'session_id', '') is not null
+    and exists (
     select 1
     from public.personal_file_managers m
     join public.profiles p on p.id = m.user_id
@@ -302,8 +309,9 @@ create trigger profiles_remove_personal_file_data
   execute function public.remove_personal_file_data_on_account_deletion();
 
 -- ---------------------------------------------------------------------------
--- The database login role yahpaz_admin gets no access (it has BYPASSRLS and
--- default privileges on new tables), where that role exists.
+-- The revokes below remove the grants of the database login role yahpaz_admin,
+-- where that role exists. In production it has BYPASSRLS and CREATEROLE, so the
+-- revoke is not a hard boundary.
 -- ---------------------------------------------------------------------------
 
 do $$
@@ -332,3 +340,5 @@ comment on table public.personal_file_notes is
   'Private notes about a volunteer. Readable and deletable only by people in personal_file_managers; written through save_personal_file_note.';
 comment on table public.personal_file_note_labels is
   'Links a personal file note to its labels. Readable only by people in personal_file_managers.';
+
+commit;
