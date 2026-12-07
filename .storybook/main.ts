@@ -27,6 +27,8 @@ const config: StorybookConfig = {
         'import.meta.env.VITE_SUPABASE_URL': JSON.stringify('http://storybook.invalid'),
         'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify('storybook-placeholder-key'),
         'import.meta.env.VITE_GOOGLE_MAPS_API_KEY': JSON.stringify(''),
+        // Non-empty, so the update notice can compare it with a newer version.
+        'import.meta.env.VITE_APP_VERSION': JSON.stringify('storybook'),
       },
     })
   },
