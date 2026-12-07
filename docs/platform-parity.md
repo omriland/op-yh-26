@@ -217,7 +217,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 
 ## Change log
 
-- 2026-12-07: web: personal file (תיק אישי) page for listed managers; Android and iPhone have no such page and read none of its tables.
+- 2026-12-07: web: personal file (תיק אישי) notes for people on a hand-kept access list, opened from the users page menus (admins) or the side-menu list תיקים אישיים (anyone on the list). Android and iPhone have no such page and read none of its tables.
 - 2026-12-06: web: the km gap report (admin only) no longer lists gaps under 10 km between the shift lead's km and the volunteer's odometer km; the database approves the higher number automatically. Phones have no such report; the database rule also applies to their saves, and nothing they read was renamed or removed.
 - 2026-12-03: web: on the km gap report (admin only), the action buttons no longer ask for a confirmation. A click runs the action, the row leaves the list, and an undo button stays for 5 seconds; after that the action stands. Other reports still confirm. Phones have no such report and no change to saved data.
 - 2026-12-03: web: on the km gap report (admin only), the button `השארת ק״מ אחמ״ש` keeps the shift lead's km and hides that event from the report. Phones have no such report. New table `km_gap_hidden_events`, which the phones do not read.
