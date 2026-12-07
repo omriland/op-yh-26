@@ -97,6 +97,7 @@ export type AppView =
   | 'ios_devices'
   | 'highway_junctions'
   | 'search'
+  | 'personal_file'
 
 export type NavEntry = {
   view?: AppView
@@ -222,6 +223,7 @@ export const NAV_ICONS: Record<AppView, ReactNode> = {
   ios_devices: <Smartphone size={24} strokeWidth={1.75} aria-hidden="true" />,
   highway_junctions: <Signpost size={24} strokeWidth={1.75} aria-hidden="true" />,
   search: <Search size={24} strokeWidth={1.75} aria-hidden="true" />,
+  personal_file: <Contact size={24} strokeWidth={1.75} aria-hidden="true" />,
 }
 
 export const SUPER_ADMIN_NAV_ICON = (

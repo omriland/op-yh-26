@@ -7,7 +7,7 @@ import { applyNavClick } from './lib/navReset'
 import { shouldShowSecurityBadge } from './lib/securityBadge'
 import { AdminSegmentBar } from './components/admin/AdminSegmentBar'
 import { EmptyState } from './components/ui/EmptyState'
-import { EventListSkeleton } from './components/ui/Skeleton'
+import { EventListSkeleton, Skeleton } from './components/ui/Skeleton'
 import { ToastProvider } from './components/ui/Toast'
 import { Button } from './components/ui/Button'
 import { AlertDialog } from './components/ui/AlertDialog'
@@ -30,6 +30,8 @@ import { UsersMapPage } from './pages/UsersMapPage'
 import { FuelQuarterPage } from './pages/FuelQuarterPage'
 import { ReportsPage } from './pages/ReportsPage'
 import { CockpitPage } from './pages/CockpitPage'
+import { PersonalFilePage } from './pages/PersonalFilePage'
+import { usePersonalFileAccess } from './lib/usePersonalFileAccess'
 import { EventDetailPage } from './pages/EventDetailPage'
 import { EventFormPage } from './pages/EventFormPage'
 import { EventsPage } from './pages/EventsPage'
@@ -112,6 +114,7 @@ function readWindowBoot() {
       eventSurface: { kind: 'list' } as EventSurface,
       shiftSurface: { kind: 'list' } as ShiftSurface,
       cockpitEventId: undefined as string | undefined,
+      personalFileSubjectId: undefined as string | undefined,
       searchQuery: undefined as string | undefined,
       legalPage: null as 'privacy' | 'android' | 'ios' | 'delete_data' | 'support' | null,
     }
@@ -134,6 +137,9 @@ function Gate() {
   const [sectionReset, setSectionReset] = useState(0)
   const [eventCreateNonce, setEventCreateNonce] = useState(0)
   const [cockpitEventId, setCockpitEventId] = useState<string | undefined>(boot.cockpitEventId)
+  const [personalFileSubjectId, setPersonalFileSubjectId] = useState<string | undefined>(
+    boot.personalFileSubjectId,
+  )
   const [searchQuery, setSearchQuery] = useState<string | undefined>(boot.searchQuery)
   // A search result opens this user's edit dialog on משתמשים.
   const [editUserId, setEditUserId] = useState<string | undefined>()
@@ -301,6 +307,9 @@ function Gate() {
   // Leads also go on events — same personal list/fill surface, not only the responder role.
   const hasMineList = responds || roles.includes('shift_lead')
   const fallbackView: AppView = defaultHomeView({ manages, hasMineList, isAdmin })
+  const personalFileAccess = usePersonalFileAccess(session ? (user?.id ?? null) : null)
+  const canManagePersonalFiles = personalFileAccess === 'allowed'
+  const personalFileCheckPending = view === 'personal_file' && personalFileAccess === 'loading'
 
   useSearchShortcut(isAdmin, () => navigate('search'))
   const [missingKmPopup, setMissingKmPopup] = useState<{ count: number } | null>(null)
@@ -358,15 +367,24 @@ function Gate() {
         eventSurface,
         shiftSurface,
         cockpitEventId,
+        personalFileSubjectId,
         legalPage,
       })
       return
     }
 
     if (!session || loginOtp.state !== 'ok') return
+    if (personalFileCheckPending) return
 
     const nextView =
-      view && isAllowedAppView(view, { manages, hasMineList, isAdmin, isSuperAdmin })
+      view &&
+      isAllowedAppView(view, {
+        manages,
+        hasMineList,
+        isAdmin,
+        isSuperAdmin,
+        canManagePersonalFiles,
+      })
         ? view
         : fallbackView
     const adoptHome = !homeAdoptedRef.current
@@ -378,6 +396,7 @@ function Gate() {
         eventSurface,
         shiftSurface,
         cockpitEventId: nextView === 'cockpit' ? cockpitEventId : undefined,
+        personalFileSubjectId: nextView === 'personal_file' ? personalFileSubjectId : undefined,
         searchQuery: nextView === 'search' ? searchQuery : undefined,
         legalPage: null,
       },
@@ -395,6 +414,9 @@ function Gate() {
     eventSurface,
     shiftSurface,
     cockpitEventId,
+    personalFileSubjectId,
+    personalFileCheckPending,
+    canManagePersonalFiles,
     searchQuery,
     loginOtp.state,
     manages,
@@ -437,11 +459,13 @@ function Gate() {
         setEventSurface(parsed.state.eventSurface)
         setShiftSurface(parsed.state.shiftSurface)
         setCockpitEventId(parsed.state.cockpitEventId)
+        setPersonalFileSubjectId(parsed.state.personalFileSubjectId)
         setSearchQuery(parsed.state.searchQuery)
         setEditUserId(undefined)
         return
       }
       setCockpitEventId(undefined)
+      setPersonalFileSubjectId(undefined)
       setSearchQuery(undefined)
       setEventSurface({ kind: 'list' })
       setShiftSurface({ kind: 'list' })
@@ -804,7 +828,13 @@ function Gate() {
   }, [manages, hasMineList, isAdmin, isSuperAdmin, showSuperAdminNav, isDesktop, navAttention, roles])
 
   function isAllowedView(next: AppView): boolean {
-    return isAllowedAppView(next, { manages, hasMineList, isAdmin, isSuperAdmin })
+    return isAllowedAppView(next, {
+      manages,
+      hasMineList,
+      isAdmin,
+      isSuperAdmin,
+      canManagePersonalFiles,
+    })
   }
 
   if (trackToken) {
@@ -1041,7 +1071,8 @@ function Gate() {
 
   // Role allowlist — not nav entries — so profile / fuel / lists / reports stay
   // reachable when omitted from the mobile tab bar.
-  const activeView: AppView = view && isAllowedView(view) ? view : fallbackView
+  const activeView: AppView =
+    view && (isAllowedView(view) || personalFileCheckPending) ? view : fallbackView
 
   const isAdminHub = isAdmin && isAdminSegment(activeView)
   const onEvents = activeView === 'events' || activeView === 'mine'
@@ -1077,10 +1108,20 @@ function Gate() {
     setEventSurface(nextState.eventSurface)
     setShiftSurface(nextState.shiftSurface)
     setCockpitEventId(undefined)
+    setPersonalFileSubjectId(undefined)
     setSearchQuery(undefined)
     setEditUserId(undefined)
     setView(nextState.view)
     setSectionReset(nextState.sectionReset)
+  }
+
+  function openPersonalFile(subjectId: string) {
+    clearOpenAdminUserForm()
+    setLegalPage(null)
+    setEventSurface({ kind: 'list' })
+    setShiftSurface({ kind: 'list' })
+    setPersonalFileSubjectId(subjectId)
+    setView('personal_file')
   }
 
   function goHome() {
@@ -1277,6 +1318,12 @@ function Gate() {
         <EventAuditPage key={sectionReset} />
       ) : activeView === 'ios_devices' && isSuperAdmin ? (
         <IosDevicesAdminPage key={sectionReset} />
+      ) : activeView === 'personal_file' ? (
+        personalFileCheckPending || !personalFileSubjectId ? (
+          <Skeleton height={320} />
+        ) : (
+          <PersonalFilePage key={personalFileSubjectId} subjectId={personalFileSubjectId} />
+        )
       ) : activeView === 'highway_junctions' && isSuperAdmin ? (
         <HighwayJunctionsPage key={sectionReset} />
       ) : isAdminHub && isAdminSegment(activeView) ? (
@@ -1293,7 +1340,11 @@ function Gate() {
             ) : activeView === 'fuel_quarter' ? (
               <FuelQuarterPage key={sectionReset} />
             ) : (
-              <AdminUsersPage key={sectionReset} editUserId={editUserId} />
+              <AdminUsersPage
+                key={sectionReset}
+                editUserId={editUserId}
+                onOpenPersonalFile={canManagePersonalFiles ? openPersonalFile : undefined}
+              />
             )}
           </div>
       ) : activeView === 'search' ? (

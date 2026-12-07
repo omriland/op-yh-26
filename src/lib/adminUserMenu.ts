@@ -27,3 +27,16 @@ export function shouldShowAdminUserOverflow(options: {
 }): boolean {
   return options.canMutate || options.hasSetPassword || options.hasImpersonate
 }
+
+export const PERSONAL_FILE_MENU_LABEL = 'תיק אישי'
+
+type UserMenuItem = { label: string; onSelect: () => void; danger?: boolean; disabled?: boolean }
+
+/** Puts "תיק אישי" first. Without an action the items are returned as they are. */
+export function withPersonalFileItem<Item extends UserMenuItem>(
+  items: Item[],
+  onOpenPersonalFile: (() => void) | undefined,
+): Array<Item | UserMenuItem> {
+  if (!onOpenPersonalFile) return items
+  return [{ label: PERSONAL_FILE_MENU_LABEL, onSelect: onOpenPersonalFile }, ...items]
+}

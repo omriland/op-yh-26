@@ -10438,3 +10438,76 @@ textarea.enrichments__input {
   overflow-y: auto;
   resize: none;
 }
+
+/* Personal file (volunteer notes) */
+.personal-file-head__person {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.personal-file-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.personal-file-note {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.personal-file-note__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.personal-file-bold-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.personal-file-note__labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.personal-file-note__label {
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--accent-subtle);
+  color: var(--accent);
+}
+
+.personal-file-note__actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.personal-file-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.personal-file-editor .field__input {
+  font-size: 16px;
+}
+
+.personal-file-editor__labels {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 640px) {
+  .personal-file-head {
+    flex-wrap: wrap;
+  }
+}

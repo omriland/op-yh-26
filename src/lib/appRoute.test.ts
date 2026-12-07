@@ -270,8 +270,8 @@ describe('applyAppUrl', () => {
 })
 
 describe('isAllowedAppView', () => {
-  const responder = { manages: false, hasMineList: true, isAdmin: false, isSuperAdmin: false }
-  const lead = { manages: true, hasMineList: true, isAdmin: false, isSuperAdmin: false }
+  const responder = { manages: false, hasMineList: true, isAdmin: false, isSuperAdmin: false, canManagePersonalFiles: false }
+  const lead = { manages: true, hasMineList: true, isAdmin: false, isSuperAdmin: false, canManagePersonalFiles: false }
 
   it('gates unit and admin screens', () => {
     expect(isAllowedAppView('mine', responder)).toBe(true)
@@ -282,8 +282,8 @@ describe('isAllowedAppView', () => {
   })
 
   it('gates SuperAdmin screens to super_admin only', () => {
-    const admin = { manages: true, hasMineList: true, isAdmin: true, isSuperAdmin: false }
-    const superAdmin = { manages: true, hasMineList: true, isAdmin: true, isSuperAdmin: true }
+    const admin = { manages: true, hasMineList: true, isAdmin: true, isSuperAdmin: false, canManagePersonalFiles: false }
+    const superAdmin = { manages: true, hasMineList: true, isAdmin: true, isSuperAdmin: true, canManagePersonalFiles: false }
     expect(isAllowedAppView('feedback', admin)).toBe(false)
     expect(isAllowedAppView('event_locations', admin)).toBe(false)
     expect(isAllowedAppView('event_audit', admin)).toBe(false)
@@ -300,16 +300,16 @@ describe('isAllowedAppView', () => {
 })
 
 describe('search route', () => {
-  const admin = { manages: true, hasMineList: true, isAdmin: true, isSuperAdmin: false }
-  const lead = { manages: true, hasMineList: true, isAdmin: false, isSuperAdmin: false }
-  const responder = { manages: false, hasMineList: true, isAdmin: false, isSuperAdmin: false }
+  const admin = { manages: true, hasMineList: true, isAdmin: true, isSuperAdmin: false, canManagePersonalFiles: false }
+  const lead = { manages: true, hasMineList: true, isAdmin: false, isSuperAdmin: false, canManagePersonalFiles: false }
+  const responder = { manages: false, hasMineList: true, isAdmin: false, isSuperAdmin: false, canManagePersonalFiles: false }
   const q = '%D7%9B%D7%91%D7%99%D7%A9'
 
   it('allows search for admins only', () => {
     expect(isAllowedAppView('search', admin)).toBe(true)
     expect(isAllowedAppView('search', lead)).toBe(false)
     expect(
-      isAllowedAppView('search', { manages: true, hasMineList: true, isAdmin: false, isSuperAdmin: true }),
+      isAllowedAppView('search', { manages: true, hasMineList: true, isAdmin: false, isSuperAdmin: true, canManagePersonalFiles: false }),
     ).toBe(false)
     expect(isAllowedAppView('search', responder)).toBe(false)
   })
@@ -387,5 +387,40 @@ describe('shouldSyncAppUrl', () => {
     expect(shouldSyncAppUrl({ ...ok, passwordSetup: true })).toBe(false)
     expect(shouldSyncAppUrl({ ...ok, fillTokenOwnsUrl: true })).toBe(false)
     expect(shouldSyncAppUrl({ ...ok, privacyChecking: true })).toBe(false)
+  })
+})
+
+describe('personal file route', () => {
+  const baseAccess = { manages: true, hasMineList: true, isAdmin: true, isSuperAdmin: true }
+
+  it('is allowed only when canManagePersonalFiles is true, even for admin and super admin', () => {
+    expect(
+      isAllowedAppView('personal_file', { ...baseAccess, canManagePersonalFiles: false }),
+    ).toBe(false)
+    expect(
+      isAllowedAppView('personal_file', { ...baseAccess, canManagePersonalFiles: true }),
+    ).toBe(true)
+    expect(
+      isAllowedAppView('personal_file', {
+        manages: false,
+        hasMineList: false,
+        isAdmin: false,
+        isSuperAdmin: false,
+        canManagePersonalFiles: true,
+      }),
+    ).toBe(true)
+  })
+
+  it('parses /personal-file/<id> into the personal_file view with the subject id', () => {
+    expect(parseAppPath('/personal-file/p-7')).toEqual({
+      kind: 'app',
+      state: { ...listState('personal_file'), personalFileSubjectId: 'p-7' },
+    })
+  })
+
+  it('builds the same path back from that state', () => {
+    const parsed = parseAppPath('/personal-file/p-7')
+    if (parsed.kind !== 'app') throw new Error('expected an app location')
+    expect(appPath(parsed.state)).toBe('/personal-file/p-7')
   })
 })
