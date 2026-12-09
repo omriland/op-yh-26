@@ -1,5 +1,6 @@
 import { COUNT_DECREASE_BLOCKED, STALE_SAVE_MESSAGE } from './shiftBornEvents'
 import { ODOMETER_ORDER_ERROR } from './odometer'
+import { PERSONAL_CAR_ODOMETER_ADMIN_ONLY } from './shiftOdometerAccess'
 import { shiftDeleteErrorMessage } from './shiftDelete'
 import { supabase } from './supabase'
 import type { ShiftBornEventFillRow, ShiftBornFillDraft } from './shiftBornFill'
@@ -404,7 +405,10 @@ function validateShiftHours(draft: ShiftFormDraft): ShiftSaveError[] {
 }
 
 /** Minimal save gate: date + shift kind + vehicle (plate when private). */
-export function validateShiftSave(draft: ShiftFormDraft): ShiftSaveError[] {
+export function validateShiftSave(
+  draft: ShiftFormDraft,
+  options: { canEditOdometer?: boolean } = {},
+): ShiftSaveError[] {
   const errors: ShiftSaveError[] = []
   if (!draft.shift_date?.trim()) {
     errors.push({ field: 'shift_date', message: 'יש לבחור תאריך' })
@@ -421,7 +425,9 @@ export function validateShiftSave(draft: ShiftFormDraft): ShiftSaveError[] {
   if (draft.responder_ids.length < 1 || draft.responder_ids.length > 3) {
     errors.push({ field: 'responder_ids', message: SHIFT_CREW_ERROR })
   }
+  const readingsAreSent = options.canEditOdometer ?? true
   if (
+    readingsAreSent &&
     draft.odometer_start != null &&
     draft.odometer_end != null &&
     draft.odometer_end < draft.odometer_start
@@ -593,9 +599,9 @@ export type ShiftUpdatePayload = {
   shift_kind?: ShiftKind
   vehicle_type?: ShiftVehicleType
   personal_vehicle_id?: string | null
-  odometer_start: number | null
-  odometer_end: number | null
-  total_km: number | null
+  odometer_start?: number | null
+  odometer_end?: number | null
+  total_km?: number | null
   notes: string | null
   starts_at?: string
   ends_at?: string
@@ -606,14 +612,16 @@ export type ShiftUpdatePayload = {
 /** Build shift row update; omit identity columns when responder cannot edit them. */
 export function buildShiftUpdatePayload(
   draft: ShiftFormDraft,
-  options: { canEditIdentity: boolean },
+  options: { canEditIdentity: boolean; canEditOdometer?: boolean },
 ): ShiftUpdatePayload {
   const body: ShiftUpdatePayload = {
-    odometer_start: draft.odometer_start,
-    odometer_end: draft.odometer_end,
-    total_km: computeTotalKm(draft.odometer_start, draft.odometer_end),
     notes: draft.notes.trim() || null,
     updated_at: new Date().toISOString(),
+  }
+  if (options.canEditOdometer ?? true) {
+    body.odometer_start = draft.odometer_start
+    body.odometer_end = draft.odometer_end
+    body.total_km = computeTotalKm(draft.odometer_start, draft.odometer_end)
   }
 
   if (!options.canEditIdentity) return body
@@ -642,6 +650,9 @@ function mapShiftUpdateError(
   }
   if (error.message?.includes(SHIFT_IDENTITY_FORBIDDEN)) {
     return SHIFT_IDENTITY_FORBIDDEN
+  }
+  if (error.message?.includes(PERSONAL_CAR_ODOMETER_ADMIN_ONLY)) {
+    return PERSONAL_CAR_ODOMETER_ADMIN_ONLY
   }
   if (error.message?.includes(STALE_SAVE_MESSAGE)) {
     return STALE_SAVE_MESSAGE
@@ -715,6 +726,8 @@ export async function saveShiftForm(
   options?: {
     syncResponders?: boolean
     canEditIdentity?: boolean
+    /** False leaves the kilometre readings out of the save. Default true. */
+    canEditOdometer?: boolean
     /** Names for the overlap sentence, by responder id. */
     responderNames?: Record<string, string>
   },
@@ -731,7 +744,8 @@ export async function saveShiftForm(
       saved?: { shiftId: string; updated_at: string }
     }
 > {
-  const fieldErrors = validateShiftSave(draft)
+  const canEditOdometer = options?.canEditOdometer ?? true
+  const fieldErrors = validateShiftSave(draft, { canEditOdometer })
   if (fieldErrors.length > 0) {
     return {
       ok: false,
@@ -773,7 +787,7 @@ export async function saveShiftForm(
 
   if (shiftId) {
     const shiftPayload = {
-      ...buildShiftUpdatePayload(draft, { canEditIdentity }),
+      ...buildShiftUpdatePayload(draft, { canEditIdentity, canEditOdometer }),
       last_saved_by: shiftLeadId,
     }
     let query = supabase.from('shifts').update(shiftPayload).eq('id', shiftId)
@@ -804,7 +818,7 @@ export async function saveShiftForm(
     written = { shiftId, updated_at: data.updated_at as string }
   } else {
     const shiftPayload = {
-      ...buildShiftUpdatePayload(draft, { canEditIdentity: true }),
+      ...buildShiftUpdatePayload(draft, { canEditIdentity: true, canEditOdometer }),
       last_saved_by: shiftLeadId,
     }
     const { data, error } = await supabase

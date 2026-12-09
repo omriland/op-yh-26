@@ -139,7 +139,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 | Live shift screen, crew completes events | crew | ✅ | ❌ | ❌ | Web 2026-11-22 |
 | Delete an empty event on the shift you are on | crew | ✅ | ❌ | ❌ | Web 2026-12-02. A shift lead on the crew can delete it even when they are not that shift's lead. A filled event stays. |
 | Shift-born events: shared crew report | crew | ✅ | ✅ | ❌ | Android 0.3.51; iPhone only lists them |
-| Crew enters shift odometer | crew | ✅ | ✅ | ❌ | |
+| Crew enters shift odometer | crew | ✅ | ✅ | ❌ | On a private-car shift only admin and super admin set kilometres (web and database, 2026-12-09). Android's kilometre sheet still shows for others and fails with its generic save-failed text until a release hides it. iPhone writes no shift kilometres. |
 | Choose the event אחמ״ש when logging a shift event | responder | ✅ | ❌ | ❌ | Web 2026-11-27; the old main אחמ״ש becomes a secondary |
 | ניידת במקום on a live-shift event | crew | ✅ | ❌ | ❌ | Web: optional text, 16 characters, on the shared report. Column `events.on_site_patrol`. Phones read the same table and do not show or write the field yet. |
 | Super admin reopens a responder log | super admin | ✅ | — | — | Web-only |
@@ -218,6 +218,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 
 ## Change log
 
+- 2026-12-09: web and database: on private-car shifts only admin and super admin set kilometres; a database trigger refuses everyone else, shift leads included, and kilometres already saved stay. Android's kilometre sheet still shows for others and fails with its generic save-failed text until a release hides it. iPhone writes no shift kilometres.
 - 2026-12-09: web and database: a volunteer edits their shift, its kilometres and its events until 30 days after the shift ends (end of the shift date for a shift without hours), then sees the 30-day message. Android and iPhone do not show the 30-day message; the server refuses their save after the limit and they show their usual no-permission text.
 - 2026-12-07: web: personal file (תיק אישי) notes for people on a hand-kept access list, opened from the users page menus (admins) or the side-menu list תיקים אישיים (anyone on the list). Android and iPhone have no such page and read none of its tables.
 - 2026-12-06: web: the km gap report (admin only) no longer lists gaps under 10 km between the shift lead's km and the volunteer's odometer km; the database approves the higher number automatically. Phones have no such report; the database rule also applies to their saves, and nothing they read was renamed or removed.
