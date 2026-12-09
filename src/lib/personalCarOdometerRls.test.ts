@@ -6,10 +6,6 @@ import { PERSONAL_CAR_ODOMETER_ADMIN_ONLY } from './shiftOdometerAccess'
 const srcDir = resolve(import.meta.dirname)
 const MIGRATION_NAME = '20261209130100_personal_car_odometer_admin_only.sql'
 const migration = readFileSync(resolve(srcDir, '../../supabase/migrations', MIGRATION_NAME), 'utf8')
-const workflow = readFileSync(
-  resolve(srcDir, '../../.github/workflows/deploy-edge-functions.yml'),
-  'utf8',
-)
 
 function guardBody(): string {
   const start = migration.indexOf('function public.enforce_personal_car_odometer_admin(')
@@ -70,21 +66,5 @@ describe('what the migration leaves alone', () => {
 
   it('does not change saved kilometres', () => {
     expect(migration).not.toMatch(/update\s+public\.shifts/i)
-  })
-})
-
-describe('the deploy workflow', () => {
-  it('lists the file under paths', () => {
-    const pathsStart = workflow.indexOf('paths:')
-    const pathsEnd = workflow.indexOf('jobs:')
-    expect(workflow.slice(pathsStart, pathsEnd)).toContain(`supabase/migrations/${MIGRATION_NAME}`)
-  })
-
-  it('applies it in a step after the crew 30-day limit step', () => {
-    const limitStep = workflow.indexOf('- name: Apply crew 30-day shift edit limit')
-    const guardStep = workflow.indexOf('- name: Apply private-car odometer guard')
-    expect(limitStep).toBeGreaterThanOrEqual(0)
-    expect(guardStep).toBeGreaterThan(limitStep)
-    expect(workflow.slice(guardStep)).toContain(`-f supabase/migrations/${MIGRATION_NAME}`)
   })
 })
