@@ -228,7 +228,6 @@ export function EventFormPage({
   const phoneLayout = variant !== 'cockpit' && !isDesktop
   const assignSearchRef = useRef<HTMLInputElement>(null)
   const assignSectionRef = useRef<HTMLDivElement>(null)
-  const callsignNumberRef = useRef<HTMLInputElement>(null)
 
   const [lookups, setLookups] = useState<EventLookups | null>(null)
   const [roster, setRoster] = useState<AssignableUser[]>([])
@@ -1778,11 +1777,6 @@ export function EventFormPage({
                               prefix: patrolCallsignPrefixForInput(event.target.value),
                             })
                           }
-                          onKeyDown={(event) => {
-                            if (event.key !== ' ') return
-                            event.preventDefault()
-                            callsignNumberRef.current?.focus()
-                          }}
                           onBlur={() => void persistLatest()}
                         />
                       </div>
@@ -1798,7 +1792,6 @@ export function EventFormPage({
                           pattern="[0-9]*"
                           maxLength={PATROL_CALLSIGN_NUMBER_MAX_LENGTH}
                           value={draft.patrol_callsign_number}
-                          inputRef={callsignNumberRef}
                           error={errors.patrol_callsign_number}
                           required={variant !== 'cockpit'}
                           onChange={(event) =>

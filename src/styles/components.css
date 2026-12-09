@@ -10684,3 +10684,7 @@ textarea.enrichments__input {
   column-gap: var(--space-3);
   min-width: 0;
 }
+
+.cockpit__mine-toggle {
+  align-self: flex-start;
+}
