@@ -58,6 +58,8 @@ on:
       - "supabase/migrations/20261207130000_fuel_legacy_balances.sql"
       - "supabase/migrations/20261207140000_fuel_legacy_balances_data.sql"
       - "supabase/migrations/20261207150000_personal_files.sql"
+      - "supabase/migrations/20261209140000_events_district_from_shift_vehicle.sql"
+      - "supabase/migrations/20261209140100_vehicle_kinds_heavy_truck_order.sql"
       - ".github/workflows/deploy-edge-functions.yml"
   workflow_dispatch:
 
@@ -381,6 +383,18 @@ jobs:
         run: |
           supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
             -f supabase/migrations/20261202150000_delete_empty_shift_event_on_shift.sql
+      - name: Apply shift district and car order
+        # After every replay, including "Reapply live shifts migration", which
+        # recreates sync_shift_born_events. Nothing later replaces the new triggers
+        # or rewrites district_id or sort_order, and both files are safe to re-run.
+        if: ${{ !cancelled() && steps.creds.outputs.present == 'true' }}
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
+            -f supabase/migrations/20261209140000_events_district_from_shift_vehicle.sql
+          supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
+            -f supabase/migrations/20261209140100_vehicle_kinds_heavy_truck_order.sql
       - name: Deploy functions
         if: steps.creds.outputs.present == 'true'
         env:
