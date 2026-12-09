@@ -2879,29 +2879,12 @@ div.app-footer__brand {
 }
 
 .android-download a.btn,
-.ios-download a.btn,
-.login__android-actions a.btn {
+.ios-download a.btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
   text-decoration: none;
-}
-
-.login__android {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  /* Follows the sign-in form: the app offer stays visible without leading. */
-  margin-block-start: var(--space-6);
-  background: var(--surface-sunken, var(--surface-raised));
-  border: 1px solid var(--stroke-hairline);
-  border-radius: var(--radius-md, 8px);
-}
-
-.login__android-actions {
-  margin-block-start: var(--space-1);
 }
 
 .login__portal {
