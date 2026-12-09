@@ -19,6 +19,24 @@ export function isVirtualKeyboardOpen(
   return restingVisualHeight - currentVisualHeight >= thresholdPx
 }
 
+export type KeyboardState = {
+  open: boolean
+  restingHeight: number
+}
+
+/**
+ * The keyboard counts as open only while a field has focus and the visible
+ * area dropped by the threshold. Browser chrome alone never hides the tab bar.
+ */
+export function nextKeyboardState(
+  previous: { restingHeight: number },
+  height: number,
+  editableFocused: boolean,
+): KeyboardState {
+  const open = editableFocused && isVirtualKeyboardOpen(height, previous.restingHeight)
+  return { open, restingHeight: open ? previous.restingHeight : height }
+}
+
 type KeyboardRoot = {
   setAttribute(name: string, value: string): void
   removeAttribute(name: string): void
@@ -100,7 +118,24 @@ export function resetDocumentScroll(
   if (readX() !== 0 || readY() !== 0) scrollToFn(0, 0)
 }
 
+function deepActiveElement(root: Document | ShadowRoot): Element | null {
+  const active = root.activeElement
+  return active?.shadowRoot ? (deepActiveElement(active.shadowRoot) ?? active) : active
+}
+
+const TEXT_ENTRY_INPUT_TYPES = new Set([
+  'text', 'search', 'email', 'url', 'tel', 'password', 'number',
+  'date', 'time', 'datetime-local', 'month', 'week',
+])
+
+function isEditableElementFocused(): boolean {
+  const el = deepActiveElement(document)
+  if (!(el instanceof HTMLElement) || !shouldScrollFocusedField(el)) return false
+  return !(el instanceof HTMLInputElement) || TEXT_ENTRY_INPUT_TYPES.has(el.type)
+}
+
 type BindOptions = {
+  isEditableFocused?: () => boolean
   getVisualHeight?: () => number | undefined
   getLayoutHeight?: () => number
   applyHeight?: (height: number) => void
@@ -130,6 +165,7 @@ export function bindAppViewportHeight(options: BindOptions = {}): () => void {
   const resetScroll = options.resetScroll ?? (() => resetDocumentScroll())
   const applyKeyboardOpen = options.applyKeyboardOpen ?? ((open) => applyKeyboardOpenState(open))
   const scrollFocusedField = options.scrollFocusedField ?? scrollFocusedFieldIntoView
+  const isEditableFocused = options.isEditableFocused ?? isEditableElementFocused
 
   const addWindowListener =
     options.addWindowListener ??
@@ -157,8 +193,9 @@ export function bindAppViewportHeight(options: BindOptions = {}): () => void {
     lastHeight = height
     applyHeight(height)
     resetScroll()
-    keyboardOpen = isVirtualKeyboardOpen(height, restingVisualHeight)
-    if (!keyboardOpen) restingVisualHeight = height
+    const next = nextKeyboardState({ restingHeight: restingVisualHeight }, height, isEditableFocused())
+    keyboardOpen = next.open
+    restingVisualHeight = next.restingHeight
     applyKeyboardOpen(keyboardOpen)
     // Reveal the field only when the visible area changed size. Revealing on a
     // pure visualViewport scroll loops on iOS: scrollIntoView pans the viewport,
@@ -176,6 +213,12 @@ export function bindAppViewportHeight(options: BindOptions = {}): () => void {
     sync()
   }
 
+  let focusSettleTimer: ReturnType<typeof setTimeout> | undefined
+  const syncAfterFocusSettles = () => {
+    clearTimeout(focusSettleTimer)
+    focusSettleTimer = setTimeout(sync, 0)
+  }
+
   sync()
 
   const unsubs = [
@@ -185,11 +228,13 @@ export function bindAppViewportHeight(options: BindOptions = {}): () => void {
     addWindowListener('focusin', () => {
       if (keyboardOpen) scrollFocusedField()
     }),
+    addWindowListener('focusout', syncAfterFocusSettles),
     addVisualViewportListener('resize', sync),
     addVisualViewportListener('scroll', sync),
   ]
 
   return () => {
+    clearTimeout(focusSettleTimer)
     for (const unsub of unsubs) unsub()
   }
 }
