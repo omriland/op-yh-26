@@ -27,6 +27,10 @@ import {
 import { lastSavedByLabel } from '../lib/shiftBornEvents'
 import { crewEditExpired, SHIFT_CREW_EDIT_EXPIRED_MESSAGE } from '../lib/shiftCrewEditLimit'
 import { canCreateShift, canManageShifts } from '../lib/shiftEditAccess'
+import {
+  canEditShiftOdometer,
+  PERSONAL_CAR_ODOMETER_ADMIN_ONLY,
+} from '../lib/shiftOdometerAccess'
 import { treatmentDetailCounter } from '../lib/treatmentDetail'
 import { deriveShiftLogStatus, eventToLogSnapshot } from '../lib/shiftLogStatus'
 import {
@@ -418,6 +422,11 @@ export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) 
     })
   }, [draft, roster, assignedProfiles])
 
+  const canEditOdometer = canEditShiftOdometer({
+    roles,
+    vehicleType: draft?.vehicle_type ?? null,
+  })
+
   const computedKm = draft
     ? computeTotalKm(draft.odometer_start, draft.odometer_end)
     : null
@@ -618,6 +627,7 @@ export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) 
     const result = await saveShiftForm(current, user.id, {
       syncResponders: canManage,
       canEditIdentity: canManage,
+      canEditOdometer: canEditShiftOdometer({ roles, vehicleType: current.vehicle_type }),
       responderNames: Object.fromEntries(
         assignedPeople.map((person) => [person.id, person.full_name]),
       ),
@@ -1075,6 +1085,8 @@ export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) 
                 <TextField
                   label='מד אוץ התחלה'
                   numeric
+                  disabled={!canEditOdometer}
+                  hint={canEditOdometer ? undefined : PERSONAL_CAR_ODOMETER_ADMIN_ONLY}
                   inputMode="numeric"
                   value={numberToInput(draft.odometer_start)}
                   onChange={(event) => {
@@ -1086,6 +1098,8 @@ export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) 
                 <TextField
                   label='מד אוץ סיום'
                   numeric
+                  disabled={!canEditOdometer}
+                  hint={canEditOdometer ? undefined : PERSONAL_CAR_ODOMETER_ADMIN_ONLY}
                   inputMode="numeric"
                   error={errors.odometer_end}
                   value={numberToInput(draft.odometer_end)}

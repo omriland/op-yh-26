@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-type Call = { table: string; op: string; filters: [string, unknown][] }
+type Call = { table: string; op: string; filters: [string, unknown][]; payload?: Record<string, unknown> }
 type Result = { data: unknown; error: { message: string } | null }
 
 const { state } = vi.hoisted(() => ({
@@ -22,11 +22,13 @@ vi.mock('./supabase', () => {
       select() {
         return builder
       },
-      update() {
+      update(payload: Record<string, unknown>) {
+        call.payload = payload
         call.op = 'update'
         return builder
       },
-      insert() {
+      insert(payload: Record<string, unknown>) {
+        call.payload = payload
         call.op = 'insert'
         return builder
       },
@@ -64,6 +66,7 @@ import { saveShiftForm, type ShiftFormDraft } from './shiftForm'
 import { SHIFT_TOO_EARLY_MESSAGE } from './shifts'
 import { STALE_SAVE_MESSAGE } from './shiftBornEvents'
 import { SHIFT_CREW_EDIT_EXPIRED_MESSAGE } from './shiftCrewEditLimit'
+import { PERSONAL_CAR_ODOMETER_ADMIN_ONLY } from './shiftOdometerAccess'
 
 const draft: ShiftFormDraft = {
   id: 's1',
@@ -201,5 +204,55 @@ describe('saveShiftForm personal vehicle', () => {
       ok: false,
       error: 'לא ניתן לשייך רכב בארכיון למשמרת. יש לבחור לוחית אחרת.',
     })
+  })
+})
+
+describe('saveShiftForm kilometres on a private car', () => {
+  const withReadings = {
+    ...draft,
+    vehicle_type: 'patrol_north' as const,
+    odometer_start: 100,
+    odometer_end: 150,
+    total_km: 50,
+  }
+  const readingKeys = ['odometer_start', 'odometer_end', 'total_km']
+
+  function answerShiftWrites() {
+    state.handler = (call) =>
+      call.table === 'shifts' && call.op !== 'select'
+        ? { data: { id: 's1', updated_at: 't2' }, error: null }
+        : { data: [], error: null }
+  }
+
+  it('sends no readings on update when canEditOdometer is false', async () => {
+    answerShiftWrites()
+    await saveShiftForm(withReadings, 'lead', { canEditOdometer: false })
+    const update = state.calls.find((call) => call.table === 'shifts' && call.op === 'update')
+    expect(update?.payload).toBeDefined()
+    for (const key of readingKeys) expect(update?.payload).not.toHaveProperty(key)
+  })
+
+  it('sends no readings on insert when canEditOdometer is false', async () => {
+    answerShiftWrites()
+    await saveShiftForm({ ...withReadings, id: undefined }, 'lead', { canEditOdometer: false })
+    const insert = state.calls.find((call) => call.table === 'shifts' && call.op === 'insert')
+    expect(insert?.payload).toBeDefined()
+    for (const key of readingKeys) expect(insert?.payload).not.toHaveProperty(key)
+  })
+
+  it('sends the readings by default', async () => {
+    answerShiftWrites()
+    await saveShiftForm(withReadings, 'lead')
+    const update = state.calls.find((call) => call.table === 'shifts' && call.op === 'update')
+    expect(update?.payload).toMatchObject({ odometer_start: 100, odometer_end: 150, total_km: 50 })
+  })
+
+  it('shows the admin-only sentence when the server guard refuses', async () => {
+    state.handler = (call) =>
+      call.table === 'shifts' && call.op === 'update'
+        ? { data: null, error: { message: `P0001: ${PERSONAL_CAR_ODOMETER_ADMIN_ONLY}` } }
+        : { data: [], error: null }
+    const result = await saveShiftForm(withReadings, 'lead')
+    expect(result).toEqual({ ok: false, error: PERSONAL_CAR_ODOMETER_ADMIN_ONLY })
   })
 })

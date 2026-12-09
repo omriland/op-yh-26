@@ -119,6 +119,43 @@ describe('buildShiftUpdatePayload', () => {
   })
 })
 
+describe('buildShiftUpdatePayload odometer readings', () => {
+  const readingKeys = ['odometer_start', 'odometer_end', 'total_km']
+
+  it('leaves the readings out but keeps the notes when canEditOdometer is false', () => {
+    const payload = buildShiftUpdatePayload(baseDraft, {
+      canEditIdentity: true,
+      canEditOdometer: false,
+    })
+    for (const key of readingKeys) expect(payload).not.toHaveProperty(key)
+    expect(payload).toMatchObject({ notes: 'hi' })
+  })
+
+  it('sends the draft readings when canEditOdometer is true', () => {
+    const payload = buildShiftUpdatePayload(baseDraft, {
+      canEditIdentity: true,
+      canEditOdometer: true,
+    })
+    expect(payload).toMatchObject({ odometer_start: 100, odometer_end: 150, total_km: 50 })
+  })
+
+  it('keeps identity control separate from odometer control', () => {
+    const payload = buildShiftUpdatePayload(baseDraft, {
+      canEditIdentity: false,
+      canEditOdometer: true,
+    })
+    expect(payload).not.toHaveProperty('shift_date')
+    expect(payload).not.toHaveProperty('vehicle_type')
+    expect(payload).toMatchObject({ odometer_start: 100, total_km: 50 })
+
+    const withoutReadings = buildShiftUpdatePayload(baseDraft, {
+      canEditIdentity: true,
+      canEditOdometer: false,
+    })
+    expect(withoutReadings).toMatchObject({ shift_date: '2026-08-11', vehicle_type: 'personal' })
+  })
+})
+
 function draft(over: Partial<ShiftFormDraft> = {}): ShiftFormDraft {
   // A crew of one keeps the crew rule satisfied so only odometer errors surface.
   return { ...baseDraft, responder_ids: ['u1'], ...over }
