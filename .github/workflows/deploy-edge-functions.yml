@@ -51,6 +51,8 @@ on:
       - "supabase/migrations/20261127121000_shift_born_event_lead.sql"
       - "supabase/migrations/20261129120000_responder_log_edit_window.sql"
       - "supabase/migrations/20261209150000_event_enrichment_images.sql"
+      - "supabase/migrations/20261209140000_events_district_from_shift_vehicle.sql"
+      - "supabase/migrations/20261209140100_vehicle_kinds_heavy_truck_order.sql"
       - "supabase/migrations/20261202150000_delete_empty_shift_event_on_shift.sql"
       - "supabase/migrations/20261202150000_event_on_site_patrol.sql"
       - "supabase/migrations/20261203120000_km_gap_hidden_events.sql"
@@ -388,6 +390,18 @@ jobs:
         run: |
           supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
             -f supabase/migrations/20261209150000_event_enrichment_images.sql
+      - name: Apply shift district and car order
+        # After every replay, including "Reapply live shifts migration", which
+        # recreates sync_shift_born_events. Nothing later replaces the new triggers
+        # or rewrites district_id or sort_order, and both files are safe to re-run.
+        if: ${{ !cancelled() && steps.creds.outputs.present == 'true' }}
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
+            -f supabase/migrations/20261209140000_events_district_from_shift_vehicle.sql
+          supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
+            -f supabase/migrations/20261209140100_vehicle_kinds_heavy_truck_order.sql
       - name: Deploy functions
         if: steps.creds.outputs.present == 'true'
         env:
