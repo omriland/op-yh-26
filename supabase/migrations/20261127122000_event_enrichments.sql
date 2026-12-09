@@ -11,8 +11,8 @@
 -- every profile, so names come from list_event_enrichments (security definer),
 -- which hides the name and callsign of a deleted account.
 --
--- Re-runnable: the Deploy Edge Functions workflow applies it on every run, last,
--- after 20261124120000 (the final replay step). It only adds objects no earlier
+-- Re-runnable. No longer replayed on every run: 20261209150000 changes
+-- list_event_enrichments, so only that file is applied now. It only adds objects no earlier
 -- replay touches, and depends on the demo helpers from 20261029120000.
 
 create table if not exists public.event_enrichments (
