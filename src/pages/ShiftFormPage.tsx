@@ -25,6 +25,7 @@ import {
   type ShiftSaveError,
 } from '../lib/shiftForm'
 import { lastSavedByLabel } from '../lib/shiftBornEvents'
+import { canCreateShift, canManageShifts } from '../lib/shiftEditAccess'
 import { treatmentDetailCounter } from '../lib/treatmentDetail'
 import { deriveShiftLogStatus, eventToLogSnapshot } from '../lib/shiftLogStatus'
 import {
@@ -165,7 +166,7 @@ async function fetchVehiclesForResponders(
 export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) {
   const { user, roles } = useAuth()
   const { show } = useToast()
-  const canManageLead = roles.includes('admin') || roles.includes('shift_lead')
+  const canManage = canManageShifts(roles)
   const assignSearchRef = useRef<HTMLInputElement>(null)
 
   const [draft, setDraft] = useState<ShiftFormDraft | null>(null)
@@ -196,7 +197,7 @@ export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) 
   const savedVehicleId = useRef<string | null>(null)
 
   const draftRef = useRef<ShiftFormDraft | null>(null)
-  const canEditResponders = canManageLead
+  const canEditResponders = canManage
 
   const dirtyRef = useRef(false)
   const hoursTypedRef = useRef(false)
@@ -219,7 +220,7 @@ export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) 
     }
 
     // Create: lead/admin only
-    if (!shiftId && !canManageLead) {
+    if (!shiftId && !canCreateShift(roles)) {
       setLoadState('denied')
       return
     }
@@ -235,7 +236,7 @@ export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) 
     let active = true
     setLoadState('loading')
 
-    const lookupsPromise = canManageLead
+    const lookupsPromise = canManage
       ? Promise.all([fetchAssignableUsers(), fetchEventLookups()])
       : Promise.all([Promise.resolve([] as AssignableUser[]), fetchEventLookups()])
 
@@ -248,7 +249,7 @@ export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) 
           return
         }
 
-        if (existing && !canManageLead) {
+        if (existing && !canManage) {
           const assigned = existing.responders.some((row) => row.responder_id === userId)
           if (!assigned) {
             setLoadState('denied')
@@ -348,7 +349,7 @@ export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) 
     }
     // loadState / dirty intentionally omitted — only boot / switch shiftId
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canManageLead, shiftId, userId])
+  }, [canManage, shiftId, userId])
 
   useEffect(() => {
     if (!draft) return
@@ -610,8 +611,8 @@ export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) 
     }
 
     const result = await saveShiftForm(current, user.id, {
-      syncResponders: canManageLead,
-      canEditIdentity: canManageLead,
+      syncResponders: canManage,
+      canEditIdentity: canManage,
       responderNames: Object.fromEntries(
         assignedPeople.map((person) => [person.id, person.full_name]),
       ),
@@ -746,7 +747,7 @@ export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) 
                 <DateField
                   label="תאריך"
                   required
-                  disabled={!canManageLead}
+                  disabled={!canManage}
                   value={draft.shift_date}
                   error={errors.shift_date}
                   onChange={(shiftDate) => {
@@ -758,7 +759,7 @@ export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) 
                 <SelectField
                   label="שם משמרת"
                   required
-                  disabled={!canManageLead}
+                  disabled={!canManage}
                   value={draft.shift_kind}
                   error={errors.shift_kind}
                   options={SHIFT_KIND_OPTIONS}
@@ -777,7 +778,7 @@ export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) 
                     <TimeField
                       label="שעת התחלה"
                       required
-                      disabled={!canManageLead}
+                      disabled={!canManage}
                       value={draft.start_time}
                       error={errors.start_time}
                       onChange={(start_time) => typeHour({ start_time })}
@@ -785,7 +786,7 @@ export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) 
                     <TimeField
                       label="שעת סיום"
                       required
-                      disabled={!canManageLead}
+                      disabled={!canManage}
                       value={draft.end_time}
                       error={errors.end_time}
                       onChange={(end_time) => typeHour({ end_time })}
@@ -796,7 +797,7 @@ export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) 
                 <SelectField
                   label="סוג רכב"
                   required
-                  disabled={!canManageLead}
+                  disabled={!canManage}
                   value={draft.vehicle_type}
                   error={errors.vehicle_type}
                   options={VEHICLE_OPTIONS}
@@ -830,7 +831,7 @@ export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) 
                   <SelectField
                     label="לוחית"
                     required
-                    disabled={!canManageLead}
+                    disabled={!canManage}
                     value={draft.personal_vehicle_id ?? ''}
                     error={errors.personal_vehicle_id}
                     placeholder={
