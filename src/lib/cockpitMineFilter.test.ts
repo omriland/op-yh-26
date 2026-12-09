@@ -3,6 +3,7 @@ import {
   COCKPIT_MINE_ONLY_STORAGE_KEY,
   isMyCockpitEvent,
   readCockpitMineOnly,
+  selectionWithinVisible,
   visibleCockpitReel,
   writeCockpitMineOnly,
 } from './cockpitMineFilter'
@@ -143,5 +144,40 @@ describe('cockpit mine-only storage', () => {
     } as unknown as Storage
     expect(() => writeCockpitMineOnly(true, blocked)).not.toThrow()
     expect(() => writeCockpitMineOnly(false, blocked)).not.toThrow()
+  })
+})
+
+describe('selectionWithinVisible', () => {
+  it('keeps the selection when it is visible', () => {
+    expect(selectionWithinVisible(['a', 'b'], 'b')).toBe('b')
+  })
+
+  it('falls back to the first event when the selection is hidden', () => {
+    expect(selectionWithinVisible(['a', 'b'], 'z')).toBe('a')
+    expect(selectionWithinVisible(['a', 'b'], undefined)).toBe('a')
+  })
+
+  it('returns nothing for an empty list', () => {
+    expect(selectionWithinVisible([], 'a')).toBeUndefined()
+  })
+})
+
+describe('cockpit mine-only storage per user', () => {
+  it('keeps each user setting apart from the shared key', () => {
+    const storage = memoryStorage()
+    writeCockpitMineOnly(true, storage, 'u1')
+    expect(storage.getItem(`${COCKPIT_MINE_ONLY_STORAGE_KEY}:u1`)).toBe('1')
+    expect(readCockpitMineOnly(storage, 'u1')).toBe(true)
+    expect(readCockpitMineOnly(storage, 'u2')).toBe(false)
+    expect(readCockpitMineOnly(storage)).toBe(false)
+  })
+
+  it('removes only that user key when turned off', () => {
+    const storage = memoryStorage()
+    writeCockpitMineOnly(true, storage, 'u1')
+    writeCockpitMineOnly(true, storage, 'u2')
+    writeCockpitMineOnly(false, storage, 'u1')
+    expect(readCockpitMineOnly(storage, 'u1')).toBe(false)
+    expect(readCockpitMineOnly(storage, 'u2')).toBe(true)
   })
 })

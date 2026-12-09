@@ -123,9 +123,15 @@ function deepActiveElement(root: Document | ShadowRoot): Element | null {
   return active?.shadowRoot ? (deepActiveElement(active.shadowRoot) ?? active) : active
 }
 
+const TEXT_ENTRY_INPUT_TYPES = new Set([
+  'text', 'search', 'email', 'url', 'tel', 'password', 'number',
+  'date', 'time', 'datetime-local', 'month', 'week',
+])
+
 function isEditableElementFocused(): boolean {
   const el = deepActiveElement(document)
-  return el instanceof HTMLElement && shouldScrollFocusedField(el)
+  if (!(el instanceof HTMLElement) || !shouldScrollFocusedField(el)) return false
+  return !(el instanceof HTMLInputElement) || TEXT_ENTRY_INPUT_TYPES.has(el.type)
 }
 
 type BindOptions = {

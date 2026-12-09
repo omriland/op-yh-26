@@ -71,7 +71,7 @@ export function CockpitPage({ selectedEventId, onSelectEvent }: CockpitPageProps
   const freezeViewer = useFreezeViewer()
   const { show } = useToast()
   const [reel, setReel] = useState<CockpitReelItem[]>([])
-  const [mineOnly, setMineOnly] = useState(false)
+  const [mineOnly, setMineOnly] = useState(() => readCockpitMineOnly(undefined, userId))
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading')
   const [creating, setCreating] = useState(false)
   const [confirmDeleteTarget, setConfirmDeleteTarget] = useState<CockpitReelItem | null>(null)
@@ -101,12 +101,14 @@ export function CockpitPage({ selectedEventId, onSelectEvent }: CockpitPageProps
     nonce: number
   } | null>(null)
   const eventPins = useMemo(() => {
-    const merged = mergeCockpitEventPins(knownEventPins, geocodedEventPins)
+    const visibleIds = new Set(visibleReel.map((row) => row.id))
+    const visibleGeocodedPins = geocodedEventPins.filter((pin) => visibleIds.has(pin.eventId))
+    const merged = mergeCockpitEventPins(knownEventPins, visibleGeocodedPins)
     return merged.map((pin) => {
       const override = pinOverrides[pin.eventId]
       return override ? { ...pin, lat: override.lat, lng: override.lng } : pin
     })
-  }, [knownEventPins, geocodedEventPins, pinOverrides])
+  }, [knownEventPins, geocodedEventPins, visibleReel, pinOverrides])
 
   useEffect(() => {
     if (!mapOpen) return
@@ -208,15 +210,6 @@ export function CockpitPage({ selectedEventId, onSelectEvent }: CockpitPageProps
     setMineOnly(readCockpitMineOnly(undefined, userId))
   }, [userId])
 
-  useEffect(() => {
-    if (loadState !== 'ready' || !mineOnly) return
-    const target = selectionWithinVisible(
-      visibleReel.map((row) => row.id),
-      selectedEventId,
-    )
-    if (target !== selectedEventId) onSelectEvent(target)
-  }, [loadState, mineOnly, visibleReel, selectedEventId, onSelectEvent])
-
   function dismissIntro() {
     if (userId) markCockpitIntroSeen(userId)
     setIntroOpen(false)
@@ -313,6 +306,17 @@ export function CockpitPage({ selectedEventId, onSelectEvent }: CockpitPageProps
     const next = !mineOnly
     setMineOnly(next)
     writeCockpitMineOnly(next, undefined, userId)
+    if (!next) return
+    const target = selectionWithinVisible(
+      visibleCockpitReel(reel, userId, true).map((row) => row.id),
+      selectedEventId,
+    )
+    if (target === selectedEventId) return
+    if (target) void selectEvent(target)
+    else {
+      setStageEditing(false)
+      onSelectEvent(undefined)
+    }
   }
 
   const createNewRef = useRef(createNew)
