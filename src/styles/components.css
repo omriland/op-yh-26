@@ -7195,10 +7195,9 @@ html[data-keyboard-open] .event-form__footer {
    targets without making the label line taller than its neighbours'. */
 .field__label-row {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0 var(--space-2);
+  gap: var(--space-2);
   margin-block-end: var(--space-1);
 }
 
@@ -7359,13 +7358,12 @@ html[data-keyboard-open] .event-form__footer {
   gap: var(--space-3);
 }
 
-/* On a phone the אירוע יחידתי toggle wraps under the מספר אירוע label (the half
-   column is too narrow for both), so bottom-align the pair to keep the two
-   inputs level. */
-@media (max-width: 640px) {
-  .event-type-id__fields {
-    align-items: end;
-  }
+/* With the אירוע יחידתי toggle on its label line, a half column narrower than
+   about 250px cannot hold both, so the toggle spilled out of the field. Keep two
+   columns only while each is at least 248px; otherwise stack סוג אירוע and
+   מספר אירוע, each at full width. */
+.event-type-id__fields:has(.unit-event) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 248px), 1fr));
 }
 
 .event-district-place {
