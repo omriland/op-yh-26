@@ -7,6 +7,7 @@ export type EventEnrichment = {
   author_name: string | null
   author_callsign: string | null
   body: string
+  image_paths: string[]
   is_gold: boolean
   created_at: string
 }
@@ -19,10 +20,14 @@ export const ENRICHMENTS_EMPTY = 'עדיין אין העשרות'
 export const ENRICHMENTS_LOADING = 'טוען העשרות…'
 export const ENRICHMENTS_LOAD_ERROR = 'לא הצלחנו לטעון את ההעשרות. נסו שוב.'
 export const ENRICHMENTS_RETRY_LABEL = 'נסו שוב'
-export const ENRICHMENT_ADD_ERROR = 'ההעשרה לא נשמרה. הטקסט נשאר בתיבה, נסו שוב.'
+export const ENRICHMENT_ADD_ERROR = 'ההעשרה לא נשמרה. הטקסט והתמונות נשארו, נסו שוב.'
+export const ENRICHMENT_EMPTY_ERROR = 'כתבו טקסט או צרפו תמונה.'
+export const ENRICHMENT_IMAGES_CAP_ERROR = 'ניתן לצרף עד 5 תמונות להעשרה.'
 export const ENRICHMENT_GOLD_ERROR = 'לא הצלחנו לעדכן את העשרת הזהב. נסו שוב.'
 export const ENRICHMENT_ADDED = 'ההעשרה נוספה'
 export const DELETED_AUTHOR_LABEL = 'משתמש שנמחק'
+
+export const ENRICHMENT_IMAGES_MAX = 5
 
 const TIME_ZONE = 'Asia/Jerusalem'
 
@@ -53,8 +58,38 @@ export function validateEnrichmentBody(raw: string): EnrichmentBodyCheck {
   return { ok: true, body }
 }
 
-export function canSubmitEnrichment(text: string, saving: boolean): boolean {
-  return !saving && validateEnrichmentBody(text).ok
+export type EnrichmentDraftCheck =
+  | { ok: true; body: string }
+  | { ok: false; reason: 'empty' | 'too_many' }
+
+/** A draft needs text, images, or both, and at most ENRICHMENT_IMAGES_MAX images. */
+export function validateEnrichmentDraft(rawText: string, imageCount: number): EnrichmentDraftCheck {
+  if (imageCount > ENRICHMENT_IMAGES_MAX) return { ok: false, reason: 'too_many' }
+  const textCheck = validateEnrichmentBody(rawText)
+  if (textCheck.ok) return textCheck
+  if (imageCount > 0) return { ok: true, body: '' }
+  return { ok: false, reason: 'empty' }
+}
+
+export function canSubmitEnrichment(draft: { text: string; imageCount: number; busy: boolean }): boolean {
+  return !draft.busy && validateEnrichmentDraft(draft.text, draft.imageCount).ok
+}
+
+/** The Hebrew message for an error code from add_event_enrichment. */
+export function enrichmentSaveError(code: string): string {
+  if (code === 'too_many_images') return ENRICHMENT_IMAGES_CAP_ERROR
+  if (code === 'enrichment_empty') return ENRICHMENT_EMPTY_ERROR
+  return ENRICHMENT_ADD_ERROR
+}
+
+type EnrichmentRow = Omit<EventEnrichment, 'image_paths'> & { image_paths?: unknown }
+
+/** Turns a server row into an enrichment; a missing or null image list becomes empty. */
+export function mapEnrichmentRow(row: EnrichmentRow): EventEnrichment {
+  const imagePaths = Array.isArray(row.image_paths)
+    ? row.image_paths.filter((path): path is string => typeof path === 'string')
+    : []
+  return { ...row, image_paths: imagePaths }
 }
 
 /** `DD.MM.YYYY, HH:mm` in Israel time, or an empty string for an invalid date. */
@@ -108,13 +143,24 @@ export function applyPendingGold(
 export async function listEventEnrichments(eventId: string): Promise<EventEnrichment[] | null> {
   const { data, error } = await supabase.rpc('list_event_enrichments', { p_event_id: eventId })
   if (error || !data) return null
-  return sortEnrichmentsOldestFirst(data as EventEnrichment[])
+  return sortEnrichmentsOldestFirst((data as EnrichmentRow[]).map(mapEnrichmentRow))
 }
 
-/** Saves a comment. The database fills in the author and the time. */
-export async function addEventEnrichment(eventId: string, body: string): Promise<boolean> {
-  const { error } = await supabase.from('event_enrichments').insert({ event_id: eventId, body })
-  return !error
+export type AddEnrichmentResult = { ok: true } | { ok: false; error: string }
+
+/** Saves a comment with its uploaded images. The database fills in the author and the time. */
+export async function addEventEnrichment(
+  eventId: string,
+  body: string,
+  imagePaths: readonly string[],
+): Promise<AddEnrichmentResult> {
+  const { error } = await supabase.rpc('add_event_enrichment', {
+    p_event_id: eventId,
+    p_body: body,
+    p_image_paths: [...imagePaths],
+  })
+  if (error) return { ok: false, error: error.message }
+  return { ok: true }
 }
 
 export async function setEventEnrichmentGold(id: string, isGold: boolean): Promise<boolean> {
