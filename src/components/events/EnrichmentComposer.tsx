@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react'
 import { ImagePlus, X } from 'lucide-react'
 import {
+  ENRICHMENT_ADD_ERROR,
   ENRICHMENT_IMAGES_CAP_ERROR,
   ENRICHMENT_IMAGES_MAX,
   ENRICHMENT_INPUT_LABEL,
@@ -16,6 +17,7 @@ import {
   pickEnrichmentImageFiles,
   prepareEnrichmentImage,
   sendEnrichment,
+  type SendEnrichmentResult,
 } from '../../lib/enrichmentImages'
 import { useIsDesktop } from '../../lib/useMediaQuery'
 import { Button, IconButton } from '../ui/Button'
@@ -53,13 +55,18 @@ export function EnrichmentComposer({
   const fileInputRef = useRef<HTMLInputElement>(null)
   const dragDepthRef = useRef(0)
   const imagesRef = useRef<ComposerImage[]>([])
+  const unmountedRef = useRef(false)
 
   useEffect(() => {
     imagesRef.current = images
   }, [images])
 
   useEffect(() => {
-    return () => imagesRef.current.forEach((image) => URL.revokeObjectURL(image.previewUrl))
+    unmountedRef.current = false
+    return () => {
+      unmountedRef.current = true
+      imagesRef.current.forEach((image) => URL.revokeObjectURL(image.previewUrl))
+    }
   }, [])
 
   const busy = saving || preparing > 0
@@ -67,6 +74,7 @@ export function EnrichmentComposer({
 
   async function prepareOne(file: File) {
     const prepared = await prepareEnrichmentImage(file)
+    if (unmountedRef.current) return
     if (!prepared.ok) {
       show(prepared.error, 'alert')
       return
@@ -82,13 +90,18 @@ export function EnrichmentComposer({
   async function addFiles(files: File[]) {
     const picked = pickEnrichmentImageFiles(files, images.length + preparing)
     if (picked.unsupported > 0) show(ENRICHMENT_IMAGE_BAD_TYPE, 'alert')
-    else if (picked.overCap > 0) show(ENRICHMENT_IMAGES_CAP_ERROR, 'alert')
+    if (picked.overCap > 0) show(ENRICHMENT_IMAGES_CAP_ERROR, 'alert')
     if (picked.accepted.length === 0) return
     setPreparing((count) => count + picked.accepted.length)
     await Promise.all(
       picked.accepted.map(async (file) => {
-        await prepareOne(file)
-        setPreparing((count) => count - 1)
+        try {
+          await prepareOne(file)
+        } catch {
+          show(ENRICHMENT_ADD_ERROR, 'alert')
+        } finally {
+          setPreparing((count) => count - 1)
+        }
       }),
     )
   }
@@ -117,12 +130,18 @@ export function EnrichmentComposer({
     const checked = validateEnrichmentDraft(draft, images.length)
     if (!checked.ok || busy) return
     setSaving(true)
-    const sent = await sendEnrichment({
-      eventId,
-      body: checked.body,
-      blobs: images.map((image) => image.blob),
-    })
-    setSaving(false)
+    let sent: SendEnrichmentResult
+    try {
+      sent = await sendEnrichment({
+        eventId,
+        body: checked.body,
+        blobs: images.map((image) => image.blob),
+      })
+    } catch {
+      sent = { ok: false, error: ENRICHMENT_ADD_ERROR }
+    } finally {
+      setSaving(false)
+    }
     if (!sent.ok) {
       show(sent.error, 'alert')
       return

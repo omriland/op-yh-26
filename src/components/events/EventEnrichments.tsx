@@ -140,7 +140,7 @@ export function EventEnrichments({ eventId }: { eventId: string }) {
         </ul>
       ) : null}
 
-      <EnrichmentComposer eventId={eventId} onAdded={reload} />
+      <EnrichmentComposer key={eventId} eventId={eventId} onAdded={reload} />
     </section>
   )
 }

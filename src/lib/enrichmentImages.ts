@@ -13,6 +13,8 @@ export const ENRICHMENT_IMAGE_MAX_BYTES = EVENT_MEDIA_MAX_OUTPUT_BYTES
 export const ENRICHMENT_IMAGE_BAD_TYPE = 'לא ניתן לצרף קובץ זה. בחרו תמונה.'
 
 const SIGNED_URL_SECONDS = 3600
+/** Links are signed again a little before they stop working. */
+export const SIGNED_URL_REFRESH_MS = (SIGNED_URL_SECONDS - 300) * 1000
 
 export const enrichmentImageFileInputAttributes = {
   accept: 'image/*,.heic,.heif',
@@ -96,7 +98,8 @@ const defaultUploadDeps: UploadDeps = {
 
 export async function removeEnrichmentImages(paths: string[]): Promise<void> {
   if (paths.length === 0) return
-  await supabase.storage.from(ENRICHMENT_IMAGE_BUCKET).remove(paths)
+  const { error } = await supabase.storage.from(ENRICHMENT_IMAGE_BUCKET).remove(paths)
+  if (error) console.error('[enrichment images] cleanup failed', { count: paths.length, message: error.message })
 }
 
 export type UploadEnrichmentResult = { ok: true; paths: string[] } | { ok: false; error: string }
@@ -160,5 +163,6 @@ export async function signEnrichmentImagePaths(paths: string[]): Promise<(string
     .from(ENRICHMENT_IMAGE_BUCKET)
     .createSignedUrls(paths, SIGNED_URL_SECONDS)
   if (error || !data) return paths.map(() => null)
-  return data.map((entry) => entry.signedUrl ?? null)
+  const urlByPath = new Map(data.map((entry) => [entry.path, entry.signedUrl]))
+  return paths.map((path) => urlByPath.get(path) ?? null)
 }

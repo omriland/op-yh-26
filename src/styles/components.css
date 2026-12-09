@@ -2895,7 +2895,7 @@ div.app-footer__brand {
   padding: var(--space-3);
   /* Follows the sign-in form: the app offer stays visible without leading. */
   margin-block-start: var(--space-6);
-  background: var(--surface-sunken);
+  background: var(--surface-sunken, var(--surface-raised));
   border: 1px solid var(--stroke-hairline);
   border-radius: var(--radius-md, 8px);
 }
@@ -10525,14 +10525,6 @@ fieldset.field {
 .enrichment-images__thumb:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-}
-
-.enrichment-images__remove {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline-end: 0;
-  width: 44px;
-  height: 44px;
 }
 
 textarea.enrichments__input {
