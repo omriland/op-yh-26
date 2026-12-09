@@ -7195,9 +7195,10 @@ html[data-keyboard-open] .event-form__footer {
    targets without making the label line taller than its neighbours'. */
 .field__label-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2);
+  gap: 0 var(--space-2);
   margin-block-end: var(--space-1);
 }
 
@@ -7356,6 +7357,15 @@ html[data-keyboard-open] .event-form__footer {
   width: 100%;
   grid-template-columns: 1fr 1fr;
   gap: var(--space-3);
+}
+
+/* On a phone the אירוע יחידתי toggle wraps under the מספר אירוע label (the half
+   column is too narrow for both), so bottom-align the pair to keep the two
+   inputs level. */
+@media (max-width: 640px) {
+  .event-type-id__fields {
+    align-items: end;
+  }
 }
 
 .event-district-place {
