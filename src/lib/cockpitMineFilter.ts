@@ -24,25 +24,41 @@ export function visibleCockpitReel<Row extends CockpitLeadFields>(
   return reel.filter((row) => isMyCockpitEvent(row, viewerId))
 }
 
+export function selectionWithinVisible(
+  visibleIds: readonly string[],
+  selectedId: string | undefined,
+): string | undefined {
+  if (selectedId && visibleIds.includes(selectedId)) return selectedId
+  return visibleIds[0]
+}
+
+function mineOnlyKey(userId: string | undefined): string {
+  return userId ? `${COCKPIT_MINE_ONLY_STORAGE_KEY}:${userId}` : COCKPIT_MINE_ONLY_STORAGE_KEY
+}
+
 function localStore(storage?: Storage | null): Storage | null {
   if (storage !== undefined) return storage
   return typeof localStorage === 'undefined' ? null : localStorage
 }
 
-export function readCockpitMineOnly(storage?: Storage | null): boolean {
+export function readCockpitMineOnly(storage?: Storage | null, userId?: string): boolean {
   try {
-    return localStore(storage)?.getItem(COCKPIT_MINE_ONLY_STORAGE_KEY) === '1'
+    return localStore(storage)?.getItem(mineOnlyKey(userId)) === '1'
   } catch {
     return false
   }
 }
 
-export function writeCockpitMineOnly(on: boolean, storage?: Storage | null): void {
+export function writeCockpitMineOnly(
+  on: boolean,
+  storage?: Storage | null,
+  userId?: string,
+): void {
   try {
     const store = localStore(storage)
     if (!store) return
-    if (on) store.setItem(COCKPIT_MINE_ONLY_STORAGE_KEY, '1')
-    else store.removeItem(COCKPIT_MINE_ONLY_STORAGE_KEY)
+    if (on) store.setItem(mineOnlyKey(userId), '1')
+    else store.removeItem(mineOnlyKey(userId))
   } catch {
     // localStorage can throw in private mode
   }

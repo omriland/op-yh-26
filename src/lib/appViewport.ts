@@ -118,8 +118,13 @@ export function resetDocumentScroll(
   if (readX() !== 0 || readY() !== 0) scrollToFn(0, 0)
 }
 
+function deepActiveElement(root: Document | ShadowRoot): Element | null {
+  const active = root.activeElement
+  return active?.shadowRoot ? (deepActiveElement(active.shadowRoot) ?? active) : active
+}
+
 function isEditableElementFocused(): boolean {
-  const el = document.activeElement
+  const el = deepActiveElement(document)
   return el instanceof HTMLElement && shouldScrollFocusedField(el)
 }
 
