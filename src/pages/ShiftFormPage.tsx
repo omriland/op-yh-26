@@ -30,6 +30,8 @@ import { canCreateShift, canManageShifts } from '../lib/shiftEditAccess'
 import {
   canEditShiftOdometer,
   PERSONAL_CAR_ODOMETER_ADMIN_ONLY,
+  withReadingsKeptWhenReadOnly,
+  type ShiftReadings,
 } from '../lib/shiftOdometerAccess'
 import { treatmentDetailCounter } from '../lib/treatmentDetail'
 import { deriveShiftLogStatus, eventToLogSnapshot } from '../lib/shiftLogStatus'
@@ -200,6 +202,12 @@ export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) 
   const bornRowsRef = useRef<ShiftBornEventFillRow[]>([])
   /** The vehicle on the saved shift. Never swapped out from under an edit. */
   const savedVehicleId = useRef<string | null>(null)
+  const savedVehicleType = useRef<string | null>(null)
+  const savedReadings = useRef<ShiftReadings>({
+    odometer_start: null,
+    odometer_end: null,
+    total_km: null,
+  })
 
   const draftRef = useRef<ShiftFormDraft | null>(null)
   const canEditResponders = canManage
@@ -314,12 +322,19 @@ export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) 
           hoursTypedRef.current = true
           setLastSavedName(existing.last_saved?.full_name ?? null)
           savedVehicleId.current = existing.personal_vehicle_id
+          savedVehicleType.current = existing.vehicle_type
+          savedReadings.current = {
+            odometer_start: existing.odometer_start,
+            odometer_end: existing.odometer_end,
+            total_km: existing.total_km,
+          }
         } else {
           draftRef.current = emptyDraft()
           hoursTypedRef.current = false
           setAssignedProfiles(new Map())
           setLastSavedName(null)
           savedVehicleId.current = null
+          savedVehicleType.current = null
         }
 
         // A device copy exists only if edits were typed after the last successful
@@ -336,8 +351,17 @@ export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) 
           },
           stashed?.draft ?? null,
         )
-        draftRef.current = resolved.draft
-        setDraft(resolved.draft)
+        const restoredDraft = withReadingsKeptWhenReadOnly(
+          resolved.draft,
+          savedReadings.current,
+          canEditShiftOdometer({
+            roles,
+            vehicleType: resolved.draft.vehicle_type,
+            savedVehicleType: savedVehicleType.current,
+          }),
+        )
+        draftRef.current = restoredDraft
+        setDraft(restoredDraft)
         bornRowsRef.current = resolved.bornRows
         setBornRows(resolved.bornRows)
         if (resolved.restored && stashed) {
@@ -425,6 +449,7 @@ export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) 
   const canEditOdometer = canEditShiftOdometer({
     roles,
     vehicleType: draft?.vehicle_type ?? null,
+    savedVehicleType: savedVehicleType.current,
   })
 
   const computedKm = draft
@@ -445,7 +470,16 @@ export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) 
   function updateDraft(patch: Partial<ShiftFormDraft>) {
     setDraft((current) => {
       if (!current) return current
-      const next = { ...current, ...patch }
+      const patched = { ...current, ...patch }
+      const next = withReadingsKeptWhenReadOnly(
+        patched,
+        savedReadings.current,
+        canEditShiftOdometer({
+          roles,
+          vehicleType: patched.vehicle_type,
+          savedVehicleType: savedVehicleType.current,
+        }),
+      )
       draftRef.current = next
       return next
     })
@@ -584,10 +618,20 @@ export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) 
   }
 
   async function handleSave() {
-    const current = draftRef.current
-    if (!current || !user) return
+    const typed = draftRef.current
+    if (!typed || !user) return
 
-    const fieldErrors = validateShiftSave(current)
+    const canEditOdometerNow = canEditShiftOdometer({
+      roles,
+      vehicleType: typed.vehicle_type,
+      savedVehicleType: savedVehicleType.current,
+    })
+    const current = withReadingsKeptWhenReadOnly(
+      typed,
+      savedReadings.current,
+      canEditOdometerNow,
+    )
+    const fieldErrors = validateShiftSave(current, { canEditOdometer: canEditOdometerNow })
     if (fieldErrors.length > 0) {
       setErrors({
         ...fieldErrorsFrom(fieldErrors),
@@ -627,7 +671,7 @@ export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) 
     const result = await saveShiftForm(current, user.id, {
       syncResponders: canManage,
       canEditIdentity: canManage,
-      canEditOdometer: canEditShiftOdometer({ roles, vehicleType: current.vehicle_type }),
+      canEditOdometer: canEditOdometerNow,
       responderNames: Object.fromEntries(
         assignedPeople.map((person) => [person.id, person.full_name]),
       ),
@@ -650,7 +694,15 @@ export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) 
       ...current,
       id: result.shiftId,
       status: result.status,
-      total_km: computeTotalKm(current.odometer_start, current.odometer_end),
+      total_km: canEditOdometerNow
+        ? computeTotalKm(current.odometer_start, current.odometer_end)
+        : current.total_km,
+    }
+    savedVehicleType.current = current.vehicle_type
+    savedReadings.current = {
+      odometer_start: nextDraft.odometer_start,
+      odometer_end: nextDraft.odometer_end,
+      total_km: nextDraft.total_km,
     }
     draftRef.current = nextDraft
     setDraft(nextDraft)

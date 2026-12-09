@@ -405,7 +405,10 @@ function validateShiftHours(draft: ShiftFormDraft): ShiftSaveError[] {
 }
 
 /** Minimal save gate: date + shift kind + vehicle (plate when private). */
-export function validateShiftSave(draft: ShiftFormDraft): ShiftSaveError[] {
+export function validateShiftSave(
+  draft: ShiftFormDraft,
+  options: { canEditOdometer?: boolean } = {},
+): ShiftSaveError[] {
   const errors: ShiftSaveError[] = []
   if (!draft.shift_date?.trim()) {
     errors.push({ field: 'shift_date', message: 'יש לבחור תאריך' })
@@ -422,7 +425,9 @@ export function validateShiftSave(draft: ShiftFormDraft): ShiftSaveError[] {
   if (draft.responder_ids.length < 1 || draft.responder_ids.length > 3) {
     errors.push({ field: 'responder_ids', message: SHIFT_CREW_ERROR })
   }
+  const readingsAreSent = options.canEditOdometer ?? true
   if (
+    readingsAreSent &&
     draft.odometer_start != null &&
     draft.odometer_end != null &&
     draft.odometer_end < draft.odometer_start
@@ -739,7 +744,8 @@ export async function saveShiftForm(
       saved?: { shiftId: string; updated_at: string }
     }
 > {
-  const fieldErrors = validateShiftSave(draft)
+  const canEditOdometer = options?.canEditOdometer ?? true
+  const fieldErrors = validateShiftSave(draft, { canEditOdometer })
   if (fieldErrors.length > 0) {
     return {
       ok: false,
@@ -751,7 +757,6 @@ export async function saveShiftForm(
   }
 
   const canEditIdentity = options?.canEditIdentity ?? true
-  const canEditOdometer = options?.canEditOdometer ?? true
 
   // Crew may write a shift only from its date on; the server answers a refusal
   // with zero rows, which must not read as someone else's save.
