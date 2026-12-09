@@ -35,7 +35,8 @@ begin
 
   select s.vehicle_type into v_vehicle
   from public.shifts s
-  where s.id = new.shift_id;
+  where s.id = new.shift_id
+  for share;
 
   v_district_id := public.shift_vehicle_district_id(v_vehicle);
   if v_district_id is not null then
@@ -60,12 +61,11 @@ set search_path = public
 as $$
 declare
   v_district_id uuid;
+  v_old_district_id uuid;
   v_saved_skip text;
 begin
   v_district_id := public.shift_vehicle_district_id(new.vehicle_type);
-  if v_district_id is null then
-    return new;
-  end if;
+  v_old_district_id := public.shift_vehicle_district_id(old.vehicle_type);
 
   v_saved_skip := current_setting('yahpaz.skip_auto_secondary', true);
   perform set_config('yahpaz.skip_auto_secondary', '1', true);
@@ -73,7 +73,9 @@ begin
   update public.events
   set district_id = v_district_id
   where shift_id = new.id
-    and district_id is distinct from v_district_id;
+    and district_id is distinct from v_district_id
+    -- A car with no district only clears the district the old car had given.
+    and (v_district_id is not null or district_id = v_old_district_id);
 
   perform set_config('yahpaz.skip_auto_secondary', v_saved_skip, true);
   return new;
@@ -89,7 +91,7 @@ create trigger shifts_reapply_event_district
   when (old.vehicle_type is distinct from new.vehicle_type)
   execute function public.shifts_reapply_event_district();
 
--- One-time fill of past events; a re-run changes nothing.
+-- Fill of past events. The deploy re-runs this file; a re-run changes nothing.
 update public.events e
 set district_id = public.shift_vehicle_district_id(s.vehicle_type)
 from public.shifts s

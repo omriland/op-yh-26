@@ -1,4 +1,5 @@
 -- Car types: "משא 2 סרנים מעל 15" comes right after "משא מעל 7.5 טון ועד 15 טון".
+-- The deploy re-runs this file, so it keeps these 16 rows in this order.
 -- Matches by name, so a renamed row is simply skipped; rows already in place are not touched.
 update public.vehicle_kinds vk
 set sort_order = v.sort_order
