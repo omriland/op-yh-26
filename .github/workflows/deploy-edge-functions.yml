@@ -58,6 +58,7 @@ on:
       - "supabase/migrations/20261207130000_fuel_legacy_balances.sql"
       - "supabase/migrations/20261207140000_fuel_legacy_balances_data.sql"
       - "supabase/migrations/20261207150000_personal_files.sql"
+      - "supabase/migrations/20261209120000_super_admin_shift_access.sql"
       - ".github/workflows/deploy-edge-functions.yml"
   workflow_dispatch:
 
@@ -381,6 +382,15 @@ jobs:
         run: |
           supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
             -f supabase/migrations/20261202150000_delete_empty_shift_event_on_shift.sql
+      - name: Apply super admin shift access
+        # After every replay. It adds super_admin to the shift read and write policies.
+        # No replay touches these policies, so running last keeps it in place.
+        if: ${{ !cancelled() && steps.creds.outputs.present == 'true' }}
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
+            -f supabase/migrations/20261209120000_super_admin_shift_access.sql
       - name: Deploy functions
         if: steps.creds.outputs.present == 'true'
         env:
