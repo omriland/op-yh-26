@@ -660,45 +660,26 @@ function mapShiftUpdateError(
   return 'שמירת המשמרת נכשלה. בדקו את החיבור ונסו שוב.'
 }
 
+/**
+ * Asks the database to recompute the shift's status. The database function sees
+ * every event of the shift, so the result does not depend on which events the
+ * signed-in account is allowed to read.
+ */
 export async function refreshShiftLogStatus(
   shiftId: string,
 ): Promise<ShiftStatus | null> {
-  const [{ data: shift, error: shiftError }, { data: events, error: eventsError }] =
-    await Promise.all([
-      supabase
-        .from('shifts')
-        .select('odometer_start, odometer_end')
-        .eq('id', shiftId)
-        .maybeSingle(),
-      supabase
-        .from('events')
-        .select(
-          'status, police_event_id, treatment_detail, treatment_notes, road_id, location, treated:event_treated_vehicles(quantity)',
-        )
-        .eq('shift_id', shiftId)
-        .eq('origin', 'shift'),
-    ])
-
-  if (shiftError || eventsError || !shift) return null
-
-  const status = deriveShiftLogStatus({
-    odometer_start: (shift.odometer_start as number | null) ?? null,
-    odometer_end: (shift.odometer_end as number | null) ?? null,
-    events: (events ?? []).map((row) =>
-      eventToLogSnapshot({
-        status: row.status as EventStatus,
-        police_event_id: row.police_event_id as string | null,
-        treatment_detail: row.treatment_detail as string | null,
-        treatment_notes: row.treatment_notes as string | null,
-        road_id: row.road_id as string | null,
-        location: row.location as string | null,
-        treated: row.treated as { quantity?: number }[] | null,
-      }),
-    ),
+  const { error: refreshError } = await supabase.rpc('refresh_shift_log_status', {
+    p_shift_id: shiftId,
   })
+  if (refreshError) return null
 
-  await supabase.from('shifts').update({ status }).eq('id', shiftId)
-  return status
+  const { data: shift, error: shiftError } = await supabase
+    .from('shifts')
+    .select('status')
+    .eq('id', shiftId)
+    .maybeSingle()
+  if (shiftError || !shift) return null
+  return shift.status as ShiftStatus
 }
 
 /**

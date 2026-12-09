@@ -384,7 +384,8 @@ jobs:
             -f supabase/migrations/20261202150000_delete_empty_shift_event_on_shift.sql
       - name: Apply super admin shift access
         # After every replay. It adds super_admin to the shift read and write policies.
-        # No replay touches these policies, so running last keeps it in place.
+        # It runs on every deploy, so a later migration that changes these ten
+        # policies must run after this step or it is undone.
         if: ${{ !cancelled() && steps.creds.outputs.present == 'true' }}
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
