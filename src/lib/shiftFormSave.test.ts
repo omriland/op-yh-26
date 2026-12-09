@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 type Call = { table: string; op: string; filters: [string, unknown][] }
 type Result = { data: unknown; error: { message: string } | null }
@@ -63,6 +63,7 @@ vi.mock('./supabase', () => {
 import { saveShiftForm, type ShiftFormDraft } from './shiftForm'
 import { SHIFT_TOO_EARLY_MESSAGE } from './shifts'
 import { STALE_SAVE_MESSAGE } from './shiftBornEvents'
+import { SHIFT_CREW_EDIT_EXPIRED_MESSAGE } from './shiftCrewEditLimit'
 
 const draft: ShiftFormDraft = {
   id: 's1',
@@ -129,21 +130,47 @@ describe('saveShiftForm for a crew member', () => {
   it('names the date rule when a lead moved the shift ahead while the form was open', async () => {
     state.handler = (call) => {
       if (call.table === 'shifts' && call.op === 'update') return { data: null, error: null }
-      if (call.table === 'shifts') return { data: { shift_date: '2999-01-01' }, error: null }
+      if (call.table === 'shifts') return { data: { shift_date: '2999-01-01', ends_at: null }, error: null }
       return { data: [], error: null }
     }
     const result = await saveShiftForm(draft, 'u1', crew)
     expect(result).toEqual({ ok: false, error: SHIFT_TOO_EARLY_MESSAGE })
   })
 
-  it('still reports a stale save when the date is not the reason', async () => {
-    state.handler = (call) => {
-      if (call.table === 'shifts' && call.op === 'update') return { data: null, error: null }
-      if (call.table === 'shifts') return { data: { shift_date: '2026-11-01' }, error: null }
-      return { data: [], error: null }
+  describe('with a fixed clock', () => {
+    beforeEach(() => {
+      vi.useFakeTimers()
+      vi.setSystemTime(new Date('2026-11-10T12:00:00Z'))
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    function refuseUpdateThenReread(shift: { shift_date: string; ends_at: string | null }) {
+      state.handler = (call) => {
+        if (call.table === 'shifts' && call.op === 'update') return { data: null, error: null }
+        if (call.table === 'shifts') return { data: shift, error: null }
+        return { data: [], error: null }
+      }
     }
-    const result = await saveShiftForm(draft, 'u1', crew)
-    expect(result).toEqual({ ok: false, error: STALE_SAVE_MESSAGE })
+
+    it('names the 30-day limit when the shift ended 31 days ago', async () => {
+      refuseUpdateThenReread({ shift_date: '2026-10-09', ends_at: '2026-10-10T12:00:00Z' })
+      const result = await saveShiftForm(draft, 'u1', crew)
+      expect(result).toEqual({ ok: false, error: SHIFT_CREW_EDIT_EXPIRED_MESSAGE })
+    })
+
+    it('names the 30-day limit for a shift without hours dated 31 days ago', async () => {
+      refuseUpdateThenReread({ shift_date: '2026-10-10', ends_at: null })
+      const result = await saveShiftForm(draft, 'u1', crew)
+      expect(result).toEqual({ ok: false, error: SHIFT_CREW_EDIT_EXPIRED_MESSAGE })
+    })
+
+    it('still reports a stale save when the shift is inside the limit', async () => {
+      refuseUpdateThenReread({ shift_date: '2026-11-01', ends_at: null })
+      const result = await saveShiftForm(draft, 'u1', crew)
+      expect(result).toEqual({ ok: false, error: STALE_SAVE_MESSAGE })
+    })
   })
 })
 

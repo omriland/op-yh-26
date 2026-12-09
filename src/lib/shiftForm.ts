@@ -14,6 +14,7 @@ import {
   type ShiftKind,
   type ShiftVehicleType,
 } from './shifts'
+import { crewEditExpired, SHIFT_CREW_EDIT_EXPIRED_MESSAGE } from './shiftCrewEditLimit'
 import { rangesOverlap } from './shiftWindow'
 
 export type ShiftFormDraft = {
@@ -788,11 +789,14 @@ export async function saveShiftForm(
         // A lead may have moved the shift ahead while this form was open.
         const { data: current } = await supabase
           .from('shifts')
-          .select('shift_date')
+          .select('shift_date, ends_at')
           .eq('id', shiftId)
           .maybeSingle()
         if (current?.shift_date && isShiftFuture(current.shift_date as string)) {
           return { ok: false, error: SHIFT_TOO_EARLY_MESSAGE }
+        }
+        if (current && crewEditExpired(current, new Date())) {
+          return { ok: false, error: SHIFT_CREW_EDIT_EXPIRED_MESSAGE }
         }
       }
       return { ok: false, error: STALE_SAVE_MESSAGE }

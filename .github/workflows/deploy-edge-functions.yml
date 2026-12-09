@@ -59,6 +59,7 @@ on:
       - "supabase/migrations/20261207140000_fuel_legacy_balances_data.sql"
       - "supabase/migrations/20261207150000_personal_files.sql"
       - "supabase/migrations/20261209120000_super_admin_shift_access.sql"
+      - "supabase/migrations/20261209130000_crew_shift_edit_30_days.sql"
       - ".github/workflows/deploy-edge-functions.yml"
   workflow_dispatch:
 
@@ -392,6 +393,15 @@ jobs:
         run: |
           supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
             -f supabase/migrations/20261209120000_super_admin_shift_access.sql
+      - name: Apply crew 30-day shift edit limit
+        # Must stay after "Reapply live shifts migration", which puts back the
+        # 48-hour and no-limit bodies of the crew shift functions.
+        if: ${{ !cancelled() && steps.creds.outputs.present == 'true' }}
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
+            -f supabase/migrations/20261209130000_crew_shift_edit_30_days.sql
       - name: Deploy functions
         if: steps.creds.outputs.present == 'true'
         env:

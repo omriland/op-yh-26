@@ -1,4 +1,4 @@
-import { crewCanEdit, type ShiftPhase } from './shiftWindow'
+import type { ShiftPhase } from './shiftWindow'
 import type { EventStatus, StampDescriptor } from './status'
 
 export const STALE_SAVE_MESSAGE = 'מישהו שמר לפניך — רעננו'
@@ -92,9 +92,10 @@ export function shiftBornBeforeShiftDate(
 
 /**
  * Who gets the shared report as an editor. A lead or admin always. On a shift with
- * hours, crew edit (a done event too) while the crew window is open and see it
- * read-only before and after. On a shift without hours (phase omitted or 'legacy')
- * crew edit from the shift date until the report is complete.
+ * hours, crew edit (a done event too) from the shift start until 30 days after it
+ * ends, and see it read-only before and after. On a shift without hours (phase
+ * omitted or 'legacy') crew edit from the shift date until the report is complete,
+ * and only until 30 days after the shift date.
  */
 export function shiftBornFillAccess(input: {
   canManage: boolean
@@ -102,28 +103,31 @@ export function shiftBornFillAccess(input: {
   beforeShiftDate: boolean
   done: boolean
   phase?: ShiftPhase
+  crewEditExpired: boolean
 }): { readOnly: boolean; note: string | null } {
   if (input.canManage) return { readOnly: false, note: null }
   if (!input.onCrew) return { readOnly: true, note: null }
   if (input.phase && input.phase !== 'legacy') {
-    return { readOnly: !crewCanEdit(input.phase), note: null }
+    return { readOnly: input.phase === 'planned' || input.crewEditExpired, note: null }
   }
+  if (input.crewEditExpired) return { readOnly: true, note: null }
   if (input.done) return { readOnly: true, note: null }
   if (input.beforeShiftDate) return { readOnly: true, note: SHIFT_BORN_TOO_EARLY }
   return { readOnly: false, note: null }
 }
 
-/** The 'פתיחה מחדש' action: a done event on a shift with hours, for a lead or admin, or crew inside the window. */
+/** The 'פתיחה מחדש' action: a done event on a shift with hours, for a lead or admin, or crew until 30 days after the shift ends. */
 export function canReopenShiftBornEvent(input: {
   canManage: boolean
   onCrew: boolean
   phase: ShiftPhase
   done: boolean
+  crewEditExpired: boolean
 }): boolean {
   if (!input.done) return false
   if (input.phase === 'legacy') return false
   if (input.canManage) return true
-  return input.onCrew && crewCanEdit(input.phase)
+  return input.onCrew && input.phase !== 'planned' && !input.crewEditExpired
 }
 
 export function lastSavedByLabel(name: string | null | undefined): string | null {
