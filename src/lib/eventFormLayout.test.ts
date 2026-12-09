@@ -22,6 +22,17 @@ function ruleBody(selector: string): string {
 }
 
 describe('event form standalone layout', () => {
+  it('stacks type and event number while a manager may use the אירוע יחידתי toggle', () => {
+    const stacked = ruleBody('.event-type-id__fields--unit-toggle')
+    expect(stacked).toMatch(
+      /grid-template-columns:\s*repeat\(auto-fit, minmax\(min\(100%, 248px\), 1fr\)\)/,
+    )
+    // Keyed on who may see the toggle, not on the toggle being shown right now:
+    // typing the first digit hides it and must not re-flow the field mid-typing.
+    expect(css).not.toMatch(/:has\(\.unit-event\)\s*\{[^}]*grid-template-columns/)
+    expect(eventFormSource).toMatch(/event-type-id__fields--unit-toggle/)
+  })
+
   it('centers the lead create/edit form in the main pane at 1.3× --form-max', () => {
     const shellChild = ruleBody('.shell__main > .event-form--standalone')
     expect(shellChild).toMatch(/width:\s*min\(100%, calc\(var\(--form-max\) \* 1\.3\)\)/)

@@ -218,7 +218,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 
 ## Change log
 
-- 2026-12-09: web: the sign-in screen no longer shows the Android app download box on Android phones; the /android download page stays. On a narrow event form, סוג אירוע and מספר אירוע stack when the אירוע יחידתי toggle is shown, so it no longer spills out. Phones are not affected.
+- 2026-12-09: web: the sign-in screen no longer shows the Android app download box on Android phones; the /android download page stays. On a narrow event form, סוג אירוע and מספר אירוע stack when the אירוע יחידתי toggle is shown, so it no longer spills out. The Android and iPhone apps are not affected.
 - 2026-12-09: web and database: on private-car shifts only admin and super admin set kilometres; a database trigger refuses everyone else, shift leads included, and kilometres already saved stay. Android's kilometre sheet still shows for others and fails with its generic save-failed text until a release hides it. iPhone writes no shift kilometres.
 - 2026-12-09: web and database: a volunteer edits their shift, its kilometres and its events until 30 days after the shift ends (end of the shift date for a shift without hours), then sees the 30-day message. Android and iPhone do not show the 30-day message; the server refuses their save after the limit and they show their usual no-permission text.
 - 2026-12-07: web: personal file (תיק אישי) notes for people on a hand-kept access list, opened from the users page menus (admins) or the side-menu list תיקים אישיים (anyone on the list). Android and iPhone have no such page and read none of its tables.

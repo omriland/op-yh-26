@@ -7361,8 +7361,9 @@ html[data-keyboard-open] .event-form__footer {
 /* With the אירוע יחידתי toggle on its label line, a half column narrower than
    about 250px cannot hold both, so the toggle spilled out of the field. Keep two
    columns only while each is at least 248px; otherwise stack סוג אירוע and
-   מספר אירוע, each at full width. */
-.event-type-id__fields:has(.unit-event) {
+   מספר אירוע, each at full width. Set for anyone who may use the toggle, not
+   only while it shows: it hides on the first digit typed. */
+.event-type-id__fields--unit-toggle {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 248px), 1fr));
 }
 
