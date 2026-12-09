@@ -178,9 +178,11 @@ begin
     raise exception 'not_allowed' using errcode = '42501';
   end if;
 
-  if image_count > 5
-     or (select count(distinct path) from unnest(p_image_paths) as path) < image_count then
+  if image_count > 5 then
     raise exception 'too_many_images' using errcode = '22023';
+  end if;
+  if (select count(distinct path) from unnest(p_image_paths) as path) < image_count then
+    raise exception 'duplicate_image' using errcode = '22023';
   end if;
   if length(btrim(coalesce(p_body, ''), E' \t\r\n')) = 0 and image_count = 0 then
     raise exception 'enrichment_empty' using errcode = '22023';
