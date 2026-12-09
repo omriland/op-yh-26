@@ -3,6 +3,7 @@ import { ChevronRight, FileWarning } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { jerusalemToday } from '../lib/shifts'
 import { shiftWindowPhase, type ShiftPhase } from '../lib/shiftWindow'
+import { canManageShifts } from '../lib/shiftEditAccess'
 import {
   fetchShiftBornFillContext,
   resolveShiftBornStash,
@@ -105,7 +106,7 @@ type ShiftBornFillPageProps = {
 export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFillPageProps) {
   const { user, roles } = useAuth()
   const { show } = useToast()
-  const canManage = roles.includes('admin') || roles.includes('shift_lead')
+  const canManage = canManageShifts(roles)
   const isSuperAdmin = roles.includes('super_admin')
   const [ctx, setCtx] = useState<ShiftBornFillContext | null>(null)
   const [draft, setDraft] = useState<ShiftBornFillDraft | null>(null)

@@ -9,13 +9,13 @@ import {
   shiftBornFillStamp,
 } from '../lib/shiftBornEvents'
 import {
-  canEditShiftByDate,
   fetchShiftDetail,
   SHIFT_KIND_LABELS,
   VEHICLE_TYPE_LABELS,
   type ShiftBornEventSummary,
   type ShiftDetail,
 } from '../lib/shifts'
+import { shiftEditButtonVisible } from '../lib/shiftEditAccess'
 import { deleteShift, deleteShiftAsLead } from '../lib/shiftForm'
 import { getShiftDeleteAccess } from '../lib/shiftDelete'
 import { shiftRecordLogStatus } from '../lib/shiftLogStatus'
@@ -90,7 +90,9 @@ type LiveShiftScreenProps = {
   bornEvents: ShiftBornEventSummary[]
   canManage: boolean
   canCreateEvent: boolean
+  showEdit: boolean
   freezeViewer: ReturnType<typeof useFreezeViewer>
+  onEdit: () => void
   onNewEvent: () => void
   onOpenEvent?: (eventId: string) => void
   onAskDelete: (eventId: string) => void
@@ -102,7 +104,9 @@ function LiveShiftScreen({
   bornEvents,
   canManage,
   canCreateEvent,
+  showEdit,
   freezeViewer,
+  onEdit,
   onNewEvent,
   onOpenEvent,
   onAskDelete,
@@ -132,6 +136,14 @@ function LiveShiftScreen({
         </div>
         <StampChip {...liveStamp(shift, phase)} header />
       </div>
+
+      {showEdit ? (
+        <div className="detail__actions">
+          <Button variant="secondary" onClick={onEdit}>
+            עריכה
+          </Button>
+        </div>
+      ) : null}
 
       {canCreateEvent ? (
         <Button block onClick={onNewEvent}>
@@ -318,15 +330,18 @@ export function ShiftDetailPage({
   const viewerAssigned = Boolean(
     user && shift.responders.some((row) => row.responder_id === user.id),
   )
-  const canEdit =
-    canManage || (viewerAssigned && canEditShiftByDate(shift.shift_date))
-
   const eventTypeCounts = shift.event_type_counts.filter((row) => row.count > 0)
   const bornEvents = listShiftEvents(shift.born_events)
   const savedLabel = lastSavedByLabel(shift.last_saved?.full_name)
 
   const phase = shiftWindowPhase(shift, new Date())
   const isLive = crewCanEdit(phase)
+  const canEdit = shiftEditButtonVisible({
+    manages: canManage || isAdmin,
+    viewerAssigned,
+    shiftDate: shift.shift_date,
+    phase,
+  })
   const canCreateEvent = canManage || isAdmin || (viewerAssigned && crewCanEdit(phase))
 
   async function confirmDeleteShiftEvent() {
@@ -381,7 +396,9 @@ export function ShiftDetailPage({
           bornEvents={bornEvents}
           canManage={canManage || isAdmin}
           canCreateEvent={canCreateEvent}
+          showEdit={canEdit}
           freezeViewer={freezeViewer}
+          onEdit={onEdit}
           onNewEvent={() => setNewEventOpen(true)}
           onOpenEvent={onOpenEvent}
           onAskDelete={(eventId) => {
