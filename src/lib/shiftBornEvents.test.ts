@@ -152,7 +152,13 @@ describe('shiftBornBeforeShiftDate', () => {
 })
 
 describe('shiftBornFillAccess', () => {
-  const base = { canManage: false, onCrew: true, beforeShiftDate: false, done: false }
+  const base = {
+    canManage: false,
+    onCrew: true,
+    beforeShiftDate: false,
+    done: false,
+    crewEditExpired: false,
+  }
 
   it('lets any crew member edit from the shift date on', () => {
     expect(shiftBornFillAccess(base)).toEqual({ readOnly: false, note: null })
@@ -203,7 +209,13 @@ describe('save RPC messages', () => {
 })
 
 describe('shiftBornFillAccess on a shift with hours', () => {
-  const base = { canManage: false, onCrew: true, beforeShiftDate: false, done: false }
+  const base = {
+    canManage: false,
+    onCrew: true,
+    beforeShiftDate: false,
+    done: false,
+    crewEditExpired: false,
+  }
 
   it('lets crew edit while the window is open, including a done event', () => {
     for (const phase of ['active', 'finishing'] as const) {
@@ -212,8 +224,13 @@ describe('shiftBornFillAccess on a shift with hours', () => {
     }
   })
 
-  it('shows crew the report read-only after the 48 hours', () => {
-    expect(shiftBornFillAccess({ ...base, phase: 'closed' }).readOnly).toBe(true)
+  it('keeps crew editing after the 48 hours while the 30 days are not over', () => {
+    expect(shiftBornFillAccess({ ...base, phase: 'closed' }).readOnly).toBe(false)
+    expect(shiftBornFillAccess({ ...base, phase: 'closed', done: true }).readOnly).toBe(false)
+  })
+
+  it('shows crew the report read-only once the 30 days are over', () => {
+    expect(shiftBornFillAccess({ ...base, phase: 'closed', crewEditExpired: true }).readOnly).toBe(true)
   })
 
   it('shows crew the report read-only before the shift starts', () => {
@@ -229,6 +246,16 @@ describe('shiftBornFillAccess on a shift with hours', () => {
     expect(shiftBornFillAccess({ ...base, canManage: true, phase: 'closed', done: true }).readOnly).toBe(false)
   })
 
+  it('shows crew on a shift without hours read-only once the 30 days are over', () => {
+    expect(shiftBornFillAccess({ ...base, phase: 'legacy', crewEditExpired: true }).readOnly).toBe(true)
+  })
+
+  it('keeps managers editing after the 30 days', () => {
+    expect(
+      shiftBornFillAccess({ ...base, canManage: true, phase: 'closed', crewEditExpired: true }).readOnly,
+    ).toBe(false)
+  })
+
   it('keeps the old rules for a shift without hours', () => {
     expect(shiftBornFillAccess({ ...base, phase: 'legacy', done: true }).readOnly).toBe(true)
     expect(shiftBornFillAccess({ ...base, phase: 'legacy' }).readOnly).toBe(false)
@@ -236,15 +263,27 @@ describe('shiftBornFillAccess on a shift with hours', () => {
 })
 
 describe('canReopenShiftBornEvent', () => {
-  const doneCrew = { canManage: false, onCrew: true, phase: 'active', done: true } as const
+  const doneCrew = {
+    canManage: false,
+    onCrew: true,
+    phase: 'active',
+    done: true,
+    crewEditExpired: false,
+  } as const
 
   it('offers reopen to crew on a done event inside the window', () => {
     expect(canReopenShiftBornEvent(doneCrew)).toBe(true)
     expect(canReopenShiftBornEvent({ ...doneCrew, phase: 'finishing' })).toBe(true)
   })
 
-  it('does not offer reopen to crew after the window', () => {
-    expect(canReopenShiftBornEvent({ ...doneCrew, phase: 'closed' })).toBe(false)
+  it('offers reopen to crew after 48 hours while the 30 days are not over', () => {
+    expect(canReopenShiftBornEvent({ ...doneCrew, phase: 'closed' })).toBe(true)
+  })
+
+  it('does not offer reopen to crew once the 30 days are over', () => {
+    expect(
+      canReopenShiftBornEvent({ ...doneCrew, phase: 'closed', crewEditExpired: true }),
+    ).toBe(false)
   })
 
   it('does not offer reopen to crew before the shift starts or on a shift without hours', () => {
@@ -261,6 +300,6 @@ describe('canReopenShiftBornEvent', () => {
   })
 
   it('always offers reopen to leads and admins on a done event', () => {
-    expect(canReopenShiftBornEvent({ ...doneCrew, canManage: true, phase: 'closed' })).toBe(true)
+    expect(canReopenShiftBornEvent({ ...doneCrew, canManage: true, phase: 'closed', crewEditExpired: true })).toBe(true)
   })
 })

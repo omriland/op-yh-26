@@ -396,6 +396,7 @@ const EVENT_DETAIL_SELECT = `
     shift_date,
     shift_kind,
     starts_at,
+    ends_at,
     vehicle_type,
     personal_vehicle:vehicles!shifts_personal_vehicle_id_fkey(plate_number)
   ),
@@ -456,6 +457,7 @@ const EVENT_DETAIL_SELECT_NO_PLATES = `
     shift_date,
     shift_kind,
     starts_at,
+    ends_at,
     vehicle_type,
     personal_vehicle:vehicles!shifts_personal_vehicle_id_fkey(plate_number)
   ),

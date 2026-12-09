@@ -25,6 +25,7 @@ import {
   type ShiftSaveError,
 } from '../lib/shiftForm'
 import { lastSavedByLabel } from '../lib/shiftBornEvents'
+import { crewEditExpired, SHIFT_CREW_EDIT_EXPIRED_MESSAGE } from '../lib/shiftCrewEditLimit'
 import { canCreateShift, canManageShifts } from '../lib/shiftEditAccess'
 import { treatmentDetailCounter } from '../lib/treatmentDetail'
 import { deriveShiftLogStatus, eventToLogSnapshot } from '../lib/shiftLogStatus'
@@ -87,7 +88,7 @@ type PersonalVehicleOption = {
 type FieldErrors = Partial<Record<ShiftSaveError['field'], string>> & { form?: string }
 
 /** `error`: the load itself failed (network), which is not a permission answer. */
-type LoadState = 'loading' | 'ready' | 'denied' | 'too_early' | 'error'
+type LoadState = 'loading' | 'ready' | 'denied' | 'too_early' | 'too_late' | 'error'
 
 const SHIFT_STASH_SCOPE = 'shiftForm'
 const SHIFT_STASH_DEBOUNCE_MS = 600
@@ -257,6 +258,10 @@ export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) 
           }
           if (!canEditShiftByDate(existing.shift_date)) {
             setLoadState('too_early')
+            return
+          }
+          if (crewEditExpired(existing, new Date())) {
+            setLoadState('too_late')
             return
           }
         }
@@ -654,6 +659,20 @@ export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) 
       <EmptyState
         icon={<Calendar size={40} strokeWidth={1.75} />}
         title={SHIFT_TOO_EARLY_MESSAGE}
+        action={
+          <Button variant="secondary" onClick={onBack}>
+            חזרה
+          </Button>
+        }
+      />
+    )
+  }
+
+  if (loadState === 'too_late') {
+    return (
+      <EmptyState
+        icon={<Calendar size={40} strokeWidth={1.75} />}
+        title={SHIFT_CREW_EDIT_EXPIRED_MESSAGE}
         action={
           <Button variant="secondary" onClick={onBack}>
             חזרה

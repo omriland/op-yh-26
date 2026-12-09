@@ -473,8 +473,8 @@ export function jerusalemToday(): string {
 }
 
 /** Assigned responders may edit on the shift date or later; future stays view-only. */
-export function canEditShiftByDate(shiftDate: string): boolean {
-  return shiftDate <= jerusalemToday()
+export function canEditShiftByDate(shiftDate: string, today: string = jerusalemToday()): boolean {
+  return shiftDate <= today
 }
 
 export const SHIFT_TOO_EARLY_MESSAGE = 'ניתן לערוך החל מתאריך המשמרת'

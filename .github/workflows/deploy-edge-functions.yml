@@ -51,6 +51,7 @@ on:
       - "supabase/migrations/20261127121000_shift_born_event_lead.sql"
       - "supabase/migrations/20261129120000_responder_log_edit_window.sql"
       - "supabase/migrations/20261209150000_event_enrichment_images.sql"
+      - "supabase/migrations/20261209130000_crew_shift_edit_30_days.sql"
       - "supabase/migrations/20261209120000_super_admin_shift_access.sql"
       - "supabase/migrations/20261209140000_events_district_from_shift_vehicle.sql"
       - "supabase/migrations/20261209140100_vehicle_kinds_heavy_truck_order.sql"
@@ -413,6 +414,15 @@ jobs:
         run: |
           supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
             -f supabase/migrations/20261209120000_super_admin_shift_access.sql
+      - name: Apply crew 30-day shift edit limit
+        # Must stay after "Reapply live shifts migration", which puts back the
+        # 48-hour and no-limit bodies of the crew shift functions.
+        if: ${{ !cancelled() && steps.creds.outputs.present == 'true' }}
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
+            -f supabase/migrations/20261209130000_crew_shift_edit_30_days.sql
       - name: Deploy functions
         if: steps.creds.outputs.present == 'true'
         env:

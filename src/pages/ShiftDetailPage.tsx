@@ -15,7 +15,7 @@ import {
   type ShiftBornEventSummary,
   type ShiftDetail,
 } from '../lib/shifts'
-import { shiftEditButtonVisible } from '../lib/shiftEditAccess'
+import { shiftEditButtonVisible, shiftEditLockedMessage } from '../lib/shiftEditAccess'
 import { deleteShift, deleteShiftAsLead } from '../lib/shiftForm'
 import { getShiftDeleteAccess } from '../lib/shiftDelete'
 import { shiftRecordLogStatus } from '../lib/shiftLogStatus'
@@ -334,13 +334,23 @@ export function ShiftDetailPage({
   const bornEvents = listShiftEvents(shift.born_events)
   const savedLabel = lastSavedByLabel(shift.last_saved?.full_name)
 
-  const phase = shiftWindowPhase(shift, new Date())
+  const now = new Date()
+  const phase = shiftWindowPhase(shift, now)
   const isLive = crewCanEdit(phase)
   const canEdit = shiftEditButtonVisible({
     manages: canManage || isAdmin,
     viewerAssigned,
     shiftDate: shift.shift_date,
     phase,
+    endsAt: shift.ends_at,
+    now,
+  })
+  const editLockedMessage = shiftEditLockedMessage({
+    manages: canManage || isAdmin,
+    viewerAssigned,
+    shiftDate: shift.shift_date,
+    endsAt: shift.ends_at,
+    now,
   })
   const canCreateEvent = canManage || isAdmin || (viewerAssigned && crewCanEdit(phase))
 
@@ -476,13 +486,14 @@ export function ShiftDetailPage({
         <StampChip {...shiftStamp(shiftRecordLogStatus(shift), shiftWindowPhase(shift, new Date()))} header />
       </div>
 
-      {canEdit || deleteAccess.kind !== 'hidden' ? (
+      {canEdit || editLockedMessage || deleteAccess.kind !== 'hidden' ? (
         <div className="detail__actions">
           {canEdit ? (
             <Button variant="secondary" onClick={onEdit}>
               עריכה
             </Button>
           ) : null}
+          {editLockedMessage ? <p className="t-caption text-muted">{editLockedMessage}</p> : null}
           {deleteAccess.kind === 'allowed' ? (
             <Button variant="ghost" onClick={() => setConfirmDelete(true)}>
               מחיקה

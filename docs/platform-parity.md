@@ -132,6 +132,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 |---|---|---|---|---|---|
 | Unit shifts list | shift lead | ✅ | ✅ | ✅ | |
 | Create and edit a shift | shift lead | ✅ | ✅ | ✅ | |
+| Volunteer edits own shift until 30 days after it ends | crew | ✅ | ❌ | ❌ | Web and database 2026-12-09. After the limit the web shows לא ניתן לערוך משמרת זו היות ובוצעה לפני למעלה מ-30 יום. The phones show their usual no-permission text (the event save shows the server text חלון התיעוד של המשמרת נסגר.), and the server refuses their save. |
 | אחמ״ש deletes own shift while nothing is logged | shift lead | ✅ | ❌ | ❌ | Web 2026-11-27; only a shift the lead created |
 | My shifts (המשמרות שלי) | responder | ✅ | ✅ | ✅ | |
 | Shift hours with overlap checks | shift lead | ✅ | ❌ | ❌ | Web 2026-11-22 |
@@ -217,6 +218,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 
 ## Change log
 
+- 2026-12-09: web and database: a volunteer edits their shift, its kilometres and its events until 30 days after the shift ends (end of the shift date for a shift without hours), then sees the 30-day message. Android and iPhone do not show the 30-day message; the server refuses their save after the limit and they show their usual no-permission text.
 - 2026-12-07: web: personal file (תיק אישי) notes for people on a hand-kept access list, opened from the users page menus (admins) or the side-menu list תיקים אישיים (anyone on the list). Android and iPhone have no such page and read none of its tables.
 - 2026-12-06: web: the km gap report (admin only) no longer lists gaps under 10 km between the shift lead's km and the volunteer's odometer km; the database approves the higher number automatically. Phones have no such report; the database rule also applies to their saves, and nothing they read was renamed or removed.
 - 2026-12-03: web: on the km gap report (admin only), the action buttons no longer ask for a confirmation. A click runs the action, the row leaves the list, and an undo button stays for 5 seconds; after that the action stands. Other reports still confirm. Phones have no such report and no change to saved data.

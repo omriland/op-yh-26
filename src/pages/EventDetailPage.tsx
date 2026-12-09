@@ -51,6 +51,7 @@ import {
   RESPONDERS_HELD_FOR_POLICE_ID_NOTE,
 } from '../lib/eventIncomplete'
 import { eventReleasedFromEvent } from '../lib/eventResponderRelease'
+import { crewEditExpired } from '../lib/shiftCrewEditLimit'
 import { shiftBornFillStamp } from '../lib/shiftBornEvents'
 import { StampChip } from '../components/ui/StampChip'
 import { StampWithNote } from '../components/ui/StampWithNote'
@@ -300,6 +301,12 @@ export function EventDetailPage({
     shiftLeadId: event.shift_lead_id,
     secondaryLeadIds,
   })
+  const crewWindowClosed = event.shift
+    ? crewEditExpired(
+        { shift_date: event.shift.shift_date, ends_at: event.shift.ends_at ?? null },
+        new Date(),
+      )
+    : false
   const managesEvent = viewerManagesEvent({ isEventLead: eventLead, isAdmin })
   const showLeadKm = responderCardShowsLeadKm({ hasLeadRole: canSeeLeadKm })
   const missingLeadFields = missingEventFields(event)
@@ -620,7 +627,8 @@ export function EventDetailPage({
             canWrite={
               Boolean(user?.id) &&
               !event.is_cancelled &&
-              event.responders.some((row) => row.responder_id === user?.id)
+              event.responders.some((row) => row.responder_id === user?.id) &&
+              (isAdmin || roles.includes('shift_lead') || !crewWindowClosed)
             }
             showEmptyCopy
             viewerId={user?.id ?? null}
