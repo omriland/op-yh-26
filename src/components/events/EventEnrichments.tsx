@@ -1,20 +1,13 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Star } from 'lucide-react'
 import {
-  ENRICHMENT_ADDED,
-  ENRICHMENT_ADD_ERROR,
   ENRICHMENT_GOLD_ERROR,
-  ENRICHMENT_INPUT_LABEL,
-  ENRICHMENT_SAVING_LABEL,
-  ENRICHMENT_SUBMIT_LABEL,
   ENRICHMENTS_EMPTY,
   ENRICHMENTS_LABEL,
   ENRICHMENTS_LOADING,
   ENRICHMENTS_LOAD_ERROR,
   ENRICHMENTS_RETRY_LABEL,
-  addEventEnrichment,
   applyPendingGold,
-  canSubmitEnrichment,
   enrichmentAuthorLabel,
   enrichmentsHeading,
   formatEnrichmentTimestamp,
@@ -22,11 +15,11 @@ import {
   listEventEnrichments,
   setEnrichmentGold,
   setEventEnrichmentGold,
-  validateEnrichmentBody,
   type EventEnrichment,
 } from '../../lib/eventEnrichments'
 import { Button, IconButton } from '../ui/Button'
-import { FieldLabel } from '../ui/FieldLabel'
+import { EnrichmentComposer } from './EnrichmentComposer'
+import { EnrichmentImageThumbs } from './EnrichmentImageThumbs'
 import { useToast } from '../ui/Toast'
 
 type LoadState = 'loading' | 'error' | 'ready'
@@ -37,10 +30,7 @@ export function EventEnrichments({ eventId }: { eventId: string }) {
   const [items, setItems] = useState<EventEnrichment[]>([])
   const [loadState, setLoadState] = useState<LoadState>('loading')
   const [reloadKey, setReloadKey] = useState(0)
-  const [draft, setDraft] = useState('')
-  const [saving, setSaving] = useState(false)
   const [busyGoldIds, setBusyGoldIds] = useState<ReadonlySet<string>>(new Set())
-  const inputRef = useRef<HTMLTextAreaElement>(null)
   const pendingGoldRef = useRef(new Map<string, boolean>())
 
   useEffect(() => {
@@ -59,29 +49,6 @@ export function EventEnrichments({ eventId }: { eventId: string }) {
     setLoadState('loading')
     setReloadKey((key) => key + 1)
   }, [])
-
-  function growInput(element: HTMLTextAreaElement) {
-    element.style.height = 'auto'
-    const borders = element.offsetHeight - element.clientHeight
-    element.style.height = `${element.scrollHeight + borders}px`
-  }
-
-  async function submit(event: FormEvent) {
-    event.preventDefault()
-    const checked = validateEnrichmentBody(draft)
-    if (!checked.ok || saving) return
-    setSaving(true)
-    const saved = await addEventEnrichment(eventId, checked.body)
-    setSaving(false)
-    if (!saved) {
-      show(ENRICHMENT_ADD_ERROR, 'alert')
-      return
-    }
-    setDraft('')
-    if (inputRef.current) inputRef.current.style.height = 'auto'
-    show(ENRICHMENT_ADDED, 'done')
-    reload()
-  }
 
   function markGoldBusy(id: string, busy: boolean) {
     setBusyGoldIds((current) => {
@@ -162,43 +129,18 @@ export function EventEnrichments({ eventId }: { eventId: string }) {
                   />
                 </IconButton>
               </div>
-              <p className="enrichment__body t-body" dir="auto">
-                {item.body}
-              </p>
+              {item.body.trim() !== '' ? (
+                <p className="enrichment__body t-body" dir="auto">
+                  {item.body}
+                </p>
+              ) : null}
+              <EnrichmentImageThumbs paths={item.image_paths} />
             </li>
           ))}
         </ul>
       ) : null}
 
-      <form className="enrichments__form stack-3" onSubmit={(event) => void submit(event)}>
-        <div className="field">
-          <FieldLabel htmlFor="enrichment-input">{ENRICHMENT_INPUT_LABEL}</FieldLabel>
-          <div className="field__control">
-            <textarea
-              id="enrichment-input"
-              ref={inputRef}
-              className="field__input enrichments__input"
-              dir="rtl"
-              rows={3}
-              placeholder="מה כדאי שהבאים אחריכם ידעו על האירוע?"
-              value={draft}
-              readOnly={saving}
-              onChange={(event) => {
-                setDraft(event.target.value)
-                growInput(event.target)
-              }}
-            />
-          </div>
-        </div>
-        <Button
-          type="submit"
-          disabled={!canSubmitEnrichment(draft, saving)}
-          loading={saving}
-          loadingLabel={ENRICHMENT_SAVING_LABEL}
-        >
-          {ENRICHMENT_SUBMIT_LABEL}
-        </Button>
-      </form>
+      <EnrichmentComposer eventId={eventId} onAdded={reload} />
     </section>
   )
 }
