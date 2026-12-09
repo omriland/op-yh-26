@@ -5,11 +5,11 @@
 -- recreated with super_admin added to the admin / shift_lead condition. Every
 -- other branch (the assigned-crew check) is kept word for word.
 --
--- Scope: this covers the five shift tables only. The read rules on events,
--- event_responders, event_treated_vehicles, event_treated_plates, profiles and
--- vehicles still allow only admin and shift_lead. A super admin who holds
--- neither role therefore does not yet see events, crew names or personal cars
--- on a shift. Those rules are settled before the shift form opens to super admins.
+-- Scope: the five shift tables, plus one extra read-only policy on profiles,
+-- vehicles, events, event_responders, event_treated_vehicles and
+-- event_treated_plates. Those policies only add rows for super_admin; the
+-- existing rules on these tables are not changed. Without them a super admin
+-- would see crew as unnamed volunteers, no personal cars and no shift events.
 --
 -- The deploy workflow runs this file on every deploy, after every replay. A later
 -- migration that changes one of these ten rules is undone by this file, unless
@@ -177,6 +177,54 @@ with check (
   (select public.has_role(auth.uid(), 'super_admin'))
   or (select public.has_role(auth.uid(), 'admin'))
   or (select public.has_role(auth.uid(), 'shift_lead'))
+);
+
+drop policy if exists profiles_select_super_admin on public.profiles;
+
+create policy profiles_select_super_admin on public.profiles
+for select to authenticated
+using (
+  (select public.has_role(auth.uid(), 'super_admin'))
+);
+
+drop policy if exists vehicles_select_super_admin on public.vehicles;
+
+create policy vehicles_select_super_admin on public.vehicles
+for select to authenticated
+using (
+  (select public.has_role(auth.uid(), 'super_admin'))
+);
+
+drop policy if exists events_select_super_admin on public.events;
+
+create policy events_select_super_admin on public.events
+for select to authenticated
+using (
+  (select public.has_role(auth.uid(), 'super_admin'))
+);
+
+drop policy if exists event_responders_select_super_admin on public.event_responders;
+
+create policy event_responders_select_super_admin on public.event_responders
+for select to authenticated
+using (
+  (select public.has_role(auth.uid(), 'super_admin'))
+);
+
+drop policy if exists event_treated_vehicles_select_super_admin on public.event_treated_vehicles;
+
+create policy event_treated_vehicles_select_super_admin on public.event_treated_vehicles
+for select to authenticated
+using (
+  (select public.has_role(auth.uid(), 'super_admin'))
+);
+
+drop policy if exists event_treated_plates_select_super_admin on public.event_treated_plates;
+
+create policy event_treated_plates_select_super_admin on public.event_treated_plates
+for select to authenticated
+using (
+  (select public.has_role(auth.uid(), 'super_admin'))
 );
 
 commit;
