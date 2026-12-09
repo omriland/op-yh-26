@@ -3,8 +3,8 @@ import { ODOMETER_ORDER_ERROR } from './odometer'
 import { shiftDeleteErrorMessage } from './shiftDelete'
 import { supabase } from './supabase'
 import type { ShiftBornEventFillRow, ShiftBornFillDraft } from './shiftBornFill'
-import { deriveShiftLogStatus, eventToLogSnapshot } from './shiftLogStatus'
-import type { EventStatus, ShiftStatus } from './status'
+import { deriveShiftLogStatus } from './shiftLogStatus'
+import type { ShiftStatus } from './status'
 import { addCalendarDays } from './mineListSections'
 import {
   defaultShiftHours,
