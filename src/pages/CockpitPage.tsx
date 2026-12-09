@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { MapPinned, Plus, Radar, Trash2, X } from 'lucide-react'
+import { Check, MapPinned, Plus, Radar, Trash2, User, X } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import {
   cockpitDeleteBlock,
@@ -26,6 +26,12 @@ import {
   type CockpitEventPin,
   type CockpitReelItem,
 } from '../lib/cockpit'
+import {
+  readCockpitMineOnly,
+  selectionWithinVisible,
+  visibleCockpitReel,
+  writeCockpitMineOnly,
+} from '../lib/cockpitMineFilter'
 import { hasSeenCockpitIntro, markCockpitIntroSeen } from '../lib/cockpitIntro'
 import {
   deleteEvent,
@@ -65,6 +71,7 @@ export function CockpitPage({ selectedEventId, onSelectEvent }: CockpitPageProps
   const freezeViewer = useFreezeViewer()
   const { show } = useToast()
   const [reel, setReel] = useState<CockpitReelItem[]>([])
+  const [mineOnly, setMineOnly] = useState(() => readCockpitMineOnly(undefined, userId))
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading')
   const [creating, setCreating] = useState(false)
   const [confirmDeleteTarget, setConfirmDeleteTarget] = useState<CockpitReelItem | null>(null)
@@ -78,7 +85,11 @@ export function CockpitPage({ selectedEventId, onSelectEvent }: CockpitPageProps
   const [introOpen, setIntroOpen] = useState(false)
   const [stageEditing, setStageEditing] = useState(false)
   const [previousEventId, setPreviousEventId] = useState<string | undefined>()
-  const knownEventPins = useMemo(() => cockpitEventMapPins(reel), [reel])
+  const visibleReel = useMemo(
+    () => visibleCockpitReel(reel, userId, mineOnly),
+    [reel, userId, mineOnly],
+  )
+  const knownEventPins = useMemo(() => cockpitEventMapPins(visibleReel), [visibleReel])
   const [geocodedEventPins, setGeocodedEventPins] = useState<CockpitEventPin[]>([])
   const [pinOverrides, setPinOverrides] = useState<Record<string, { lat: number; lng: number }>>(
     {},
@@ -90,27 +101,29 @@ export function CockpitPage({ selectedEventId, onSelectEvent }: CockpitPageProps
     nonce: number
   } | null>(null)
   const eventPins = useMemo(() => {
-    const merged = mergeCockpitEventPins(knownEventPins, geocodedEventPins)
+    const visibleIds = new Set(visibleReel.map((row) => row.id))
+    const visibleGeocodedPins = geocodedEventPins.filter((pin) => visibleIds.has(pin.eventId))
+    const merged = mergeCockpitEventPins(knownEventPins, visibleGeocodedPins)
     return merged.map((pin) => {
       const override = pinOverrides[pin.eventId]
       return override ? { ...pin, lat: override.lat, lng: override.lng } : pin
     })
-  }, [knownEventPins, geocodedEventPins, pinOverrides])
+  }, [knownEventPins, geocodedEventPins, visibleReel, pinOverrides])
 
   useEffect(() => {
     if (!mapOpen) return
     let active = true
-    void geocodeCockpitEventPins(reel).then((pins) => {
+    void geocodeCockpitEventPins(visibleReel).then((pins) => {
       if (!active) return
       setGeocodedEventPins(pins)
-      for (const pin of cockpitPinsMissingStoredCoords(reel, pins)) {
+      for (const pin of cockpitPinsMissingStoredCoords(visibleReel, pins)) {
         void saveEventGeocodePin(pin)
       }
     })
     return () => {
       active = false
     }
-  }, [mapOpen, reel])
+  }, [mapOpen, visibleReel])
 
   function clearDeletePrompt() {
     setConfirmDeleteTarget(null)
@@ -192,6 +205,11 @@ export function CockpitPage({ selectedEventId, onSelectEvent }: CockpitPageProps
     setIntroOpen(!hasSeenCockpitIntro(userId))
   }, [userId])
 
+  useEffect(() => {
+    if (!userId) return
+    setMineOnly(readCockpitMineOnly(undefined, userId))
+  }, [userId])
+
   function dismissIntro() {
     if (userId) markCockpitIntroSeen(userId)
     setIntroOpen(false)
@@ -204,7 +222,8 @@ export function CockpitPage({ selectedEventId, onSelectEvent }: CockpitPageProps
         if (!active) return
         setReel(rows)
         setLoadState('ready')
-        if (!selectedEventId && rows[0]) onSelectEvent(rows[0].id)
+        const firstVisible = visibleCockpitReel(rows, userId, mineOnly)[0]
+        if (!selectedEventId && firstVisible) onSelectEvent(firstVisible.id)
       })
       .catch(() => {
         if (active) setLoadState('error')
@@ -279,7 +298,24 @@ export function CockpitPage({ selectedEventId, onSelectEvent }: CockpitPageProps
     const remaining = reel.filter((row) => row.id !== event.id)
     setReel(remaining)
     if (selectedEventId === event.id) {
-      onSelectEvent(remaining[0]?.id)
+      onSelectEvent(visibleCockpitReel(remaining, userId, mineOnly)[0]?.id)
+    }
+  }
+
+  function toggleMineOnly() {
+    const next = !mineOnly
+    setMineOnly(next)
+    writeCockpitMineOnly(next, undefined, userId)
+    if (!next) return
+    const target = selectionWithinVisible(
+      visibleCockpitReel(reel, userId, true).map((row) => row.id),
+      selectedEventId,
+    )
+    if (target === selectedEventId) return
+    if (target) void selectEvent(target)
+    else {
+      setStageEditing(false)
+      onSelectEvent(undefined)
     }
   }
 
@@ -314,7 +350,7 @@ export function CockpitPage({ selectedEventId, onSelectEvent }: CockpitPageProps
       }
       if (action.type === 'select') {
         const next = cockpitNeighborId(
-          reel.map((row) => row.id),
+          visibleReel.map((row) => row.id),
           selectedEventId,
           action.direction,
         )
@@ -328,7 +364,7 @@ export function CockpitPage({ selectedEventId, onSelectEvent }: CockpitPageProps
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [confirmDeleteTarget, deletingId, introOpen, mapOpen, onSelectEvent, reel, selectedEventId])
+  }, [confirmDeleteTarget, deletingId, introOpen, mapOpen, onSelectEvent, reel, selectedEventId, visibleReel])
 
   return (
     <div className="cockpit">
@@ -339,7 +375,7 @@ export function CockpitPage({ selectedEventId, onSelectEvent }: CockpitPageProps
               {formatCockpitClock(now.toISOString())}
             </p>
             {loadState === 'ready' ? (
-              <p className="t-caption text-muted">{cockpitWindowCountLabel(reel.length)}</p>
+              <p className="t-caption text-muted">{cockpitWindowCountLabel(visibleReel.length)}</p>
             ) : null}
           </div>
           <NewEventButtonShell block>
@@ -353,6 +389,19 @@ export function CockpitPage({ selectedEventId, onSelectEvent }: CockpitPageProps
               אירוע חדש
             </Button>
           </NewEventButtonShell>
+          <button
+            type="button"
+            className="fpill fpill--single fpill--toggle cockpit__mine-toggle"
+            aria-pressed={mineOnly}
+            onClick={toggleMineOnly}
+          >
+            {mineOnly ? (
+              <Check size={16} strokeWidth={1.75} aria-hidden="true" />
+            ) : (
+              <User size={16} strokeWidth={1.75} aria-hidden="true" />
+            )}
+            <span className="fpill__value">הצגת האירועים שלי בלבד</span>
+          </button>
         </div>
         {loadState === 'loading' ? (
           <div className="cockpit__reel-body">
@@ -385,9 +434,15 @@ export function CockpitPage({ selectedEventId, onSelectEvent }: CockpitPageProps
               אין אירועים מחמש השעות האחרונות.
             </p>
           </div>
+        ) : visibleReel.length === 0 ? (
+          <div className="cockpit__reel-body">
+            <p className="t-caption text-muted cockpit__reel-empty">
+              אין אירועים שלך מחמש השעות האחרונות.
+            </p>
+          </div>
         ) : (
           <ul className="cockpit__list">
-            {reel.map((event) => {
+            {visibleReel.map((event) => {
               const current = event.id === selectedEventId
               const stamp = cancelledEventStamp(eventStamp(event.status), event.is_cancelled)
               const policeId = event.police_event_id?.trim()

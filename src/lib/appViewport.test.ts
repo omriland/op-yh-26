@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   APP_HEIGHT_VAR,
   KEYBOARD_OPEN_ATTR,
@@ -7,6 +7,7 @@ import {
   bindAppViewportHeight,
   isVirtualKeyboardOpen,
   keyboardCoverPx,
+  nextKeyboardState,
   readAppViewportHeight,
   resetDocumentScroll,
   sheetAboveKeyboard,
@@ -129,6 +130,7 @@ describe('bindAppViewportHeight', () => {
     const unbind = bindAppViewportHeight({
       getVisualHeight: () => 667,
       getLayoutHeight: () => 800,
+      isEditableFocused: () => false,
       applyHeight,
       resetScroll,
       applyKeyboardOpen: () => {},
@@ -170,6 +172,7 @@ describe('bindAppViewportHeight', () => {
       applyHeight: () => {},
       resetScroll: () => {},
       applyKeyboardOpen,
+      isEditableFocused: () => true,
       scrollFocusedField: () => {},
       addWindowListener: () => () => {},
       addVisualViewportListener: (type, listener) => {
@@ -209,6 +212,7 @@ describe('bindAppViewportHeight', () => {
       applyHeight: () => {},
       resetScroll: () => {},
       applyKeyboardOpen: () => {},
+      isEditableFocused: () => true,
       scrollFocusedField,
       addWindowListener: () => () => {},
       addVisualViewportListener: (type, listener) => {
@@ -231,5 +235,110 @@ describe('bindAppViewportHeight', () => {
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+})
+
+describe('nextKeyboardState', () => {
+  it('stays closed on a big drop when no field is focused, and follows the new height', () => {
+    expect(nextKeyboardState({ restingHeight: 800 }, 640, false)).toEqual({
+      open: false,
+      restingHeight: 640,
+    })
+  })
+
+  it('opens on a big drop with a focused field and keeps the resting height', () => {
+    expect(nextKeyboardState({ restingHeight: 800 }, 420, true)).toEqual({
+      open: true,
+      restingHeight: 800,
+    })
+  })
+
+  it('stays closed on a small drop even with a focused field', () => {
+    expect(nextKeyboardState({ restingHeight: 700 }, 640, true)).toEqual({
+      open: false,
+      restingHeight: 640,
+    })
+  })
+
+  it('closes when focus has left while the viewport is still short', () => {
+    expect(nextKeyboardState({ restingHeight: 800 }, 420, false)).toEqual({
+      open: false,
+      restingHeight: 420,
+    })
+  })
+
+  it('stays closed while the resting height is not known yet', () => {
+    expect(nextKeyboardState({ restingHeight: 0 }, 420, true)).toEqual({
+      open: false,
+      restingHeight: 420,
+    })
+  })
+})
+
+describe('bindAppViewportHeight keyboard focus rules', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  function bindWithFocus(initialHeight: number) {
+    const state = { height: initialHeight, focused: false }
+    const applyKeyboardOpen = vi.fn()
+    const windowListeners = new Map<string, () => void>()
+    const vvListeners = new Map<string, () => void>()
+    bindAppViewportHeight({
+      getVisualHeight: () => state.height,
+      getLayoutHeight: () => 800,
+      applyHeight: () => {},
+      resetScroll: () => {},
+      applyKeyboardOpen,
+      isEditableFocused: () => state.focused,
+      scrollFocusedField: () => {},
+      addWindowListener: (type, listener) => {
+        windowListeners.set(type, listener)
+        return () => windowListeners.delete(type)
+      },
+      addVisualViewportListener: (type, listener) => {
+        vvListeners.set(type, listener)
+        return () => vvListeners.delete(type)
+      },
+    })
+    return { state, applyKeyboardOpen, windowListeners, vvListeners }
+  }
+
+  it('keeps the tab bar when browser chrome shrinks the viewport and no field is focused', () => {
+    const { state, applyKeyboardOpen, vvListeners } = bindWithFocus(800)
+    state.height = 640
+    vvListeners.get('resize')?.()
+    expect(applyKeyboardOpen).toHaveBeenLastCalledWith(false)
+  })
+
+  it('recovers when focus leaves without any resize', () => {
+    vi.useFakeTimers()
+    const { state, applyKeyboardOpen, windowListeners, vvListeners } = bindWithFocus(700)
+    state.focused = true
+    state.height = 420
+    vvListeners.get('resize')?.()
+    expect(applyKeyboardOpen).toHaveBeenLastCalledWith(true)
+
+    state.focused = false
+    windowListeners.get('focusout')?.()
+    vi.runAllTimers()
+    expect(applyKeyboardOpen).toHaveBeenLastCalledWith(false)
+  })
+
+  it('moving from one field to the next keeps the keyboard open', () => {
+    vi.useFakeTimers()
+    const { state, applyKeyboardOpen, windowListeners, vvListeners } = bindWithFocus(700)
+    state.focused = true
+    state.height = 420
+    vvListeners.get('resize')?.()
+    expect(applyKeyboardOpen).toHaveBeenLastCalledWith(true)
+
+    applyKeyboardOpen.mockClear()
+    state.focused = false
+    windowListeners.get('focusout')?.()
+    state.focused = true
+    vi.runAllTimers()
+    expect(applyKeyboardOpen).not.toHaveBeenCalledWith(false)
   })
 })
