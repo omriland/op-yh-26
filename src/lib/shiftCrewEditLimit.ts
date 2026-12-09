@@ -6,6 +6,10 @@ const DAY_MS = 24 * 60 * 60 * 1000
 
 const jerusalemDateFormatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' })
 
+export function jerusalemDateOf(moment: Date): string {
+  return jerusalemDateFormatter.format(moment)
+}
+
 function addLimitDaysToDate(dateText: string): string {
   const limitMs = new Date(`${dateText}T00:00:00Z`).getTime() + CREW_EDIT_LIMIT_DAYS * DAY_MS
   return new Date(limitMs).toISOString().slice(0, 10)
@@ -20,5 +24,5 @@ export function crewEditExpired(
     const limitMs = new Date(shift.ends_at).getTime() + CREW_EDIT_LIMIT_DAYS * DAY_MS
     return now.getTime() >= limitMs
   }
-  return jerusalemDateFormatter.format(now) > addLimitDaysToDate(shift.shift_date)
+  return jerusalemDateOf(now) > addLimitDaysToDate(shift.shift_date)
 }

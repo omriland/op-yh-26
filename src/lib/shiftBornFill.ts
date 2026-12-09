@@ -4,6 +4,7 @@ import {
   POLICE_EVENT_ID_DUPLICATE_ERROR,
   type LookupOption,
 } from './eventForm'
+import { SHIFT_CREW_EDIT_EXPIRED_MESSAGE } from './shiftCrewEditLimit'
 import { shiftBornEventTypePatch } from './shiftEventTypeTotals'
 import { fetchEventDetail, type EventDetail } from './events'
 import { buildShiftBornFillRpcParams, followServerLeadWhenUntouched } from './shiftBornFillLead'
@@ -240,11 +241,15 @@ export async function fetchShiftBornFillContext(
 }
 
 /** The RPC's own Hebrew refusals say what to do; show them as they are. */
+/** Raised by the database when the crew's window on a shift has closed. */
+const CREW_WINDOW_CLOSED_MESSAGE = 'חלון התיעוד של המשמרת נסגר.'
+
 export function shiftBornFillErrorMessage(message: string | undefined): string {
   if (message?.includes(STALE_SAVE_MESSAGE)) return STALE_SAVE_MESSAGE
   if (message?.includes(COUNT_DECREASE_BLOCKED)) return COUNT_DECREASE_BLOCKED
   if (message?.includes(SHIFT_BORN_TOO_EARLY)) return SHIFT_BORN_TOO_EARLY
   if (message?.includes(SHIFT_BORN_DONE_LOCKED)) return SHIFT_BORN_DONE_LOCKED
+  if (message?.includes(CREW_WINDOW_CLOSED_MESSAGE)) return SHIFT_CREW_EDIT_EXPIRED_MESSAGE
   if (message?.includes('אין הרשאה')) return 'אין הרשאה'
   if (message?.includes(SHIFT_LEAD_CURRENT_INVALID_ERROR)) return SHIFT_LEAD_CURRENT_INVALID_ERROR
   if (message?.includes(SHIFT_LEAD_INVALID_ERROR)) return SHIFT_LEAD_INVALID_ERROR

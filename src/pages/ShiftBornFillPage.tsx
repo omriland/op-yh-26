@@ -4,7 +4,7 @@ import { useAuth } from '../lib/auth'
 import { jerusalemToday } from '../lib/shifts'
 import { shiftWindowPhase, type ShiftPhase } from '../lib/shiftWindow'
 import { canManageShifts } from '../lib/shiftEditAccess'
-import { crewEditExpired } from '../lib/shiftCrewEditLimit'
+import { crewEditExpired, SHIFT_CREW_EDIT_EXPIRED_MESSAGE } from '../lib/shiftCrewEditLimit'
 import {
   fetchShiftBornFillContext,
   resolveShiftBornStash,
@@ -259,14 +259,17 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
     user && ctx?.event.responders.some((row) => row.responder_id === user.id),
   )
   const beforeShiftDate = ctx ? shiftBornBeforeShiftDate(ctx.event, jerusalemToday()) : false
-  const { readOnly, note: readOnlyNote } = shiftBornFillAccess({
+  const crewWindowClosed = ctx ? eventCrewEditExpired(ctx.event.shift) : false
+  const { readOnly, note: accessNote } = shiftBornFillAccess({
     canManage,
     onCrew: assigned,
     beforeShiftDate,
     done: ctx?.event.status === 'done',
     phase: ctx ? eventShiftPhase(ctx.event.shift) : undefined,
-    crewEditExpired: ctx ? eventCrewEditExpired(ctx.event.shift) : false,
+    crewEditExpired: crewWindowClosed,
   })
+  const readOnlyNote =
+    accessNote ?? (assigned && !canManage && crewWindowClosed ? SHIFT_CREW_EDIT_EXPIRED_MESSAGE : null)
   const canReopen = Boolean(ctx) && canReopenShiftBornEvent({
     canManage,
     onCrew: assigned,
@@ -274,7 +277,8 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
     done: ctx?.event.status === 'done',
     crewEditExpired: ctx ? eventCrewEditExpired(ctx.event.shift) : false,
   })
-  const canWriteMedia = assigned && !ctx?.event.is_cancelled && !beforeShiftDate
+  const canWriteMedia =
+    assigned && !ctx?.event.is_cancelled && !beforeShiftDate && (canManage || !crewWindowClosed)
 
   useEffect(() => {
     if (!draft || loadState !== 'ready' || readOnly) return

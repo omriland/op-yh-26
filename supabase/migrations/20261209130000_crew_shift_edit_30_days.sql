@@ -10,6 +10,15 @@
 -- The deploy's live-shift replay restores the old bodies, so this file must run
 -- last. The next change to any of these functions must start from this file.
 --
+-- Wider window on purpose: create_shift_event, delete_empty_shift_event and
+-- sync_shift_born_events call shift_open_for_crew, so on a shift with hours the
+-- crew can also add or delete an empty event until 30 days after it ends (it was
+-- a short window). The web hides those buttons sooner; the database allows it.
+-- sync_shift_born_events on a shift without hours has no date limit and stays
+-- that way: it only rewrites the empty shift events and their responders.
+-- A phone or a stale form that saves after the limit gets the generic text
+-- 'חלון התיעוד של המשמרת נסגר.' from raise_crew_window_closed.
+--
 -- Untouched: my_current_shift, raise_crew_window_closed, sync_shift_born_events,
 -- create_shift_event, delete_empty_shift_event and every policy.
 -- Idempotent: every statement is create or replace.

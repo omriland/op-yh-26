@@ -1,6 +1,6 @@
 import type { AppRole } from './auth'
 import { canEditShiftByDate } from './shifts'
-import { crewEditExpired, SHIFT_CREW_EDIT_EXPIRED_MESSAGE } from './shiftCrewEditLimit'
+import { crewEditExpired, jerusalemDateOf, SHIFT_CREW_EDIT_EXPIRED_MESSAGE } from './shiftCrewEditLimit'
 import { crewCanEdit, type ShiftPhase } from './shiftWindow'
 
 export function canManageShifts(roles: readonly AppRole[]): boolean {
@@ -23,7 +23,7 @@ export function shiftEditButtonVisible(input: {
   if (crewCanEdit(input.phase)) return false
   return (
     input.viewerAssigned &&
-    canEditShiftByDate(input.shiftDate) &&
+    canEditShiftByDate(input.shiftDate, jerusalemDateOf(input.now)) &&
     !crewEditExpired({ shift_date: input.shiftDate, ends_at: input.endsAt }, input.now)
   )
 }
