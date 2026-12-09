@@ -400,7 +400,7 @@ export function CockpitPage({ selectedEventId, onSelectEvent }: CockpitPageProps
             ) : (
               <User size={16} strokeWidth={1.75} aria-hidden="true" />
             )}
-            <span className="fpill__value">הצגת האירועים שלי בלבד</span>
+            <span className="fpill__value">הראה רק אירועים שלי</span>
           </button>
         </div>
         {loadState === 'loading' ? (
