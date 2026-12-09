@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest'
 import {
   applyPendingGold,
   canSubmitEnrichment,
+  ENRICHMENT_ADD_ERROR,
+  ENRICHMENT_EMPTY_ERROR,
+  ENRICHMENT_IMAGES_CAP_ERROR,
+  ENRICHMENT_IMAGES_MAX,
   enrichmentAuthorLabel,
+  enrichmentSaveError,
+  mapEnrichmentRow,
+  validateEnrichmentDraft,
   enrichmentsHeading,
   formatEnrichmentTimestamp,
   goldToggleLabel,
@@ -20,6 +27,7 @@ function makeEnrichment(overrides: Partial<EventEnrichment> = {}): EventEnrichme
     author_name: 'דנה כהן',
     author_callsign: 'D12',
     body: 'טקסט',
+    image_paths: [],
     is_gold: false,
     created_at: '2026-11-20T10:00:00.000Z',
     ...overrides,
@@ -101,18 +109,112 @@ describe('validateEnrichmentBody', () => {
   })
 })
 
+describe('validateEnrichmentDraft', () => {
+  it('accepts text only, trimmed with plain line breaks', () => {
+    expect(validateEnrichmentDraft('  א\r\nב \n', 0)).toEqual({ ok: true, body: 'א\nב' })
+  })
+
+  it('accepts blank text with one image, with an empty body', () => {
+    expect(validateEnrichmentDraft('  \n ', 1)).toEqual({ ok: true, body: '' })
+  })
+
+  it('accepts text with the maximum of 5 images', () => {
+    expect(ENRICHMENT_IMAGES_MAX).toBe(5)
+    expect(validateEnrichmentDraft('שלום', 5)).toEqual({ ok: true, body: 'שלום' })
+  })
+
+  it('refuses blank text with no images', () => {
+    expect(validateEnrichmentDraft('   ', 0)).toEqual({ ok: false, reason: 'empty' })
+    expect(validateEnrichmentDraft('', 0)).toEqual({ ok: false, reason: 'empty' })
+  })
+
+  it('refuses 6 images, even with text', () => {
+    expect(validateEnrichmentDraft('שלום', 6)).toEqual({ ok: false, reason: 'too_many' })
+    expect(validateEnrichmentDraft('', 6)).toEqual({ ok: false, reason: 'too_many' })
+  })
+})
+
 describe('canSubmitEnrichment', () => {
-  it('is false for empty or whitespace text', () => {
-    expect(canSubmitEnrichment('', false)).toBe(false)
-    expect(canSubmitEnrichment('   \n ', false)).toBe(false)
+  it('is false when busy, even with text and images', () => {
+    expect(canSubmitEnrichment({ text: 'שלום', imageCount: 2, busy: true })).toBe(false)
   })
 
-  it('is false while saving, even with text', () => {
-    expect(canSubmitEnrichment('שלום', true)).toBe(false)
+  it('is false when empty with no images', () => {
+    expect(canSubmitEnrichment({ text: '  \n', imageCount: 0, busy: false })).toBe(false)
   })
 
-  it('is true with text and not saving', () => {
-    expect(canSubmitEnrichment('שלום', false)).toBe(true)
+  it('is true for text only', () => {
+    expect(canSubmitEnrichment({ text: 'שלום', imageCount: 0, busy: false })).toBe(true)
+  })
+
+  it('is true for images only', () => {
+    expect(canSubmitEnrichment({ text: '', imageCount: 1, busy: false })).toBe(true)
+  })
+
+  it('is false for more than 5 images', () => {
+    expect(canSubmitEnrichment({ text: 'שלום', imageCount: 6, busy: false })).toBe(false)
+  })
+})
+
+describe('mapEnrichmentRow', () => {
+  const row = {
+    id: 'e1',
+    event_id: 'ev1',
+    author_id: 'u1',
+    author_name: 'דנה כהן',
+    author_callsign: 'D12',
+    body: 'טקסט',
+    is_gold: true,
+    created_at: '2026-11-20T10:00:00.000Z',
+  }
+
+  it('turns a null image_paths into an empty list', () => {
+    expect(mapEnrichmentRow({ ...row, image_paths: null }).image_paths).toEqual([])
+  })
+
+  it('turns a missing image_paths (old server) into an empty list', () => {
+    expect(mapEnrichmentRow(row).image_paths).toEqual([])
+  })
+
+  it('keeps the order of the paths', () => {
+    expect(mapEnrichmentRow({ ...row, image_paths: ['c', 'a', 'b'] }).image_paths).toEqual([
+      'c',
+      'a',
+      'b',
+    ])
+  })
+
+  it('drops entries that are not strings', () => {
+    expect(mapEnrichmentRow({ ...row, image_paths: ['a', null, 3, 'b'] }).image_paths).toEqual([
+      'a',
+      'b',
+    ])
+  })
+
+  it('leaves the other fields unchanged', () => {
+    expect(mapEnrichmentRow({ ...row, image_paths: ['a'] })).toEqual({ ...row, image_paths: ['a'] })
+  })
+})
+
+describe('enrichmentSaveError', () => {
+  it('maps too_many_images to the cap text', () => {
+    expect(enrichmentSaveError('too_many_images')).toBe(ENRICHMENT_IMAGES_CAP_ERROR)
+  })
+
+  it('maps enrichment_empty to the empty text', () => {
+    expect(enrichmentSaveError('enrichment_empty')).toBe(ENRICHMENT_EMPTY_ERROR)
+  })
+
+  it('maps anything else to the general error', () => {
+    expect(enrichmentSaveError('image_not_found')).toBe(ENRICHMENT_ADD_ERROR)
+    expect(enrichmentSaveError('boom')).toBe(ENRICHMENT_ADD_ERROR)
+    expect(enrichmentSaveError('')).toBe(ENRICHMENT_ADD_ERROR)
+  })
+
+  it('uses the agreed Hebrew texts', () => {
+    expect(ENRICHMENT_EMPTY_ERROR).toBe('כתבו טקסט או צרפו תמונה.')
+    expect(ENRICHMENT_IMAGES_CAP_ERROR).toBe('ניתן לצרף עד 5 תמונות להעשרה.')
+    expect(ENRICHMENT_ADD_ERROR).toBe('ההעשרה לא נשמרה. הטקסט והתמונות נשארו, נסו שוב.')
   })
 })
 
