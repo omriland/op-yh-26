@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronRight, FileWarning } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { jerusalemToday } from '../lib/shifts'
-import { shiftWindowPhase, type ShiftPhase } from '../lib/shiftWindow'
+import { isShiftEventWindowOpen, shiftWindowPhase, type ShiftPhase } from '../lib/shiftWindow'
 import { canManageShifts } from '../lib/shiftEditAccess'
 import { crewEditExpired, SHIFT_CREW_EDIT_EXPIRED_MESSAGE } from '../lib/shiftCrewEditLimit'
 import {
@@ -20,6 +20,7 @@ import {
   lastSavedByLabel,
   SHIFT_BORN_CHIP,
   canReopenShiftBornEvent,
+  shiftBornMediaWritable,
   shiftBornBeforeShiftDate,
   shiftBornFillAccess,
 } from '../lib/shiftBornEvents'
@@ -92,6 +93,14 @@ function eventShiftPhase(
   shift: { starts_at?: string | null; ends_at?: string | null } | null,
 ): ShiftPhase {
   return shiftWindowPhase(
+    { starts_at: shift?.starts_at ?? null, ends_at: shift?.ends_at ?? null },
+    new Date(),
+  )
+}
+function eventWindowOpenNow(
+  shift: { starts_at?: string | null; ends_at?: string | null } | null,
+): boolean {
+  return isShiftEventWindowOpen(
     { starts_at: shift?.starts_at ?? null, ends_at: shift?.ends_at ?? null },
     new Date(),
   )
@@ -217,6 +226,7 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
           done: next.event.status === 'done',
           phase: eventShiftPhase(next.event.shift),
           crewEditExpired: eventCrewEditExpired(next.event.shift),
+          eventWindowOpen: eventWindowOpenNow(next.event.shift),
         }).readOnly
         const resolved = resolveShiftBornStash(next, nextReadOnly ? null : (stashed?.draft ?? null))
         setDraft(resolved.draft)
@@ -267,6 +277,7 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
     done: ctx?.event.status === 'done',
     phase: ctx ? eventShiftPhase(ctx.event.shift) : undefined,
     crewEditExpired: crewWindowClosed,
+    eventWindowOpen: ctx ? eventWindowOpenNow(ctx.event.shift) : false,
   })
   const readOnlyNote =
     accessNote ?? (assigned && !canManage && crewWindowClosed ? SHIFT_CREW_EDIT_EXPIRED_MESSAGE : null)
@@ -276,9 +287,17 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
     phase: ctx ? eventShiftPhase(ctx.event.shift) : 'legacy',
     done: ctx?.event.status === 'done',
     crewEditExpired: ctx ? eventCrewEditExpired(ctx.event.shift) : false,
+    eventWindowOpen: ctx ? eventWindowOpenNow(ctx.event.shift) : false,
   })
-  const canWriteMedia =
-    assigned && !ctx?.event.is_cancelled && !beforeShiftDate && (canManage || !crewWindowClosed)
+  const canWriteMedia = shiftBornMediaWritable({
+    assigned,
+    cancelled: Boolean(ctx?.event.is_cancelled),
+    canManage,
+    crewEditExpired: crewWindowClosed,
+    hasHours: Boolean(ctx?.event.shift?.starts_at && ctx.event.shift.ends_at),
+    eventWindowOpen: ctx ? eventWindowOpenNow(ctx.event.shift) : false,
+    beforeShiftDate,
+  })
 
   useEffect(() => {
     if (!draft || loadState !== 'ready' || readOnly) return

@@ -53,6 +53,7 @@ on:
       - "supabase/migrations/20261209150000_event_enrichment_images.sql"
       - "supabase/migrations/20261209130100_personal_car_odometer_admin_only.sql"
       - "supabase/migrations/20261209130000_crew_shift_edit_30_days.sql"
+      - "supabase/migrations/20261210120000_shift_event_window.sql"
       - "supabase/migrations/20261209120000_super_admin_shift_access.sql"
       - "supabase/migrations/20261209140000_events_district_from_shift_vehicle.sql"
       - "supabase/migrations/20261209140100_vehicle_kinds_heavy_truck_order.sql"
@@ -424,6 +425,15 @@ jobs:
         run: |
           supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
             -f supabase/migrations/20261209130000_crew_shift_edit_30_days.sql
+      - name: Apply shift event window
+        # Must stay after "Apply crew 30-day shift edit limit": it recreates
+        # shift_open_for_crew and create_shift_event from that file's bodies.
+        if: ${{ !cancelled() && steps.creds.outputs.present == 'true' }}
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
+            -f supabase/migrations/20261210120000_shift_event_window.sql
       - name: Apply private-car odometer guard
         # No replay touches this function or trigger, so the order against the
         # replays does not matter. It stays after the crew 30-day step.

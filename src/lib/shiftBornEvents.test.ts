@@ -5,6 +5,7 @@ import {
   SHIFT_BORN_TOO_EARLY,
   SHIFT_BORN_TYPE_MARK,
   canReopenShiftBornEvent,
+  shiftBornMediaWritable,
   STALE_SAVE_MESSAGE,
   eventLeadDisplayName,
   eventTypeName,
@@ -224,6 +225,21 @@ describe('shiftBornFillAccess on a shift with hours', () => {
     }
   })
 
+  it('keeps a planned shift read-only for crew until the new-event window opens', () => {
+    expect(shiftBornFillAccess({ ...base, phase: 'planned' }).readOnly).toBe(true)
+    expect(shiftBornFillAccess({ ...base, phase: 'planned', eventWindowOpen: false }).readOnly).toBe(true)
+  })
+
+  it('lets crew fill a planned shift once the new-event window is open', () => {
+    expect(shiftBornFillAccess({ ...base, phase: 'planned', eventWindowOpen: true }).readOnly).toBe(false)
+  })
+
+  it('does not let the open window override an expired crew limit', () => {
+    expect(
+      shiftBornFillAccess({ ...base, phase: 'planned', eventWindowOpen: true, crewEditExpired: true }).readOnly,
+    ).toBe(true)
+  })
+
   it('keeps crew editing after the 48 hours while the 30 days are not over', () => {
     expect(shiftBornFillAccess({ ...base, phase: 'closed' }).readOnly).toBe(false)
     expect(shiftBornFillAccess({ ...base, phase: 'closed', done: true }).readOnly).toBe(false)
@@ -291,6 +307,11 @@ describe('canReopenShiftBornEvent', () => {
     expect(canReopenShiftBornEvent({ ...doneCrew, phase: 'legacy' })).toBe(false)
   })
 
+  it('offers reopen to crew in the 30 minutes before the start, when the event window is open', () => {
+    expect(canReopenShiftBornEvent({ ...doneCrew, phase: 'planned', eventWindowOpen: true })).toBe(true)
+    expect(canReopenShiftBornEvent({ ...doneCrew, phase: 'planned', eventWindowOpen: false })).toBe(false)
+  })
+
   it('does not offer reopen on an event that is not done', () => {
     expect(canReopenShiftBornEvent({ ...doneCrew, done: false })).toBe(false)
   })
@@ -301,5 +322,38 @@ describe('canReopenShiftBornEvent', () => {
 
   it('always offers reopen to leads and admins on a done event', () => {
     expect(canReopenShiftBornEvent({ ...doneCrew, canManage: true, phase: 'closed', crewEditExpired: true })).toBe(true)
+  })
+})
+
+describe('shiftBornMediaWritable', () => {
+  const base = {
+    assigned: true,
+    cancelled: false,
+    canManage: false,
+    crewEditExpired: false,
+    hasHours: true,
+    eventWindowOpen: true,
+    beforeShiftDate: true,
+  }
+
+  it('on a shift with hours follows the event window, even the day before the shift date', () => {
+    expect(shiftBornMediaWritable(base)).toBe(true)
+    expect(shiftBornMediaWritable({ ...base, eventWindowOpen: false, beforeShiftDate: false })).toBe(false)
+  })
+
+  it('on a shift without hours keeps the shift-date rule', () => {
+    const legacy = { ...base, hasHours: false, eventWindowOpen: false }
+    expect(shiftBornMediaWritable({ ...legacy, beforeShiftDate: true })).toBe(false)
+    expect(shiftBornMediaWritable({ ...legacy, beforeShiftDate: false })).toBe(true)
+  })
+
+  it('refuses people off the crew and cancelled events', () => {
+    expect(shiftBornMediaWritable({ ...base, assigned: false })).toBe(false)
+    expect(shiftBornMediaWritable({ ...base, cancelled: true })).toBe(false)
+  })
+
+  it('refuses crew after their edit time is over, but not leads and admins', () => {
+    expect(shiftBornMediaWritable({ ...base, crewEditExpired: true })).toBe(false)
+    expect(shiftBornMediaWritable({ ...base, crewEditExpired: true, canManage: true })).toBe(true)
   })
 })

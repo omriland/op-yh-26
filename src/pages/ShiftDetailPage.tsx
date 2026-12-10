@@ -28,7 +28,7 @@ import { Ledger, LedgerRow } from '../components/ui/Ledger'
 import { Skeleton } from '../components/ui/Skeleton'
 import { StampChip } from '../components/ui/StampChip'
 import { ON_SITE_PATROL_LABEL } from '../lib/onSitePatrol'
-import { crewCanEdit, shiftWindowPhase, type ShiftPhase } from '../lib/shiftWindow'
+import { canCreateShiftEvent, crewCanEdit, shiftWindowPhase, type ShiftPhase } from '../lib/shiftWindow'
 import { canDeleteShiftEvent } from '../lib/currentShift'
 import { isShiftBornEventEmpty } from '../lib/shiftBornEvents'
 import { supabase } from '../lib/supabase'
@@ -164,7 +164,7 @@ function LiveShiftScreen({
                 isEmpty &&
                 canDeleteShiftEvent({
                   canManage,
-                  phase,
+                  canCreateEvent,
                   empty: isEmpty,
                   done: event.status === 'done',
                 })
@@ -352,7 +352,18 @@ export function ShiftDetailPage({
     endsAt: shift.ends_at,
     now,
   })
-  const canCreateEvent = canManage || isAdmin || (viewerAssigned && crewCanEdit(phase))
+  const canCreateEvent = canCreateShiftEvent({
+    canManage,
+    isAdmin,
+    viewerAssigned,
+    shift,
+    now,
+  })
+
+  function askDeleteShiftEvent(eventId: string) {
+    setEventDeleteError(null)
+    setEventToDelete(eventId)
+  }
 
   async function confirmDeleteShiftEvent() {
     if (!eventToDelete) return
@@ -396,6 +407,38 @@ export function ShiftDetailPage({
     onDeleted()
   }
 
+  const eventDeleteDialog = (
+    <AlertDialog
+      open={eventToDelete !== null}
+      status="danger"
+      title="למחוק את האירוע?"
+      busy={deleting}
+      onClose={() => !deleting && setEventToDelete(null)}
+      footer={
+        <>
+          <Button
+            variant="destructive"
+            loading={deleting}
+            loadingLabel="מוחק…"
+            onClick={() => void confirmDeleteShiftEvent()}
+          >
+            מחיקה
+          </Button>
+          <Button variant="secondary" disabled={deleting} onClick={() => setEventToDelete(null)}>
+            ביטול
+          </Button>
+        </>
+      }
+    >
+      <p className="t-body">האירוע עוד ריק, ולכן אפשר למחוק אותו.</p>
+      {eventDeleteError ? (
+        <p className="t-body" role="alert">
+          {eventDeleteError}
+        </p>
+      ) : null}
+    </AlertDialog>
+  )
+
   if (isLive) {
     return (
       <div>
@@ -411,10 +454,7 @@ export function ShiftDetailPage({
           onEdit={onEdit}
           onNewEvent={() => setNewEventOpen(true)}
           onOpenEvent={onOpenEvent}
-          onAskDelete={(eventId) => {
-            setEventDeleteError(null)
-            setEventToDelete(eventId)
-          }}
+          onAskDelete={askDeleteShiftEvent}
         />
         <NewShiftEventSheet
           open={newEventOpen}
@@ -425,35 +465,7 @@ export function ShiftDetailPage({
             onOpenEvent?.(eventId)
           }}
         />
-        <AlertDialog
-          open={eventToDelete !== null}
-          status="danger"
-          title="למחוק את האירוע?"
-          busy={deleting}
-          onClose={() => !deleting && setEventToDelete(null)}
-          footer={
-            <>
-              <Button
-                variant="destructive"
-                loading={deleting}
-                loadingLabel="מוחק…"
-                onClick={() => void confirmDeleteShiftEvent()}
-              >
-                מחיקה
-              </Button>
-              <Button variant="secondary" disabled={deleting} onClick={() => setEventToDelete(null)}>
-                ביטול
-              </Button>
-            </>
-          }
-        >
-          <p className="t-body">האירוע עוד ריק, ולכן אפשר למחוק אותו.</p>
-          {eventDeleteError ? (
-            <p className="t-body" role="alert">
-              {eventDeleteError}
-            </p>
-          ) : null}
-        </AlertDialog>
+        {eventDeleteDialog}
       </div>
     )
   }
@@ -510,6 +522,12 @@ export function ShiftDetailPage({
             </>
           ) : null}
         </div>
+      ) : null}
+
+      {canCreateEvent ? (
+        <Button block onClick={() => setNewEventOpen(true)}>
+          אירוע חדש
+        </Button>
       ) : null}
 
       <div className="detail__grid">
@@ -594,8 +612,17 @@ export function ShiftDetailPage({
             ) : (
               <ul className="stack-3">
                 {bornEvents.map((event) => {
-                  const stamp = shiftBornFillStamp(bornSnapshot(event))
+                  const snapshot = bornSnapshot(event)
+                  const stamp = shiftBornFillStamp(snapshot)
                   const savedBy = lastSavedByLabel(event.last_saved?.full_name)
+                  const mayDelete =
+                    isShiftBornEventEmpty(snapshot) &&
+                    canDeleteShiftEvent({
+                      canManage: canManage || isAdmin,
+                      canCreateEvent,
+                      empty: true,
+                      done: event.status === 'done',
+                    })
                   return (
                     <li key={event.id}>
                       <button
@@ -617,6 +644,11 @@ export function ShiftDetailPage({
                           {savedBy ? ` · ${savedBy}` : ''}
                         </span>
                       </button>
+                      {mayDelete ? (
+                        <Button variant="ghost" onClick={() => askDeleteShiftEvent(event.id)}>
+                          מחיקה
+                        </Button>
+                      ) : null}
                     </li>
                   )
                 })}
@@ -641,6 +673,18 @@ export function ShiftDetailPage({
           </div>
         </section>
       </div>
+
+      <NewShiftEventSheet
+        open={newEventOpen}
+        shiftId={shiftId}
+        onClose={() => setNewEventOpen(false)}
+        onCreated={(eventId) => {
+          setNewEventOpen(false)
+          onOpenEvent?.(eventId)
+        }}
+      />
+
+      {eventDeleteDialog}
 
       <AlertDialog
         open={confirmDelete}

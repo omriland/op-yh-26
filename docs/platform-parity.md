@@ -137,6 +137,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 | My shifts (המשמרות שלי) | responder | ✅ | ✅ | ✅ | |
 | Shift hours with overlap checks | shift lead | ✅ | ❌ | ❌ | Web 2026-11-22 |
 | Live shift screen, crew completes events | crew | ✅ | ❌ | ❌ | Web 2026-11-22 |
+| אירוע חדש inside a shift: from 30 minutes before the start until 30 days after the end | crew, shift lead, admin | ✅ | ❌ | ❌ | Web and database 2026-12-10. The same window for everyone; the server refuses outside it. A shift without hours never offers it, and shifts made on the phones have no hours. |
 | Delete an empty event on the shift you are on | crew | ✅ | ❌ | ❌ | Web 2026-12-02. A shift lead on the crew can delete it even when they are not that shift's lead. A filled event stays. |
 | Shift-born events: shared crew report | crew | ✅ | ✅ | ❌ | Android 0.3.51; iPhone only lists them |
 | Crew enters shift odometer | crew | ✅ | ✅ | ❌ | On a private-car shift only admin and super admin set kilometres (web and database, 2026-12-09). Android's kilometre sheet still shows for others and fails with its generic save-failed text until a release hides it. iPhone writes no shift kilometres. |
@@ -218,6 +219,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 
 ## Change log
 
+- 2026-12-10: web and database: אירוע חדש inside a shift shows from 30 minutes before the start until 30 days after the end (it was start until 48 hours after), for crew, shift leads and admins alike, and the server refuses outside that window, managers included. Crew can also edit their shift and its events from 30 minutes before the start. Android and iPhone have no live shift screen and do not call the changed functions; they create shifts without hours, so those shifts never offer it.
 - 2026-12-09: web: the sign-in screen no longer shows the Android app download box on Android phones; the /android download page stays. On a narrow event form, סוג אירוע and מספר אירוע stack when the אירוע יחידתי toggle is shown, so it no longer spills out. The Android and iPhone apps are not affected.
 - 2026-12-09: web and database: on private-car shifts only admin and super admin set kilometres; a database trigger refuses everyone else, shift leads included, and kilometres already saved stay. Android's kilometre sheet still shows for others and fails with its generic save-failed text until a release hides it. iPhone writes no shift kilometres.
 - 2026-12-09: web and database: a volunteer edits their shift, its kilometres and its events until 30 days after the shift ends (end of the shift date for a shift without hours), then sees the 30-day message. Android and iPhone do not show the 30-day message; the server refuses their save after the limit and they show their usual no-permission text.

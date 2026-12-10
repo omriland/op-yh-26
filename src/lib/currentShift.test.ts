@@ -83,11 +83,10 @@ describe('showBar', () => {
 })
 
 describe('canDeleteShiftEvent', () => {
-  const openCrewEmpty = { canManage: false, phase: 'active', empty: true, done: false } as const
+  const openCrewEmpty = { canManage: false, canCreateEvent: true, empty: true, done: false } as const
 
-  it('lets crew delete an empty, not-done event while the window is open', () => {
+  it('lets crew delete an empty, not-done event while they may open events', () => {
     expect(canDeleteShiftEvent(openCrewEmpty)).toBe(true)
-    expect(canDeleteShiftEvent({ ...openCrewEmpty, phase: 'finishing' })).toBe(true)
   })
 
   it('refuses crew a filled event', () => {
@@ -98,19 +97,20 @@ describe('canDeleteShiftEvent', () => {
     expect(canDeleteShiftEvent({ ...openCrewEmpty, done: true })).toBe(false)
   })
 
-  it('refuses crew once the window is closed', () => {
-    expect(canDeleteShiftEvent({ ...openCrewEmpty, phase: 'closed' })).toBe(false)
+  it('refuses crew when the event window is not open for them', () => {
+    expect(canDeleteShiftEvent({ ...openCrewEmpty, canCreateEvent: false })).toBe(false)
   })
 
-  it('refuses crew before the shift starts and on a shift without hours', () => {
-    expect(canDeleteShiftEvent({ ...openCrewEmpty, phase: 'planned' })).toBe(false)
-    expect(canDeleteShiftEvent({ ...openCrewEmpty, phase: 'legacy' })).toBe(false)
+  it('allows leads and admins inside the window', () => {
+    expect(
+      canDeleteShiftEvent({ canManage: true, canCreateEvent: true, empty: false, done: true }),
+    ).toBe(true)
   })
 
-  it('always allows leads and admins', () => {
-    for (const phase of ['active', 'finishing', 'closed', 'planned'] as const) {
-      expect(canDeleteShiftEvent({ canManage: true, phase, empty: false, done: true })).toBe(true)
-    }
+  it('refuses leads and admins outside the window', () => {
+    expect(
+      canDeleteShiftEvent({ canManage: true, canCreateEvent: false, empty: true, done: false }),
+    ).toBe(false)
   })
 })
 
