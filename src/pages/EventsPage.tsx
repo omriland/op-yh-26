@@ -1163,6 +1163,7 @@ function mineFillLabel(
       location: event.location,
       road_id: event.road?.name,
       treated_count: event.shared_treated?.length ?? 0,
+      is_cancelled: event.is_cancelled,
     })
   }
   const mine = event.responders.find((row) => row.responder_id === userId)

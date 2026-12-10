@@ -71,6 +71,7 @@ function cardStamp(event: EventListItem, userId?: string): StampDescriptor {
         location: event.location,
         road_id: event.road?.name,
         treated_count: event.shared_treated?.length ?? 0,
+        is_cancelled: event.is_cancelled,
       }),
       missingKm,
     )

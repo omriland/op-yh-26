@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { eventMissingLeadDoneDetails } from './eventStatus'
-import { SHIFT_BORN_DONE_LOCKED, SHIFT_BORN_TOO_EARLY, STALE_SAVE_MESSAGE } from './shiftBornEvents'
+import {
+  SHIFT_BORN_CANCELLED_LOCKED,
+  SHIFT_BORN_DONE_LOCKED, SHIFT_BORN_TOO_EARLY,
+  STALE_SAVE_MESSAGE,
+} from './shiftBornEvents'
 import {
   emptyShiftBornFillDraft,
   shiftBornCompleteErrors,
@@ -118,6 +122,10 @@ describe('shiftBornFillErrorMessage', () => {
     expect(shiftBornFillErrorMessage(SHIFT_BORN_DONE_LOCKED)).toBe(SHIFT_BORN_DONE_LOCKED)
     expect(shiftBornFillErrorMessage(STALE_SAVE_MESSAGE)).toBe(STALE_SAVE_MESSAGE)
     expect(shiftBornFillErrorMessage('אין הרשאה')).toBe('אין הרשאה')
+  })
+
+  it('explains a refused save on a cancelled event', () => {
+    expect(shiftBornFillErrorMessage('P0001: event_cancelled')).toBe(SHIFT_BORN_CANCELLED_LOCKED)
   })
 
   it('falls back to the connection message for anything else', () => {

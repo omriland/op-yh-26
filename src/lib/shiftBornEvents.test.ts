@@ -320,6 +320,11 @@ describe('canReopenShiftBornEvent', () => {
     crewEditExpired: false,
   } as const
 
+  it('never offers reopen on a cancelled event, even to leads and admins', () => {
+    expect(canReopenShiftBornEvent({ ...doneCrew, cancelled: true })).toBe(false)
+    expect(canReopenShiftBornEvent({ ...doneCrew, canManage: true, cancelled: true })).toBe(false)
+  })
+
   it('offers reopen to crew on a done event inside the window', () => {
     expect(canReopenShiftBornEvent(doneCrew)).toBe(true)
     expect(canReopenShiftBornEvent({ ...doneCrew, phase: 'finishing' })).toBe(true)

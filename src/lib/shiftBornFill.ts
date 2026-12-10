@@ -13,6 +13,7 @@ import {
   COUNT_DECREASE_BLOCKED,
   SHIFT_BORN_DONE_LOCKED,
   SHIFT_BORN_TOO_EARLY,
+  SHIFT_BORN_CANCELLED_LOCKED,
   STALE_SAVE_MESSAGE,
 } from './shiftBornEvents'
 import type { EventStatus } from './status'
@@ -250,6 +251,7 @@ export function shiftBornFillErrorMessage(message: string | undefined): string {
   if (message?.includes(SHIFT_BORN_TOO_EARLY)) return SHIFT_BORN_TOO_EARLY
   if (message?.includes(SHIFT_BORN_DONE_LOCKED)) return SHIFT_BORN_DONE_LOCKED
   if (message?.includes(CREW_WINDOW_CLOSED_MESSAGE)) return SHIFT_CREW_EDIT_EXPIRED_MESSAGE
+  if (message?.includes('event_cancelled')) return SHIFT_BORN_CANCELLED_LOCKED
   if (message?.includes('אין הרשאה')) return 'אין הרשאה'
   if (message?.includes(SHIFT_LEAD_CURRENT_INVALID_ERROR)) return SHIFT_LEAD_CURRENT_INVALID_ERROR
   if (message?.includes(SHIFT_LEAD_INVALID_ERROR)) return SHIFT_LEAD_INVALID_ERROR

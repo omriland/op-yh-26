@@ -19,6 +19,7 @@ import {
 import {
   lastSavedByLabel,
   SHIFT_BORN_CHIP,
+  SHIFT_BORN_CANCELLED_LOCKED,
   canReopenShiftBornEvent,
   shiftBornMediaWritable,
   shiftBornBeforeShiftDate,
@@ -288,6 +289,7 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
     done: ctx?.event.status === 'done',
     crewEditExpired: ctx ? eventCrewEditExpired(ctx.event.shift) : false,
     eventWindowOpen: ctx ? eventWindowOpenNow(ctx.event.shift) : false,
+    cancelled: Boolean(ctx?.event.is_cancelled),
   })
   const canWriteMedia = shiftBornMediaWritable({
     assigned,
@@ -714,6 +716,12 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
             <StampChip label={SHIFT_BORN_CHIP} tone="draft" />
           </div>
         </div>
+
+        {ctx.event.is_cancelled ? (
+          <p className="banner banner--info t-body" role="status">
+            {SHIFT_BORN_CANCELLED_LOCKED}
+          </p>
+        ) : null}
 
         {readOnlyNote ? (
           <p className="banner banner--info t-body" role="status">

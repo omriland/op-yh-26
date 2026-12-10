@@ -10,6 +10,8 @@ export const NO_POLICE_EVENT_ID = 'ללא מספר'
 /** Raised by save_shift_born_event_fill; also shown up front on the read-only report. */
 export const SHIFT_BORN_TOO_EARLY = 'ניתן לתעד החל מתאריך המשמרת.'
 export const SHIFT_BORN_DONE_LOCKED = 'התיעוד כבר הושלם. רק אחמ״ש יכול לערוך.'
+/** Raised by save_shift_born_event_fill when a cancelled event gets treated vehicles or is reopened. */
+export const SHIFT_BORN_CANCELLED_LOCKED = 'האירוע סומן כבוטל, ולכן אי אפשר להוסיף בו רכבים שטופלו או לפתוח אותו מחדש.'
 
 export type EventOrigin = 'manual' | 'shift'
 
@@ -136,8 +138,10 @@ export function canReopenShiftBornEvent(input: {
   crewEditExpired: boolean
   /** The shift's new-event window is open now: crew may reopen in the 30 minutes before the start. */
   eventWindowOpen?: boolean
+  /** A cancelled event stays cancelled: the database refuses to reopen it. */
+  cancelled?: boolean
 }): boolean {
-  if (!input.done) return false
+  if (!input.done || input.cancelled) return false
   if (input.phase === 'legacy') return false
   if (input.canManage) return true
   const tooEarly = input.phase === 'planned' && !input.eventWindowOpen
