@@ -4,7 +4,7 @@ import {
   ENRICHMENT_IMAGES_MAX,
   enrichmentSaveError,
 } from './eventEnrichments'
-import { EVENT_MEDIA_HEIC_FAIL, EVENT_MEDIA_NETWORK } from './eventMedia'
+import { EVENT_MEDIA_COMPRESS_FAIL, EVENT_MEDIA_HEIC_FAIL, EVENT_MEDIA_NETWORK } from './eventMedia'
 import { heicToJpegFile, isHeicFile } from './heicImage'
 import { supabase } from './supabase'
 
@@ -73,6 +73,26 @@ export async function prepareEnrichmentImage(
   const compressed = await deps.compress(source)
   if (!compressed.ok) return { ok: false, error: compressed.error }
   return { ok: true, blob: compressed.blob }
+}
+
+/**
+ * Prepares the picked files side by side and returns their results in the order
+ * they were picked, so the images keep that order (HEIC converts slowest). A file
+ * whose preparation throws gets the image error: nothing was sent yet.
+ */
+export async function prepareEnrichmentImages(
+  files: File[],
+  deps: PrepareDeps = defaultPrepareDeps,
+): Promise<PreparedEnrichmentImage[]> {
+  return Promise.all(files.map((file) => prepareOneSafely(file, deps)))
+}
+
+async function prepareOneSafely(file: File, deps: PrepareDeps): Promise<PreparedEnrichmentImage> {
+  try {
+    return await prepareEnrichmentImage(file, deps)
+  } catch {
+    return { ok: false, error: EVENT_MEDIA_COMPRESS_FAIL }
+  }
 }
 
 export function enrichmentImageStoragePath(eventId: string, imageId: string): string {

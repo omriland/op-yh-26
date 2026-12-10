@@ -50,7 +50,7 @@ the scripts).
 | event_responders | event_responders_select, _lead_admin_insert/update/delete, _self_update | Restrictive on event; link guard |
 | event_media | event_media_select/insert/update/delete | Restrictive on event |
 | event_enrichments | event_enrichments_select/insert | Restrictive on event (`event_enrichments_app_review_demo_scope`) |
-| event_enrichment_images | Read through list_event_enrichments; clients cannot insert or delete | Rows are written only by add_event_enrichment, which applies the demo scope |
+| event_enrichment_images | event_enrichment_images_select (people who can see the event); clients cannot insert or delete | Covered through event_enrichments' restrictive demo scope; rows are written only by add_event_enrichment, which applies it |
 | event_media_plates | event_media_plates_select/insert/delete | Covered through event_media: every policy requires a visible event_media row, and that subquery runs under event_media's RLS (tested) |
 | event_treated_plates | treated_plates_select, treated_plates_event_write, treated_plates_responder_write | Restrictive on event or assignment |
 | event_treated_vehicles | treated_vehicles_select, treated_vehicles_event_select, _lead_admin_insert/update/delete | Restrictive on event or assignment |

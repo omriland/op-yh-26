@@ -15,7 +15,7 @@ import {
   ENRICHMENT_IMAGE_BAD_TYPE,
   enrichmentImageFileInputAttributes,
   pickEnrichmentImageFiles,
-  prepareEnrichmentImage,
+  prepareEnrichmentImages,
   sendEnrichment,
   type SendEnrichmentResult,
 } from '../../lib/enrichmentImages'
@@ -72,38 +72,28 @@ export function EnrichmentComposer({
   const busy = saving || preparing > 0
   const capReached = images.length + preparing >= ENRICHMENT_IMAGES_MAX
 
-  async function prepareOne(file: File) {
-    const prepared = await prepareEnrichmentImage(file)
-    if (unmountedRef.current) return
-    if (!prepared.ok) {
-      show(prepared.error, 'alert')
-      return
-    }
-    const image = {
-      key: crypto.randomUUID(),
-      blob: prepared.blob,
-      previewUrl: URL.createObjectURL(prepared.blob),
-    }
-    setImages((current) => [...current, image])
-  }
-
   async function addFiles(files: File[]) {
     const picked = pickEnrichmentImageFiles(files, images.length + preparing)
     if (picked.unsupported > 0) show(ENRICHMENT_IMAGE_BAD_TYPE, 'alert')
     if (picked.overCap > 0) show(ENRICHMENT_IMAGES_CAP_ERROR, 'alert')
     if (picked.accepted.length === 0) return
     setPreparing((count) => count + picked.accepted.length)
-    await Promise.all(
-      picked.accepted.map(async (file) => {
-        try {
-          await prepareOne(file)
-        } catch {
-          show(ENRICHMENT_ADD_ERROR, 'alert')
-        } finally {
-          setPreparing((count) => count - 1)
-        }
-      }),
-    )
+    const results = await prepareEnrichmentImages(picked.accepted)
+    if (unmountedRef.current) return
+    setPreparing((count) => count - picked.accepted.length)
+    const added: ComposerImage[] = []
+    for (const result of results) {
+      if (!result.ok) {
+        show(result.error, 'alert')
+        continue
+      }
+      added.push({
+        key: crypto.randomUUID(),
+        blob: result.blob,
+        previewUrl: URL.createObjectURL(result.blob),
+      })
+    }
+    if (added.length > 0) setImages((current) => [...current, ...added])
   }
 
   function onPick(event: ChangeEvent<HTMLInputElement>) {

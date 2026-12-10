@@ -6,13 +6,14 @@ import {
   ENRICHMENT_IMAGES_CAP_ERROR,
   ENRICHMENT_IMAGES_MAX,
 } from './eventEnrichments'
-import { EVENT_MEDIA_HEIC_FAIL, EVENT_MEDIA_NETWORK } from './eventMedia'
+import { EVENT_MEDIA_COMPRESS_FAIL, EVENT_MEDIA_HEIC_FAIL, EVENT_MEDIA_NETWORK } from './eventMedia'
 import {
   ENRICHMENT_IMAGE_MAX_BYTES,
   enrichmentImageFileInputAttributes,
   enrichmentImageStoragePath,
   pickEnrichmentImageFiles,
   prepareEnrichmentImage,
+  prepareEnrichmentImages,
   sendEnrichment,
   uploadEnrichmentImages,
 } from './enrichmentImages'
@@ -112,6 +113,46 @@ describe('constants against the migration', () => {
     const match = MIGRATION.match(/position smallint not null check \(position between 0 and (\d+)\)/)
     expect(match).not.toBeNull()
     expect(ENRICHMENT_IMAGES_MAX).toBe(Number(match![1]) + 1)
+  })
+})
+
+describe('prepareEnrichmentImages', () => {
+  const first = new File(['1'], 'first.heic', { type: 'image/heic' })
+  const second = new File(['2'], 'second.jpg', { type: 'image/jpeg' })
+
+  it('returns the results in the order the files were picked, not the order they finish', async () => {
+    const slowConverted = new File(['c'], 'first.jpg', { type: 'image/jpeg' })
+    let finishSlow: (file: File) => void = () => {}
+    const convertHeic = vi.fn(
+      () => new Promise<File | null>((resolve) => { finishSlow = resolve }),
+    )
+    const compress = vi.fn(async (file: File) => ({
+      ok: true as const,
+      blob: jpegBlob(file.name),
+      width: 1,
+      height: 1,
+    }))
+    const pending = prepareEnrichmentImages([first, second], { convertHeic, compress })
+    await Promise.resolve()
+    expect(compress).toHaveBeenCalledWith(second)
+    finishSlow(slowConverted)
+    const results = await pending
+    expect(results).toHaveLength(2)
+    expect(results[0]).toEqual({ ok: true, blob: jpegBlob('first.jpg') })
+    expect(results[1]).toEqual({ ok: true, blob: jpegBlob('second.jpg') })
+  })
+
+  it('gives the image error, not the save error, when preparing a file throws', async () => {
+    const convertHeic = vi.fn()
+    const compress = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('decoder crashed'))
+      .mockResolvedValueOnce({ ok: true, blob: jpegBlob('ok'), width: 1, height: 1 })
+    const jpegA = new File(['a'], 'a.jpg', { type: 'image/jpeg' })
+    const results = await prepareEnrichmentImages([jpegA, second], { convertHeic, compress })
+    expect(results[0]).toEqual({ ok: false, error: EVENT_MEDIA_COMPRESS_FAIL })
+    expect(results[0]).not.toEqual({ ok: false, error: ENRICHMENT_ADD_ERROR })
+    expect(results[1]).toEqual({ ok: true, blob: jpegBlob('ok') })
   })
 })
 

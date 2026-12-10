@@ -240,10 +240,10 @@ export async function fetchShiftBornFillContext(
   }
 }
 
-/** The RPC's own Hebrew refusals say what to do; show them as they are. */
 /** Raised by the database when the crew's window on a shift has closed. */
 const CREW_WINDOW_CLOSED_MESSAGE = 'חלון התיעוד של המשמרת נסגר.'
 
+/** The RPC's own Hebrew refusals say what to do; show them as they are. */
 export function shiftBornFillErrorMessage(message: string | undefined): string {
   if (message?.includes(STALE_SAVE_MESSAGE)) return STALE_SAVE_MESSAGE
   if (message?.includes(COUNT_DECREASE_BLOCKED)) return COUNT_DECREASE_BLOCKED
