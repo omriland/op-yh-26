@@ -92,9 +92,9 @@ export function shiftBornBeforeShiftDate(
 
 /**
  * Who gets the shared report as an editor. A lead or admin always. On a shift with
- * hours, crew edit (a done event too) from the shift start until 30 days after it
- * ends, and see it read-only before and after. On a shift without hours (phase
- * omitted or 'legacy') crew edit from the shift date until the report is complete,
+ * hours, crew edit (a done event too) from 30 minutes before the shift starts until
+ * 30 days after it ends (the new-event window), and see it read-only before and
+ * after. On a shift without hours (phase omitted or 'legacy') crew edit from the shift date until the report is complete,
  * and only until 30 days after the shift date.
  */
 export function shiftBornFillAccess(input: {
@@ -104,11 +104,14 @@ export function shiftBornFillAccess(input: {
   done: boolean
   phase?: ShiftPhase
   crewEditExpired: boolean
+  /** The shift's new-event window is open now: crew may fill in the 30 minutes before the start. */
+  eventWindowOpen?: boolean
 }): { readOnly: boolean; note: string | null } {
   if (input.canManage) return { readOnly: false, note: null }
   if (!input.onCrew) return { readOnly: true, note: null }
   if (input.phase && input.phase !== 'legacy') {
-    return { readOnly: input.phase === 'planned' || input.crewEditExpired, note: null }
+    const tooEarly = input.phase === 'planned' && !input.eventWindowOpen
+    return { readOnly: tooEarly || input.crewEditExpired, note: null }
   }
   if (input.crewEditExpired) return { readOnly: true, note: null }
   if (input.done) return { readOnly: true, note: null }

@@ -224,6 +224,21 @@ describe('shiftBornFillAccess on a shift with hours', () => {
     }
   })
 
+  it('keeps a planned shift read-only for crew until the new-event window opens', () => {
+    expect(shiftBornFillAccess({ ...base, phase: 'planned' }).readOnly).toBe(true)
+    expect(shiftBornFillAccess({ ...base, phase: 'planned', eventWindowOpen: false }).readOnly).toBe(true)
+  })
+
+  it('lets crew fill a planned shift once the new-event window is open', () => {
+    expect(shiftBornFillAccess({ ...base, phase: 'planned', eventWindowOpen: true }).readOnly).toBe(false)
+  })
+
+  it('does not let the open window override an expired crew limit', () => {
+    expect(
+      shiftBornFillAccess({ ...base, phase: 'planned', eventWindowOpen: true, crewEditExpired: true }).readOnly,
+    ).toBe(true)
+  })
+
   it('keeps crew editing after the 48 hours while the 30 days are not over', () => {
     expect(shiftBornFillAccess({ ...base, phase: 'closed' }).readOnly).toBe(false)
     expect(shiftBornFillAccess({ ...base, phase: 'closed', done: true }).readOnly).toBe(false)

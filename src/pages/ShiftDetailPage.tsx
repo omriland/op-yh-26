@@ -28,7 +28,7 @@ import { Ledger, LedgerRow } from '../components/ui/Ledger'
 import { Skeleton } from '../components/ui/Skeleton'
 import { StampChip } from '../components/ui/StampChip'
 import { ON_SITE_PATROL_LABEL } from '../lib/onSitePatrol'
-import { crewCanEdit, shiftWindowPhase, type ShiftPhase } from '../lib/shiftWindow'
+import { canCreateShiftEvent, crewCanEdit, shiftWindowPhase, type ShiftPhase } from '../lib/shiftWindow'
 import { canDeleteShiftEvent } from '../lib/currentShift'
 import { isShiftBornEventEmpty } from '../lib/shiftBornEvents'
 import { supabase } from '../lib/supabase'
@@ -352,7 +352,13 @@ export function ShiftDetailPage({
     endsAt: shift.ends_at,
     now,
   })
-  const canCreateEvent = canManage || isAdmin || (viewerAssigned && crewCanEdit(phase))
+  const canCreateEvent = canCreateShiftEvent({
+    canManage,
+    isAdmin,
+    viewerAssigned,
+    shift,
+    now,
+  })
 
   async function confirmDeleteShiftEvent() {
     if (!eventToDelete) return
@@ -512,6 +518,12 @@ export function ShiftDetailPage({
         </div>
       ) : null}
 
+      {canCreateEvent ? (
+        <Button block onClick={() => setNewEventOpen(true)}>
+          אירוע חדש
+        </Button>
+      ) : null}
+
       <div className="detail__grid">
         <section className="card detail__aside stack-4">
           <h2 className="t-section">פרטי המשמרת</h2>
@@ -641,6 +653,16 @@ export function ShiftDetailPage({
           </div>
         </section>
       </div>
+
+      <NewShiftEventSheet
+        open={newEventOpen}
+        shiftId={shiftId}
+        onClose={() => setNewEventOpen(false)}
+        onCreated={(eventId) => {
+          setNewEventOpen(false)
+          onOpenEvent?.(eventId)
+        }}
+      />
 
       <AlertDialog
         open={confirmDelete}
