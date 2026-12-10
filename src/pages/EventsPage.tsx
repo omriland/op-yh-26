@@ -487,6 +487,7 @@ export function EventsPage({
             location: event.location,
             road_id: event.road?.name,
             treated_count: event.shared_treated?.length ?? 0,
+            is_cancelled: event.is_cancelled,
           })
         } else if (mine === 'done') {
           stamp = mineParticipationStamp(mine, ownKm, {
@@ -505,6 +506,7 @@ export function EventsPage({
             location: event.location,
             road_id: event.road?.name,
             treated_count: event.shared_treated?.length ?? 0,
+            is_cancelled: event.is_cancelled,
           }),
           leadFacingMissingKm(event, user?.id),
         )

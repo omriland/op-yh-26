@@ -1,5 +1,5 @@
 import type { ShiftPhase } from './shiftWindow'
-import type { EventStatus, StampDescriptor } from './status'
+import { cancelledStamp, type EventStatus, type StampDescriptor } from './status'
 
 export const STALE_SAVE_MESSAGE = 'מישהו שמר לפניך — רעננו'
 export const COUNT_DECREASE_BLOCKED = 'לא ניתן להקטין — קיימים אירועים שמולאו'
@@ -27,6 +27,7 @@ export type ShiftBornEventSnapshot = {
   on_site_patrol?: string | null
   emergency_means?: boolean
   treated_count: number
+  is_cancelled?: boolean | null
 }
 
 function blank(value: string | null | undefined): boolean {
@@ -49,8 +50,10 @@ export function isShiftBornEventEmpty(event: ShiftBornEventSnapshot): boolean {
 /**
  * Shift-born documentation stamp.
  * Missing פירוט הטיפול always stays pending — never סיימת לתעד / הושלם.
+ * A cancelled event needs no report, so it is plain בוטל.
  */
 export function shiftBornFillStamp(event: ShiftBornEventSnapshot): StampDescriptor {
+  if (event.is_cancelled) return cancelledStamp()
   if (blank(event.treatment_detail)) {
     return { label: 'ממתין לתיעוד', tone: 'pending' }
   }
@@ -59,11 +62,16 @@ export function shiftBornFillStamp(event: ShiftBornEventSnapshot): StampDescript
   return { label: 'טיוטה נשמרה', tone: 'draft' }
 }
 
-/** Mine inbox: shift-born stays pending until פירוט הטיפול is filled and status is done. */
+/**
+ * Mine inbox: shift-born stays pending until פירוט הטיפול is filled and status is done.
+ * A cancelled event is closed: it needs no report.
+ */
 export function mineShiftBornIsOpen(event: {
   status: EventStatus
   treatment_detail: string | null | undefined
+  is_cancelled?: boolean | null
 }): boolean {
+  if (event.is_cancelled) return false
   if (blank(event.treatment_detail)) return true
   return event.status !== 'done'
 }

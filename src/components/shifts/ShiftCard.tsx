@@ -5,7 +5,6 @@ import { formatDate, formatPlate, hebrewWeekdayLetter, monoClass } from '../../l
 import {
   lastSavedByLabel,
   policeEventLabel,
-  shiftBornFillStamp,
 } from '../../lib/shiftBornEvents'
 import {
   SHIFT_KIND_LABELS,
@@ -17,6 +16,7 @@ import {
 import { shiftRecordLogStatus } from '../../lib/shiftLogStatus'
 import { listShiftEvents, shiftEventCountLabel, shiftListDestination } from '../../lib/shiftListEvents'
 import { shiftWindowPhase } from '../../lib/shiftWindow'
+import { shiftEventListStamp } from '../../lib/shiftEventCancel'
 import { shiftStamp } from '../../lib/status'
 import { StampChip } from '../ui/StampChip'
 import { EventFrozenMark } from '../events/EventFrozenMark'
@@ -141,7 +141,7 @@ export function ShiftCard({
             <li className="t-body text-secondary">אין אירועים ממשמרת זו.</li>
           ) : (
             born.map((event) => {
-              const stamp = shiftBornFillStamp(bornSnapshot(event))
+              const stamp = shiftEventListStamp(bornSnapshot(event), event.is_cancelled)
               const savedBy = lastSavedByLabel(event.last_saved?.full_name)
               return (
                 <li key={event.id}>

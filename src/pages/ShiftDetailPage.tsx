@@ -2,12 +2,7 @@ import { useEffect, useState } from 'react'
 import { ChevronRight, ClipboardList } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { listShiftEvents } from '../lib/shiftListEvents'
-import {
-  lastSavedByLabel,
-  policeEventLabel,
-  SHIFT_BORN_TYPE_MARK,
-  shiftBornFillStamp,
-} from '../lib/shiftBornEvents'
+import { lastSavedByLabel, policeEventLabel, SHIFT_BORN_TYPE_MARK } from '../lib/shiftBornEvents'
 import {
   fetchShiftDetail,
   SHIFT_KIND_LABELS,
@@ -28,15 +23,28 @@ import { Ledger, LedgerRow } from '../components/ui/Ledger'
 import { Skeleton } from '../components/ui/Skeleton'
 import { StampChip } from '../components/ui/StampChip'
 import { ON_SITE_PATROL_LABEL } from '../lib/onSitePatrol'
-import { canCreateShiftEvent, crewCanEdit, shiftWindowPhase, type ShiftPhase } from '../lib/shiftWindow'
+import {
+  canCreateShiftEvent,
+  crewCanEdit,
+  isShiftEventWindowOpen,
+  shiftWindowPhase,
+  type ShiftPhase,
+} from '../lib/shiftWindow'
 import { canDeleteShiftEvent } from '../lib/currentShift'
 import { isShiftBornEventEmpty } from '../lib/shiftBornEvents'
 import { supabase } from '../lib/supabase'
 import { NewShiftEventSheet } from '../components/shifts/NewShiftEventSheet'
 import { shiftStamp } from '../lib/status'
+import {
+  CANCEL_BLOCKED_TREATED_REASON,
+  cancelShiftEvent,
+  shiftEventCancelControl,
+  shiftEventListStamp,
+} from '../lib/shiftEventCancel'
 import { EventFrozenMark } from '../components/events/EventFrozenMark'
 import { useFreezeViewer } from '../lib/freezeViewer'
 import { useToast } from '../components/ui/Toast'
+import { HoverTip } from '../components/ui/HoverTip'
 
 type ShiftDetailPageProps = {
   shiftId: string
@@ -84,6 +92,28 @@ function liveStamp(shift: ShiftDetail, phase: ShiftPhase) {
   return shiftStamp(shiftRecordLogStatus(shift), phase)
 }
 
+/** Greyed "mark cancelled" for an event with treated vehicles: tooltip on hover or focus, toast on tap. */
+function BlockedCancelButton({ eventId }: { eventId: string }) {
+  const { show } = useToast()
+  const reasonId = `cancel-blocked-${eventId}`
+  return (
+    <HoverTip text={CANCEL_BLOCKED_TREATED_REASON} mode="always" pinOnClick={false} tabIndex={-1}>
+      <Button
+        variant="ghost"
+        className="event-card__cancel"
+        aria-disabled="true"
+        aria-describedby={reasonId}
+        onClick={() => show(CANCEL_BLOCKED_TREATED_REASON, 'alert')}
+      >
+        סימון כבוטל
+      </Button>
+      <span id={reasonId} className="visually-hidden">
+        {CANCEL_BLOCKED_TREATED_REASON}
+      </span>
+    </HoverTip>
+  )
+}
+
 type LiveShiftScreenProps = {
   shift: ShiftDetail
   phase: ShiftPhase
@@ -96,6 +126,7 @@ type LiveShiftScreenProps = {
   onNewEvent: () => void
   onOpenEvent?: (eventId: string) => void
   onAskDelete: (eventId: string) => void
+  onAskCancel: (eventId: string) => void
 }
 
 function LiveShiftScreen({
@@ -110,8 +141,10 @@ function LiveShiftScreen({
   onNewEvent,
   onOpenEvent,
   onAskDelete,
+  onAskCancel,
 }: LiveShiftScreenProps) {
   const now = new Date()
+  const eventWindowOpen = isShiftEventWindowOpen(shift, now)
   const kindLabel = SHIFT_KIND_LABELS[shift.shift_kind]
   const hours = `${israelTime(shift.starts_at!)}–${israelTime(shift.ends_at!)}`
   const newestFirst = [...bornEvents].sort((a, b) =>
@@ -160,6 +193,7 @@ function LiveShiftScreen({
             {newestFirst.map((event) => {
               const snapshot = bornSnapshot(event)
               const isEmpty = isShiftBornEventEmpty(snapshot)
+              const cancelControl = shiftEventCancelControl(event, eventWindowOpen)
               const mayDelete =
                 isEmpty &&
                 canDeleteShiftEvent({
@@ -170,29 +204,47 @@ function LiveShiftScreen({
                 })
               return (
                 <li key={event.id}>
-                  <button
-                    type="button"
-                    className="event-card"
-                    onClick={() => onOpenEvent?.(event.id)}
-                  >
+                  <div className="event-card event-card--split">
                     <span className="event-card__top">
-                      <span className="event-card__type">
-                        <EventFrozenMark event={event} viewer={freezeViewer} />
-                        <span className="t-body-strong">
-                          {event.event_type?.name ?? 'אירוע'} {SHIFT_BORN_TYPE_MARK}
+                      <button
+                        type="button"
+                        className="event-card__open"
+                        onClick={() => onOpenEvent?.(event.id)}
+                      >
+                        <span className="event-card__type">
+                          <EventFrozenMark event={event} viewer={freezeViewer} />
+                          <span className="t-body-strong">
+                            {event.event_type?.name ?? 'אירוע'} {SHIFT_BORN_TYPE_MARK}
+                          </span>
                         </span>
-                      </span>
-                      <StampChip {...shiftBornFillStamp(snapshot)} />
+                      </button>
+                      {cancelControl === 'enabled' ? (
+                        <Button
+                          variant="ghost"
+                          className="event-card__cancel"
+                          onClick={() => onAskCancel(event.id)}
+                        >
+                          סימון כבוטל
+                        </Button>
+                      ) : null}
+                      {cancelControl === 'blocked_treated' ? (
+                        <BlockedCancelButton eventId={event.id} />
+                      ) : null}
+                      <StampChip {...shiftEventListStamp(snapshot, event.is_cancelled)} />
                     </span>
-                    <span className="t-caption text-muted">
+                    <button
+                      type="button"
+                      className="event-card__open t-caption text-muted"
+                      onClick={() => onOpenEvent?.(event.id)}
+                    >
                       {policeEventLabel(event.police_event_id)}
                       {event.location ? ` · ${event.location}` : ''}
                       {event.on_site_patrol?.trim()
                         ? ` · ${ON_SITE_PATROL_LABEL} ${event.on_site_patrol.trim()}`
                         : ''}
                       {event.created_at ? ` · נפתח ב-${israelTime(event.created_at)}` : ''}
-                    </span>
-                  </button>
+                    </button>
+                  </div>
                   {mayDelete ? (
                     <Button variant="ghost" onClick={() => onAskDelete(event.id)}>
                       מחיקה
@@ -243,6 +295,9 @@ export function ShiftDetailPage({
   const [newEventOpen, setNewEventOpen] = useState(false)
   const [eventToDelete, setEventToDelete] = useState<string | null>(null)
   const [eventDeleteError, setEventDeleteError] = useState<string | null>(null)
+  const [eventToCancel, setEventToCancel] = useState<string | null>(null)
+  const [cancelling, setCancelling] = useState(false)
+  const [eventCancelError, setEventCancelError] = useState<string | null>(null)
 
   useEffect(() => {
     let active = true
@@ -359,6 +414,7 @@ export function ShiftDetailPage({
     shift,
     now,
   })
+  const eventWindowOpen = isShiftEventWindowOpen(shift, now)
 
   function askDeleteShiftEvent(eventId: string) {
     setEventDeleteError(null)
@@ -376,6 +432,26 @@ export function ShiftDetailPage({
       return
     }
     setEventToDelete(null)
+    setReloadCount((count) => count + 1)
+  }
+
+  function askCancelShiftEvent(eventId: string) {
+    setEventCancelError(null)
+    setEventToCancel(eventId)
+  }
+
+  async function confirmCancelShiftEvent() {
+    if (!eventToCancel) return
+    setCancelling(true)
+    setEventCancelError(null)
+    const result = await cancelShiftEvent(eventToCancel)
+    setCancelling(false)
+    if (!result.ok) {
+      setEventCancelError(result.error)
+      return
+    }
+    setEventToCancel(null)
+    show('האירוע סומן כבוטל', 'done')
     setReloadCount((count) => count + 1)
   }
 
@@ -406,6 +482,40 @@ export function ShiftDetailPage({
     show('המשמרת נמחקה', 'done')
     onDeleted()
   }
+
+  const eventCancelDialog = (
+    <AlertDialog
+      open={eventToCancel !== null}
+      status="danger"
+      title="לסמן את האירוע כבוטל?"
+      busy={cancelling}
+      onClose={() => !cancelling && setEventToCancel(null)}
+      footer={
+        <>
+          <Button
+            variant="destructive"
+            loading={cancelling}
+            loadingLabel="מסמן…"
+            onClick={() => void confirmCancelShiftEvent()}
+          >
+            סימון כבוטל
+          </Button>
+          <Button variant="secondary" disabled={cancelling} onClick={() => setEventToCancel(null)}>
+            חזרה
+          </Button>
+        </>
+      }
+    >
+      <p className="t-body">
+        האירוע יסומן כבוטל ויירשם כהושלם. רק אחמ״ש או מנהל יכולים להסיר את הסימון.
+      </p>
+      {eventCancelError ? (
+        <p className="t-body" role="alert">
+          {eventCancelError}
+        </p>
+      ) : null}
+    </AlertDialog>
+  )
 
   const eventDeleteDialog = (
     <AlertDialog
@@ -455,6 +565,7 @@ export function ShiftDetailPage({
           onNewEvent={() => setNewEventOpen(true)}
           onOpenEvent={onOpenEvent}
           onAskDelete={askDeleteShiftEvent}
+          onAskCancel={askCancelShiftEvent}
         />
         <NewShiftEventSheet
           open={newEventOpen}
@@ -466,6 +577,7 @@ export function ShiftDetailPage({
           }}
         />
         {eventDeleteDialog}
+        {eventCancelDialog}
       </div>
     )
   }
@@ -613,8 +725,9 @@ export function ShiftDetailPage({
               <ul className="stack-3">
                 {bornEvents.map((event) => {
                   const snapshot = bornSnapshot(event)
-                  const stamp = shiftBornFillStamp(snapshot)
+                  const stamp = shiftEventListStamp(snapshot, event.is_cancelled)
                   const savedBy = lastSavedByLabel(event.last_saved?.full_name)
+                  const cancelControl = shiftEventCancelControl(event, eventWindowOpen)
                   const mayDelete =
                     isShiftBornEventEmpty(snapshot) &&
                     canDeleteShiftEvent({
@@ -625,25 +738,43 @@ export function ShiftDetailPage({
                     })
                   return (
                     <li key={event.id}>
-                      <button
-                        type="button"
-                        className="event-card"
-                        onClick={() => onOpenEvent?.(event.id)}
-                      >
+                      <div className="event-card event-card--split">
                         <span className="event-card__top">
-                          <span className="event-card__type">
-                            <EventFrozenMark event={event} viewer={freezeViewer} />
-                            <span className="t-body-strong">
-                              {event.event_type?.name ?? 'אירוע'}
+                          <button
+                            type="button"
+                            className="event-card__open"
+                            onClick={() => onOpenEvent?.(event.id)}
+                          >
+                            <span className="event-card__type">
+                              <EventFrozenMark event={event} viewer={freezeViewer} />
+                              <span className="t-body-strong">
+                                {event.event_type?.name ?? 'אירוע'}
+                              </span>
                             </span>
-                          </span>
+                          </button>
+                          {cancelControl === 'enabled' ? (
+                            <Button
+                              variant="ghost"
+                              className="event-card__cancel"
+                              onClick={() => askCancelShiftEvent(event.id)}
+                            >
+                              סימון כבוטל
+                            </Button>
+                          ) : null}
+                          {cancelControl === 'blocked_treated' ? (
+                            <BlockedCancelButton eventId={event.id} />
+                          ) : null}
                           <StampChip {...stamp} />
                         </span>
-                        <span className="t-caption text-muted">
+                        <button
+                          type="button"
+                          className="event-card__open t-caption text-muted"
+                          onClick={() => onOpenEvent?.(event.id)}
+                        >
                           {policeEventLabel(event.police_event_id)}
                           {savedBy ? ` · ${savedBy}` : ''}
-                        </span>
-                      </button>
+                        </button>
+                      </div>
                       {mayDelete ? (
                         <Button variant="ghost" onClick={() => askDeleteShiftEvent(event.id)}>
                           מחיקה
@@ -685,6 +816,7 @@ export function ShiftDetailPage({
       />
 
       {eventDeleteDialog}
+      {eventCancelDialog}
 
       <AlertDialog
         open={confirmDelete}
