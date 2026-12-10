@@ -1653,7 +1653,14 @@ export function EventFormPage({
               <div className="event-form__grid event-form__identity">
                 <div className="event-form__f-type-id">
                   <div className="event-type-id">
-                    <div className="event-type-id__fields">
+                    <div
+                      className={
+                        canManage &&
+                        (canIssueUnitEventId || isUnitEventId(draft.police_event_id))
+                          ? 'event-type-id__fields event-type-id__fields--unit-toggle'
+                          : 'event-type-id__fields'
+                      }
+                    >
                       <div className="event-form__f-type">
                         <FieldNote field="event_type_id" />
                         <SelectField

@@ -2879,29 +2879,12 @@ div.app-footer__brand {
 }
 
 .android-download a.btn,
-.ios-download a.btn,
-.login__android-actions a.btn {
+.ios-download a.btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
   text-decoration: none;
-}
-
-.login__android {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  /* Follows the sign-in form: the app offer stays visible without leading. */
-  margin-block-start: var(--space-6);
-  background: var(--surface-sunken, var(--surface-raised));
-  border: 1px solid var(--stroke-hairline);
-  border-radius: var(--radius-md, 8px);
-}
-
-.login__android-actions {
-  margin-block-start: var(--space-1);
 }
 
 .login__portal {
@@ -7373,6 +7356,15 @@ html[data-keyboard-open] .event-form__footer {
   width: 100%;
   grid-template-columns: 1fr 1fr;
   gap: var(--space-3);
+}
+
+/* With the אירוע יחידתי toggle on its label line, a half column narrower than
+   about 250px cannot hold both, so the toggle spilled out of the field. Keep two
+   columns only while each is at least 248px; otherwise stack סוג אירוע and
+   מספר אירוע, each at full width. Set for anyone who may use the toggle, not
+   only while it shows: it hides on the first digit typed. */
+.event-type-id__fields--unit-toggle {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 248px), 1fr));
 }
 
 .event-district-place {

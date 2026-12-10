@@ -954,7 +954,6 @@ function Gate() {
       <LoginPage
         key={`setup-${passwordSetupReason}`}
         forceSetPassword
-        onOpenAndroid={openAndroidDownload}
       />
     )
   }
@@ -1036,7 +1035,6 @@ function Gate() {
         ) : (
           <LoginPage
             key="signin"
-            onOpenAndroid={openAndroidDownload}
           />
         )}
       </>

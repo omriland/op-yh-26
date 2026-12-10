@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { AlertCircle, Check, Circle, Download, KeyRound } from 'lucide-react'
+import { AlertCircle, Check, Circle, KeyRound } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { monoClass } from '../lib/format'
 import { passwordStrengthError, validatePasswordStrength, type PasswordRule } from '../lib/passwordRules'
@@ -16,14 +16,12 @@ import { Checkbox } from '../components/ui/Checkbox'
 import { StampChip } from '../components/ui/StampChip'
 import { PasswordField, TextField } from '../components/ui/TextField'
 import { captureEvent } from '../lib/posthog'
-import { ANDROID_BETA_LABEL, fetchAndroidApkHref, isAndroidMobile } from '../lib/androidDownload'
 
 type Mode = 'signin' | 'reset' | 'reset-sent' | 'set-password' | 'password-set'
 
 type LoginPageProps = {
   /** Force set-password UI (invite / recovery redirect). */
   forceSetPassword?: boolean
-  onOpenAndroid?: () => void
 }
 
 export const PLATFORM_NAME = 'אבן דרך'
@@ -32,7 +30,6 @@ export const UNIT_LINE_2 = 'לפינוי צירים'
 
 export function LoginPage({
   forceSetPassword = false,
-  onOpenAndroid,
 }: LoginPageProps) {
   const {
     signIn,
@@ -56,9 +53,6 @@ export function LoginPage({
   const [confirmPassword, setConfirmPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const showAndroidCta =
-    typeof navigator !== 'undefined' && isAndroidMobile(navigator.userAgent)
-  const [apkHref, setApkHref] = useState<string | null>(null)
 
   // App may remount props without remounting state (same <LoginPage /> type).
   useEffect(() => {
@@ -77,17 +71,6 @@ export function LoginPage({
       cancelled = true
     }
   }, [])
-
-  useEffect(() => {
-    if (!showAndroidCta) return
-    let cancelled = false
-    void fetchAndroidApkHref().then((href) => {
-      if (!cancelled) setApkHref(href)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [showAndroidCta])
 
   const isSetupFlow = mode === 'set-password' || mode === 'password-set'
   const displayName = profile?.full_name?.trim() || null
@@ -251,40 +234,6 @@ export function LoginPage({
                 </div>
               </div>
             </form>
-          ) : null}
-
-          {/* After the form: signing in leads; the app offer stays on the first screen. */}
-          {showAndroidCta && mode === 'signin' ? (
-            <div className="login__android" role="region" aria-label="הורדת אפליקציה">
-              <p className="t-body-strong">יש אפליקציה לאנדרואיד</p>
-              <p className="t-caption text-secondary">
-                מומלץ להתקין את אבן דרך ולהשתמש באפליקציה במקום בדפדפן.
-              </p>
-              <div className="login__android-actions">
-                {onOpenAndroid ? (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    block
-                    icon={<Download size={20} strokeWidth={1.75} aria-hidden="true" />}
-                    onClick={onOpenAndroid}
-                  >
-                    הורדת האפליקציה
-                    <StampChip label={ANDROID_BETA_LABEL} tone="pending" />
-                  </Button>
-                ) : apkHref ? (
-                  <a className="btn btn--secondary btn--block" href={apkHref} download>
-                    <Download size={20} strokeWidth={1.75} aria-hidden="true" />
-                    הורדת האפליקציה
-                    <StampChip label={ANDROID_BETA_LABEL} tone="pending" />
-                  </a>
-                ) : (
-                  <Button type="button" variant="secondary" block disabled>
-                    טוען קישור הורדה…
-                  </Button>
-                )}
-              </div>
-            </div>
           ) : null}
 
           {mode === 'reset' ? (
