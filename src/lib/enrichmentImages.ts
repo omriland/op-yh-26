@@ -4,7 +4,7 @@ import {
   ENRICHMENT_IMAGES_MAX,
   enrichmentSaveError,
 } from './eventEnrichments'
-import { EVENT_MEDIA_HEIC_FAIL, EVENT_MEDIA_NETWORK } from './eventMedia'
+import { EVENT_MEDIA_COMPRESS_FAIL, EVENT_MEDIA_HEIC_FAIL, EVENT_MEDIA_NETWORK } from './eventMedia'
 import { heicToJpegFile, isHeicFile } from './heicImage'
 import { supabase } from './supabase'
 
@@ -73,6 +73,44 @@ export async function prepareEnrichmentImage(
   const compressed = await deps.compress(source)
   if (!compressed.ok) return { ok: false, error: compressed.error }
   return { ok: true, blob: compressed.blob }
+}
+
+/**
+ * Prepares the picked files side by side and reports each result in the order
+ * the files were picked, as soon as it and every earlier one are ready: the first
+ * images show right away, and a slow HEIC never ends up after a later JPEG. A file
+ * whose preparation throws gets the image error: nothing was sent yet.
+ */
+export async function prepareEnrichmentImagesInOrder(
+  files: File[],
+  onReady: (result: PreparedEnrichmentImage) => void,
+  deps: PrepareDeps = defaultPrepareDeps,
+): Promise<void> {
+  const pending = files.map((file) => prepareOneSafely(file, deps))
+  for (const result of pending) {
+    onReady(await result)
+  }
+}
+
+/** Longest wait for one image; a stuck HEIC conversion must not hold the queue. */
+export const ENRICHMENT_IMAGE_PREPARE_TIMEOUT_MS = 30_000
+
+async function prepareOneSafely(file: File, deps: PrepareDeps): Promise<PreparedEnrichmentImage> {
+  const failed: PreparedEnrichmentImage = {
+    ok: false,
+    error: isHeicFile(file) ? EVENT_MEDIA_HEIC_FAIL : EVENT_MEDIA_COMPRESS_FAIL,
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timedOut = new Promise<PreparedEnrichmentImage>((resolve) => {
+    timer = setTimeout(() => resolve(failed), ENRICHMENT_IMAGE_PREPARE_TIMEOUT_MS)
+  })
+  try {
+    return await Promise.race([prepareEnrichmentImage(file, deps), timedOut])
+  } catch {
+    return failed
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 export function enrichmentImageStoragePath(eventId: string, imageId: string): string {

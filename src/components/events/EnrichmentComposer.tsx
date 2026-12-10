@@ -15,10 +15,12 @@ import {
   ENRICHMENT_IMAGE_BAD_TYPE,
   enrichmentImageFileInputAttributes,
   pickEnrichmentImageFiles,
-  prepareEnrichmentImage,
+  prepareEnrichmentImagesInOrder,
   sendEnrichment,
+  type PreparedEnrichmentImage,
   type SendEnrichmentResult,
 } from '../../lib/enrichmentImages'
+import { EVENT_MEDIA_COMPRESS_FAIL } from '../../lib/eventMedia'
 import { useIsDesktop } from '../../lib/useMediaQuery'
 import { Button, IconButton } from '../ui/Button'
 import { FieldLabel } from '../ui/FieldLabel'
@@ -56,6 +58,7 @@ export function EnrichmentComposer({
   const dragDepthRef = useRef(0)
   const imagesRef = useRef<ComposerImage[]>([])
   const unmountedRef = useRef(false)
+  const addingRef = useRef(false)
 
   useEffect(() => {
     imagesRef.current = images
@@ -72,38 +75,40 @@ export function EnrichmentComposer({
   const busy = saving || preparing > 0
   const capReached = images.length + preparing >= ENRICHMENT_IMAGES_MAX
 
-  async function prepareOne(file: File) {
-    const prepared = await prepareEnrichmentImage(file)
-    if (unmountedRef.current) return
-    if (!prepared.ok) {
-      show(prepared.error, 'alert')
-      return
-    }
-    const image = {
-      key: crypto.randomUUID(),
-      blob: prepared.blob,
-      previewUrl: URL.createObjectURL(prepared.blob),
-    }
-    setImages((current) => [...current, image])
-  }
-
   async function addFiles(files: File[]) {
+    // One pick at a time: a pick made while another is being prepared is ignored
+    // (the picker and drop area are disabled meanwhile), so the order and the cap hold.
+    if (addingRef.current) return
     const picked = pickEnrichmentImageFiles(files, images.length + preparing)
     if (picked.unsupported > 0) show(ENRICHMENT_IMAGE_BAD_TYPE, 'alert')
     if (picked.overCap > 0) show(ENRICHMENT_IMAGES_CAP_ERROR, 'alert')
     if (picked.accepted.length === 0) return
+    addingRef.current = true
     setPreparing((count) => count + picked.accepted.length)
-    await Promise.all(
-      picked.accepted.map(async (file) => {
-        try {
-          await prepareOne(file)
-        } catch {
-          show(ENRICHMENT_ADD_ERROR, 'alert')
-        } finally {
-          setPreparing((count) => count - 1)
-        }
-      }),
-    )
+    try {
+      await prepareEnrichmentImagesInOrder(picked.accepted, (result) => {
+        if (unmountedRef.current) return
+        setPreparing((count) => count - 1)
+        addPreparedImage(result)
+      })
+    } finally {
+      addingRef.current = false
+      if (!unmountedRef.current) setPreparing(0)
+    }
+  }
+
+  function addPreparedImage(result: PreparedEnrichmentImage) {
+    if (!result.ok) {
+      show(result.error, 'alert')
+      return
+    }
+    try {
+      const key = crypto.randomUUID()
+      const image = { key, blob: result.blob, previewUrl: URL.createObjectURL(result.blob) }
+      setImages((current) => [...current, image])
+    } catch {
+      show(EVENT_MEDIA_COMPRESS_FAIL, 'alert')
+    }
   }
 
   function onPick(event: ChangeEvent<HTMLInputElement>) {
@@ -161,7 +166,7 @@ export function EnrichmentComposer({
   function onDragOver(event: DragEvent<HTMLFormElement>) {
     if (!hasDraggedFiles(event)) return
     event.preventDefault()
-    event.dataTransfer.dropEffect = capReached || saving ? 'none' : 'copy'
+    event.dataTransfer.dropEffect = capReached || busy ? 'none' : 'copy'
   }
 
   function onDragLeave(event: DragEvent<HTMLFormElement>) {
@@ -175,7 +180,7 @@ export function EnrichmentComposer({
     event.preventDefault()
     dragDepthRef.current = 0
     setDragging(false)
-    if (saving) return
+    if (busy) return
     void addFiles(Array.from(event.dataTransfer.files))
   }
 
@@ -238,13 +243,13 @@ export function EnrichmentComposer({
           ref={fileInputRef}
           className="visually-hidden"
           type="file"
-          disabled={capReached || saving}
+          disabled={capReached || busy}
           onChange={onPick}
           {...enrichmentImageFileInputAttributes}
         />
         <Button
           variant="secondary"
-          disabled={capReached || saving}
+          disabled={capReached || busy}
           icon={<ImagePlus size={20} strokeWidth={1.75} />}
           onClick={() => fileInputRef.current?.click()}
         >
