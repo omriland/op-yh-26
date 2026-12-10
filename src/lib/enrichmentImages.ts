@@ -76,15 +76,20 @@ export async function prepareEnrichmentImage(
 }
 
 /**
- * Prepares the picked files side by side and returns their results in the order
- * they were picked, so the images keep that order (HEIC converts slowest). A file
+ * Prepares the picked files side by side and reports each result in the order
+ * the files were picked, as soon as it and every earlier one are ready: the first
+ * images show right away, and a slow HEIC never ends up after a later JPEG. A file
  * whose preparation throws gets the image error: nothing was sent yet.
  */
-export async function prepareEnrichmentImages(
+export async function prepareEnrichmentImagesInOrder(
   files: File[],
+  onReady: (result: PreparedEnrichmentImage) => void,
   deps: PrepareDeps = defaultPrepareDeps,
-): Promise<PreparedEnrichmentImage[]> {
-  return Promise.all(files.map((file) => prepareOneSafely(file, deps)))
+): Promise<void> {
+  const pending = files.map((file) => prepareOneSafely(file, deps))
+  for (const result of pending) {
+    onReady(await result)
+  }
 }
 
 async function prepareOneSafely(file: File, deps: PrepareDeps): Promise<PreparedEnrichmentImage> {
