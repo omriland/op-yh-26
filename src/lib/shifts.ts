@@ -55,6 +55,7 @@ export type ShiftBornEventSummary = {
   created_at?: string
   police_event_id: string | null
   status: EventStatus
+  is_cancelled?: boolean
   treatment_detail: string | null
   treatment_notes: string | null
   road_id: string | null
@@ -121,6 +122,7 @@ export const SHIFT_LIST_SELECT = `
     event_date,
     police_event_id,
     status,
+    is_cancelled,
     treatment_detail,
     treatment_notes,
     road_id,
@@ -390,6 +392,7 @@ const SHIFT_DETAIL_SELECT = `
     created_at,
     police_event_id,
     status,
+    is_cancelled,
     treatment_detail,
     treatment_notes,
     road_id,

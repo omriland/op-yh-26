@@ -79,6 +79,39 @@ describe('shiftBornFillStamp', () => {
   })
 })
 
+describe('cancelled shift-born events', () => {
+  it('stamps a cancelled event plain בוטל, even with no פירוט הטיפול', () => {
+    const stamp = { label: 'בוטל', tone: 'draft' }
+    expect(shiftBornFillStamp(snapshot({ status: 'done', is_cancelled: true }))).toEqual(stamp)
+    expect(shiftBornFillStamp(snapshot({ is_cancelled: true }))).toEqual(stamp)
+  })
+
+  it('stamps a cancelled event בוטל even when it also has פירוט הטיפול', () => {
+    expect(
+      shiftBornFillStamp(snapshot({ status: 'done', treatment_detail: 'חילוץ', is_cancelled: true })).label,
+    ).toBe('בוטל')
+  })
+
+  it('leaves a not-cancelled event on its normal stamp', () => {
+    expect(shiftBornFillStamp(snapshot({ is_cancelled: false })).label).toBe('ממתין לתיעוד')
+    expect(shiftBornFillStamp(snapshot({ is_cancelled: null })).label).toBe('ממתין לתיעוד')
+  })
+
+  it('is closed in the mine inbox without פירוט הטיפול', () => {
+    expect(mineShiftBornIsOpen({ status: 'done', treatment_detail: null, is_cancelled: true })).toBe(false)
+    expect(mineShiftBornIsOpen({ status: 'in_progress', treatment_detail: '', is_cancelled: true })).toBe(false)
+  })
+
+  it('stays open when not cancelled', () => {
+    expect(mineShiftBornIsOpen({ status: 'done', treatment_detail: null, is_cancelled: false })).toBe(true)
+    expect(mineShiftBornIsOpen({ status: 'done', treatment_detail: null, is_cancelled: null })).toBe(true)
+  })
+
+  it('has no inbox call to action once cancelled', () => {
+    expect(shiftBornFillCtaLabel(snapshot({ is_cancelled: true }))).toBeNull()
+  })
+})
+
 describe('mineShiftBornIsOpen', () => {
   it('stays pending without פירוט הטיפול even when status is done', () => {
     expect(mineShiftBornIsOpen({ status: 'done', treatment_detail: null })).toBe(true)
@@ -286,6 +319,11 @@ describe('canReopenShiftBornEvent', () => {
     done: true,
     crewEditExpired: false,
   } as const
+
+  it('never offers reopen on a cancelled event, even to leads and admins', () => {
+    expect(canReopenShiftBornEvent({ ...doneCrew, cancelled: true })).toBe(false)
+    expect(canReopenShiftBornEvent({ ...doneCrew, canManage: true, cancelled: true })).toBe(false)
+  })
 
   it('offers reopen to crew on a done event inside the window', () => {
     expect(canReopenShiftBornEvent(doneCrew)).toBe(true)

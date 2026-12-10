@@ -327,6 +327,7 @@ export function EventDetailPage({
             treatment_notes: event.treatment_notes,
             location: event.location,
             treated_count: event.shared_treated?.length ?? 0,
+            is_cancelled: event.is_cancelled,
           })
         : mine != null
           ? mineParticipationStamp(mine, mineKm, { missingLeadDetails })

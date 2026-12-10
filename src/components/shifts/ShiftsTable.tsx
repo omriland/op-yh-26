@@ -4,7 +4,6 @@ import { formatDate, formatDayHeading, formatPlate, hebrewWeekdayLetter, monoCla
 import {
   lastSavedByLabel,
   policeEventLabel,
-  shiftBornFillStamp,
 } from '../../lib/shiftBornEvents'
 import {
   SHIFT_KIND_LABELS,
@@ -16,6 +15,7 @@ import { IconButton } from '../ui/Button'
 import { shiftRecordLogStatus } from '../../lib/shiftLogStatus'
 import { listShiftEvents, shiftEventCountLabel, shiftListDestination } from '../../lib/shiftListEvents'
 import { shiftWindowPhase } from '../../lib/shiftWindow'
+import { shiftEventListStamp } from '../../lib/shiftEventCancel'
 import { shiftStamp } from '../../lib/status'
 import { StampChip } from '../ui/StampChip'
 import { EventFrozenMark } from '../events/EventFrozenMark'
@@ -148,7 +148,7 @@ export function ShiftsTable({ shifts, onOpen, viewer }: ShiftsTableProps) {
                       ) : (
                         <ul className="stack-3">
                           {born.map((event) => {
-                            const stamp = shiftBornFillStamp(bornSnapshot(event))
+                            const stamp = shiftEventListStamp(bornSnapshot(event), event.is_cancelled)
                             const savedBy = lastSavedByLabel(event.last_saved?.full_name)
                             return (
                               <li key={event.id}>

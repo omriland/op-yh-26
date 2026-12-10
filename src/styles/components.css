@@ -892,6 +892,45 @@ p.alert--info {
   gap: var(--space-3);
 }
 
+:where(.event-card__open) {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.event-card__top > .event-card__open {
+  display: flex;
+  align-items: center;
+}
+
+.event-card--split > .event-card__open {
+  flex: none;
+  min-height: 0;
+  width: 100%;
+}
+
+.event-card__cancel {
+  flex: none;
+  min-height: 44px;
+  padding-inline: var(--space-3);
+  font-size: 14px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.event-card__cancel[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .event-card__type {
   display: inline-flex;
   align-items: center;

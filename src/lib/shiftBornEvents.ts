@@ -1,5 +1,5 @@
 import type { ShiftPhase } from './shiftWindow'
-import type { EventStatus, StampDescriptor } from './status'
+import { cancelledStamp, type EventStatus, type StampDescriptor } from './status'
 
 export const STALE_SAVE_MESSAGE = 'מישהו שמר לפניך — רעננו'
 export const COUNT_DECREASE_BLOCKED = 'לא ניתן להקטין — קיימים אירועים שמולאו'
@@ -10,6 +10,8 @@ export const NO_POLICE_EVENT_ID = 'ללא מספר'
 /** Raised by save_shift_born_event_fill; also shown up front on the read-only report. */
 export const SHIFT_BORN_TOO_EARLY = 'ניתן לתעד החל מתאריך המשמרת.'
 export const SHIFT_BORN_DONE_LOCKED = 'התיעוד כבר הושלם. רק אחמ״ש יכול לערוך.'
+/** Raised by save_shift_born_event_fill when a cancelled event gets treated vehicles or is reopened. */
+export const SHIFT_BORN_CANCELLED_LOCKED = 'האירוע סומן כבוטל, ולכן אי אפשר להוסיף בו רכבים שטופלו או לפתוח אותו מחדש.'
 
 export type EventOrigin = 'manual' | 'shift'
 
@@ -27,6 +29,7 @@ export type ShiftBornEventSnapshot = {
   on_site_patrol?: string | null
   emergency_means?: boolean
   treated_count: number
+  is_cancelled?: boolean | null
 }
 
 function blank(value: string | null | undefined): boolean {
@@ -49,8 +52,10 @@ export function isShiftBornEventEmpty(event: ShiftBornEventSnapshot): boolean {
 /**
  * Shift-born documentation stamp.
  * Missing פירוט הטיפול always stays pending — never סיימת לתעד / הושלם.
+ * A cancelled event needs no report, so it is plain בוטל.
  */
 export function shiftBornFillStamp(event: ShiftBornEventSnapshot): StampDescriptor {
+  if (event.is_cancelled) return cancelledStamp()
   if (blank(event.treatment_detail)) {
     return { label: 'ממתין לתיעוד', tone: 'pending' }
   }
@@ -59,11 +64,16 @@ export function shiftBornFillStamp(event: ShiftBornEventSnapshot): StampDescript
   return { label: 'טיוטה נשמרה', tone: 'draft' }
 }
 
-/** Mine inbox: shift-born stays pending until פירוט הטיפול is filled and status is done. */
+/**
+ * Mine inbox: shift-born stays pending until פירוט הטיפול is filled and status is done.
+ * A cancelled event is closed: it needs no report.
+ */
 export function mineShiftBornIsOpen(event: {
   status: EventStatus
   treatment_detail: string | null | undefined
+  is_cancelled?: boolean | null
 }): boolean {
+  if (event.is_cancelled) return false
   if (blank(event.treatment_detail)) return true
   return event.status !== 'done'
 }
@@ -128,8 +138,10 @@ export function canReopenShiftBornEvent(input: {
   crewEditExpired: boolean
   /** The shift's new-event window is open now: crew may reopen in the 30 minutes before the start. */
   eventWindowOpen?: boolean
+  /** A cancelled event stays cancelled: the database refuses to reopen it. */
+  cancelled?: boolean
 }): boolean {
-  if (!input.done) return false
+  if (!input.done || input.cancelled) return false
   if (input.phase === 'legacy') return false
   if (input.canManage) return true
   const tooEarly = input.phase === 'planned' && !input.eventWindowOpen
