@@ -9,6 +9,7 @@ import {
 import { EVENT_MEDIA_COMPRESS_FAIL, EVENT_MEDIA_HEIC_FAIL, EVENT_MEDIA_NETWORK } from './eventMedia'
 import {
   ENRICHMENT_IMAGE_MAX_BYTES,
+  ENRICHMENT_IMAGE_PREPARE_TIMEOUT_MS,
   enrichmentImageFileInputAttributes,
   enrichmentImageStoragePath,
   pickEnrichmentImageFiles,
@@ -183,6 +184,40 @@ describe('prepareEnrichmentImagesInOrder', () => {
       { ok: false, error: EVENT_MEDIA_COMPRESS_FAIL },
       { ok: true, blob: jpegBlob('second.jpg') },
     ])
+  })
+})
+
+describe('prepareEnrichmentImagesInOrder failures', () => {
+  const heic = new File(['h'], 'p.heic', { type: 'image/heic' })
+  const jpeg = new File(['j'], 'p.jpg', { type: 'image/jpeg' })
+  const compressOk = async () => ({ ok: true as const, blob: jpegBlob('ok'), width: 1, height: 1 })
+
+  it('gives the HEIC message when the HEIC conversion throws', async () => {
+    const reported: PreparedEnrichmentImage[] = []
+    await prepareEnrichmentImagesInOrder([heic], (result) => reported.push(result), {
+      convertHeic: vi.fn().mockRejectedValue(new Error('unsupported variant')),
+      compress: vi.fn(compressOk),
+    })
+    expect(reported).toEqual([{ ok: false, error: EVENT_MEDIA_HEIC_FAIL }])
+  })
+
+  it('gives up on an image that never finishes, so the images after it still come', async () => {
+    vi.useFakeTimers()
+    try {
+      const reported: PreparedEnrichmentImage[] = []
+      const done = prepareEnrichmentImagesInOrder([heic, jpeg], (result) => reported.push(result), {
+        convertHeic: vi.fn(() => new Promise<File | null>(() => {})),
+        compress: vi.fn(compressOk),
+      })
+      await vi.advanceTimersByTimeAsync(ENRICHMENT_IMAGE_PREPARE_TIMEOUT_MS)
+      await done
+      expect(reported).toEqual([
+        { ok: false, error: EVENT_MEDIA_HEIC_FAIL },
+        { ok: true, blob: jpegBlob('ok') },
+      ])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

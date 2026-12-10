@@ -76,14 +76,15 @@ export function EnrichmentComposer({
   const capReached = images.length + preparing >= ENRICHMENT_IMAGES_MAX
 
   async function addFiles(files: File[]) {
-    // One pick at a time: a second pick waits, so the order and the 5-image cap hold.
+    // One pick at a time: a pick made while another is being prepared is ignored
+    // (the picker and drop area are disabled meanwhile), so the order and the cap hold.
     if (addingRef.current) return
     const picked = pickEnrichmentImageFiles(files, images.length + preparing)
     if (picked.unsupported > 0) show(ENRICHMENT_IMAGE_BAD_TYPE, 'alert')
     if (picked.overCap > 0) show(ENRICHMENT_IMAGES_CAP_ERROR, 'alert')
     if (picked.accepted.length === 0) return
     addingRef.current = true
-    setPreparing(picked.accepted.length)
+    setPreparing((count) => count + picked.accepted.length)
     try {
       await prepareEnrichmentImagesInOrder(picked.accepted, (result) => {
         if (unmountedRef.current) return
@@ -92,6 +93,7 @@ export function EnrichmentComposer({
       })
     } finally {
       addingRef.current = false
+      if (!unmountedRef.current) setPreparing(0)
     }
   }
 

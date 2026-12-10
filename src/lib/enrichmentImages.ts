@@ -92,11 +92,24 @@ export async function prepareEnrichmentImagesInOrder(
   }
 }
 
+/** Longest wait for one image; a stuck HEIC conversion must not hold the queue. */
+export const ENRICHMENT_IMAGE_PREPARE_TIMEOUT_MS = 30_000
+
 async function prepareOneSafely(file: File, deps: PrepareDeps): Promise<PreparedEnrichmentImage> {
+  const failed: PreparedEnrichmentImage = {
+    ok: false,
+    error: isHeicFile(file) ? EVENT_MEDIA_HEIC_FAIL : EVENT_MEDIA_COMPRESS_FAIL,
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timedOut = new Promise<PreparedEnrichmentImage>((resolve) => {
+    timer = setTimeout(() => resolve(failed), ENRICHMENT_IMAGE_PREPARE_TIMEOUT_MS)
+  })
   try {
-    return await prepareEnrichmentImage(file, deps)
+    return await Promise.race([prepareEnrichmentImage(file, deps), timedOut])
   } catch {
-    return { ok: false, error: EVENT_MEDIA_COMPRESS_FAIL }
+    return failed
+  } finally {
+    clearTimeout(timer)
   }
 }
 
