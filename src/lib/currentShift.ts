@@ -55,15 +55,21 @@ export function showBar(input: {
   return isOpenPhase && !input.onShiftScreenOfThisShift
 }
 
+/**
+ * Deleting an empty event follows the new-event window: whoever may open events in
+ * this shift now (canCreateEvent, from canCreateShiftEvent) may delete an empty one.
+ * Outside the window nobody deletes from the screen, leads and admins included.
+ * Leads and admins may delete any event inside it; crew only an empty, not-done one.
+ */
 export function canDeleteShiftEvent(input: {
   canManage: boolean
-  phase: ShiftPhase
+  canCreateEvent: boolean
   empty: boolean
   done: boolean
 }): boolean {
+  if (!input.canCreateEvent) return false
   if (input.canManage) return true
-  const windowIsOpen = input.phase === 'active' || input.phase === 'finishing'
-  return windowIsOpen && input.empty && !input.done
+  return input.empty && !input.done
 }
 
 export function orderEventTypesForNewEvent<T extends { name: string }>(

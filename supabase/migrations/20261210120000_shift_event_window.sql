@@ -136,5 +136,4 @@ begin
 end;
 $$;
 
-revoke all on function public.shift_event_window_open(uuid) from public, anon;
-grant execute on function public.shift_event_window_open(uuid) to authenticated;
+revoke all on function public.shift_event_window_open(uuid) from public, anon, authenticated;

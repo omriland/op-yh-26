@@ -144,6 +144,13 @@ describe('shift event window migration', () => {
     expect(body).toContain('raise_crew_window_closed')
   })
 
+  it('keeps shift_event_window_open for definer functions only', () => {
+    expect(windowMigration).toContain(
+      'revoke all on function public.shift_event_window_open(uuid) from public, anon, authenticated;',
+    )
+    expect(windowMigration).not.toMatch(/grant execute on function public\.shift_event_window_open/)
+  })
+
   it('applies after the crew 30-day step and after both live-shift replays', () => {
     const apply = workflow.indexOf(`-f supabase/migrations/${NAME}`)
     expect(workflow).toContain(`"supabase/migrations/${NAME}"`)

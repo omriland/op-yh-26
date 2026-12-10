@@ -20,6 +20,7 @@ import {
   lastSavedByLabel,
   SHIFT_BORN_CHIP,
   canReopenShiftBornEvent,
+  shiftBornMediaWritable,
   shiftBornBeforeShiftDate,
   shiftBornFillAccess,
 } from '../lib/shiftBornEvents'
@@ -286,9 +287,17 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
     phase: ctx ? eventShiftPhase(ctx.event.shift) : 'legacy',
     done: ctx?.event.status === 'done',
     crewEditExpired: ctx ? eventCrewEditExpired(ctx.event.shift) : false,
+    eventWindowOpen: ctx ? eventWindowOpenNow(ctx.event.shift) : false,
   })
-  const canWriteMedia =
-    assigned && !ctx?.event.is_cancelled && !beforeShiftDate && (canManage || !crewWindowClosed)
+  const canWriteMedia = shiftBornMediaWritable({
+    assigned,
+    cancelled: Boolean(ctx?.event.is_cancelled),
+    canManage,
+    crewEditExpired: crewWindowClosed,
+    hasHours: Boolean(ctx?.event.shift?.starts_at && ctx.event.shift.ends_at),
+    eventWindowOpen: ctx ? eventWindowOpenNow(ctx.event.shift) : false,
+    beforeShiftDate,
+  })
 
   useEffect(() => {
     if (!draft || loadState !== 'ready' || readOnly) return

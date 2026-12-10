@@ -126,11 +126,33 @@ export function canReopenShiftBornEvent(input: {
   phase: ShiftPhase
   done: boolean
   crewEditExpired: boolean
+  /** The shift's new-event window is open now: crew may reopen in the 30 minutes before the start. */
+  eventWindowOpen?: boolean
 }): boolean {
   if (!input.done) return false
   if (input.phase === 'legacy') return false
   if (input.canManage) return true
-  return input.onCrew && input.phase !== 'planned' && !input.crewEditExpired
+  const tooEarly = input.phase === 'planned' && !input.eventWindowOpen
+  return input.onCrew && !tooEarly && !input.crewEditExpired
+}
+
+/**
+ * Whether the media section may be written to. A shift with hours follows the event
+ * window (it opens 30 minutes before the start, which can be the day before the shift
+ * date); a shift without hours keeps the shift-date rule.
+ */
+export function shiftBornMediaWritable(input: {
+  assigned: boolean
+  cancelled: boolean
+  canManage: boolean
+  crewEditExpired: boolean
+  hasHours: boolean
+  eventWindowOpen: boolean
+  beforeShiftDate: boolean
+}): boolean {
+  if (!input.assigned || input.cancelled) return false
+  const tooEarly = input.hasHours ? !input.eventWindowOpen : input.beforeShiftDate
+  return !tooEarly && (input.canManage || !input.crewEditExpired)
 }
 
 export function lastSavedByLabel(name: string | null | undefined): string | null {
