@@ -1,6 +1,14 @@
 # Yahpaz (יחפ״צ) — Project Memory
 
-Last updated: 2026-12-03 (km gap report undo instead of confirm, km gap report hide button, login OTP SMS fixes, ניידת במקום, empty shift-event delete, מיקום הנת״צ, documented `סה״כ ק״מ`)
+Last updated: 2026-12-11 (role מנהל משמרות); earlier 2026-12-03 (km gap report undo instead of confirm, km gap report hide button, login OTP SMS fixes, ניידת במקום, empty shift-event delete, מיקום הנת״צ, documented `סה״כ ק״מ`)
+
+## Role מנהל משמרות / `shift_manager` (2026-12-11)
+
+- Omri asked for it; plan `shift-manager-plan.md` (3 PRs). An אחמ״ש who also has the four shift powers that only the super admin had: change `סוג אירוע` of a shift event (`set_shift_born_event_type`), enter private-car odometer (`enforce_personal_car_odometer_admin`; message now `ברכב פרטי רק מנהל או מנהל משמרות מעדכנים את מד האוץ.`), delete an event opened during another אחמ״ש's shift (`delete_empty_shift_event`, `sync_shift_born_events`, `delete_event` for `origin = 'shift'` only), change the אחמ״ש of an old shift (`keep_shift_created_by`). Decisions accepted by Omri: every מנהל has the same powers (ladder responder < shift_lead < shift_manager < admin; ticking מנהל ticks all four); the קוקפיט and regular-event super-admin powers stay out; super admin stays off the users screen.
+- Stored as an extra `user_roles` row next to `shift_lead` + `responder` (so every אחמ״ש rule applies unchanged). DB helper `has_shift_manager_powers()` = shift_manager, admin or super_admin (not callable by anon).
+- **PR1 (#138, merged 2026-12-11 07:43 UTC as `28d220a`)**: enum file `20261211090000_shift_manager_role_enum.sql` + `20261211090100_shift_manager_shift_powers.sql`; both are steps in Deploy Edge Functions (run `48738651211`, success). The powers step must stay the LAST migration step: the deploy replays older bodies of three of the six functions on every run. Live check (anon key, read-only): `user_roles?role=eq.shift_manager` answers `[]` (value exists), anon calling the helper gets 42501. No user has the role yet.
+- **Android (checked read-only on GitHub, `yahpaz-android` main `2e3ab9e`)**: reading is safe (`AppRole.fromRaw` returns null for an unknown name; roles are plain strings), so a shift manager is an אחמ״ש there. But the users screen rebuilds the role boxes from its own list (`withImpliedAssignableRoles`) and `syncUserRoles` deletes any role not in that list, so saving such a user on Android removes `shift_manager`. An Android release (add the role to `AppRole`, `ASSIGNABLE_RANK`, labels) must come before the web users screen (PR2) is merged. iPhone paused, not checked.
+- Web client matches the old private-car message until PR3 updates `PERSONAL_CAR_ODOMETER_ADMIN_ONLY`.
 
 ## Km gap report: no confirmation, 5-second undo (2026-12-03, PR #118, branch `cursor/km-gap-undo-eaa7`, not merged)
 

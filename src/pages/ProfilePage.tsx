@@ -32,6 +32,7 @@ import { useOwnKmBreakdown } from '../lib/useOwnKmBreakdown'
 
 const ROLE_LABELS: Partial<Record<AppRole, string>> = {
   admin: 'מנהל',
+  shift_manager: 'מנהל משמרות',
   shift_lead: 'אחמ״ש',
   responder: 'מתנדב',
 }

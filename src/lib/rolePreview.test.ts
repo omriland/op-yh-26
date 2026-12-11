@@ -3,6 +3,7 @@ import {
   canStartRolePreview,
   effectiveRoles,
   parseRolePreviewRole,
+  PREVIEWABLE_ROLES,
   rolePreviewLabel,
 } from './rolePreview'
 
@@ -74,5 +75,33 @@ describe('rolePreviewLabel', () => {
     expect(rolePreviewLabel('responder')).toBe('מתנדב')
     expect(rolePreviewLabel('shift_lead')).toBe('אחמ״ש')
     expect(rolePreviewLabel('admin')).toBe('מנהל')
+  })
+})
+
+describe('previewing מנהל משמרות', () => {
+  it('parses shift_manager', () => {
+    expect(parseRolePreviewRole('shift_manager')).toBe('shift_manager')
+  })
+
+  it('labels it מנהל משמרות', () => {
+    expect(rolePreviewLabel('shift_manager')).toBe('מנהל משמרות')
+  })
+
+  it('previews shift_manager together with the roles it implies', () => {
+    expect(effectiveRoles(['admin', 'super_admin'], 'shift_manager')).toEqual([
+      'shift_manager',
+      'shift_lead',
+      'responder',
+    ])
+  })
+
+  it('leaves the other previews exactly as they were', () => {
+    expect(effectiveRoles(['admin', 'super_admin'], 'admin')).toEqual(['admin'])
+    expect(effectiveRoles(['admin', 'super_admin'], 'shift_lead')).toEqual(['shift_lead'])
+    expect(effectiveRoles(['admin', 'super_admin'], 'responder')).toEqual(['responder'])
+  })
+
+  it('lists it between אחמ״ש and מנהל', () => {
+    expect([...PREVIEWABLE_ROLES]).toEqual(['responder', 'shift_lead', 'shift_manager', 'admin'])
   })
 })
