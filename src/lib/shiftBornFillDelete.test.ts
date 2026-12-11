@@ -31,7 +31,7 @@ describe('delete button on תיעוד אירוע ממשמרת', () => {
 
   it('leaves the page after a successful delete and shows the server error otherwise', () => {
     expect(source).toMatch(/if \(!result\.ok\) \{ show\(result\.error, 'alert'\)/)
-    expect(source).toMatch(/show\('האירוע נמחק', 'done'\) onBack\(\)/)
+    expect(source).toMatch(/show\('האירוע נמחק', 'done'\) [^}]*onBack\(\)/)
   })
 
   it('does not wait for the form: the button works on a read-only report too', () => {
@@ -39,5 +39,11 @@ describe('delete button on תיעוד אירוע ממשמרת', () => {
     expect(start).toBeGreaterThan(0)
     const before = source.slice(Math.max(0, start - 200), start)
     expect(before).not.toContain('readOnly ? null')
+  })
+
+  it('drops the device copy of the deleted report before leaving', () => {
+    expect(source).toMatch(
+      /show\('האירוע נמחק', 'done'\) clearFillDraft\(SHIFT_BORN_STASH_SCOPE, eventId\) onBack\(\)/,
+    )
   })
 })

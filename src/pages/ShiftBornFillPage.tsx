@@ -363,6 +363,7 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
     }
     setConfirmDelete(false)
     show('האירוע נמחק', 'done')
+    clearFillDraft(SHIFT_BORN_STASH_SCOPE, eventId)
     onBack()
   }
 
