@@ -4,6 +4,8 @@ import { useAuth } from '../lib/auth'
 import { jerusalemToday } from '../lib/shifts'
 import { isShiftEventWindowOpen, shiftWindowPhase, type ShiftPhase } from '../lib/shiftWindow'
 import { canManageShifts } from '../lib/shiftEditAccess'
+import { canChangeShiftEventType, canDeleteFilledShiftEvent } from '../lib/shiftManagerAccess'
+import { deleteEvent, eventDeleteConfirmBody, eventDeleteConfirmTitle } from '../lib/events'
 import { crewEditExpired, SHIFT_CREW_EDIT_EXPIRED_MESSAGE } from '../lib/shiftCrewEditLimit'
 import {
   fetchShiftBornFillContext,
@@ -66,6 +68,7 @@ import {
 import { fetchEventPhotoCoverage, withPendingPhotoLinks } from '../lib/eventVehiclePhotos'
 import { ON_SITE_PATROL_LABEL, ON_SITE_PATROL_MAX_LENGTH, onSitePatrolForInput } from '../lib/onSitePatrol'
 import { treatmentDetailCounter } from '../lib/treatmentDetail'
+import { AlertDialog } from '../components/ui/AlertDialog'
 import { Button } from '../components/ui/Button'
 import { CounterStepper } from '../components/ui/CounterStepper'
 import { EmptyState } from '../components/ui/EmptyState'
@@ -124,7 +127,10 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
   const { user, roles } = useAuth()
   const { show } = useToast()
   const canManage = canManageShifts(roles)
-  const isSuperAdmin = roles.includes('super_admin')
+  const canPickEventType = canChangeShiftEventType(roles)
+  const canDeleteEvent = canDeleteFilledShiftEvent(roles)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const [ctx, setCtx] = useState<ShiftBornFillContext | null>(null)
   const [draft, setDraft] = useState<ShiftBornFillDraft | null>(null)
   const [expectedAt, setExpectedAt] = useState<string | null>(null)
@@ -345,6 +351,20 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
 
   function persistLocalDraft() {
     stashLatest.current?.()
+  }
+
+  async function confirmDeleteEvent() {
+    setDeleting(true)
+    const result = await deleteEvent(eventId)
+    setDeleting(false)
+    if (!result.ok) {
+      show(result.error, 'alert')
+      return
+    }
+    setConfirmDelete(false)
+    show('האירוע נמחק', 'done')
+    clearFillDraft(SHIFT_BORN_STASH_SCOPE, eventId)
+    onBack()
   }
 
   function leaveFill() {
@@ -744,7 +764,7 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
               policeEventId={draft?.police_event_id}
               refreshKey={expectedAt}
             />
-            {isSuperAdmin ? null : (
+            {canPickEventType ? null : (
               <LedgerRow label="סוג אירוע" value={ctx.event.event_type?.name ?? undefined} />
             )}
             {leadPickerShown ? null : (
@@ -767,7 +787,7 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
               onChange={(event) => patchDraft({ shift_lead_id: event.target.value })}
             />
           ) : null}
-          {isSuperAdmin ? (
+          {canPickEventType ? (
             <SelectField
               label="סוג אירוע"
               required
@@ -901,6 +921,14 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
           </div>
         </section>
 
+        {canDeleteEvent ? (
+          <section className="form-section responder-fill__section">
+            <Button variant="destructive" onClick={() => setConfirmDelete(true)}>
+              מחיקה
+            </Button>
+          </section>
+        ) : null}
+
         {readOnly ? null : (
           <FormStickyFooter>
             <div className="event-form__footer-actions">
@@ -931,6 +959,30 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
           </FormStickyFooter>
         )}
       </div>
+      <AlertDialog
+        open={confirmDelete}
+        status="danger"
+        title={eventDeleteConfirmTitle(draft.police_event_id)}
+        busy={deleting}
+        onClose={() => !deleting && setConfirmDelete(false)}
+        footer={
+          <>
+            <Button
+              variant="destructive"
+              loading={deleting}
+              loadingLabel="מוחק…"
+              onClick={() => void confirmDeleteEvent()}
+            >
+              מחיקה
+            </Button>
+            <Button variant="secondary" disabled={deleting} onClick={() => setConfirmDelete(false)}>
+              ביטול
+            </Button>
+          </>
+        }
+      >
+        <p className="t-body">{eventDeleteConfirmBody(ctx.event.responders.length)}</p>
+      </AlertDialog>
       <JointEventConfirmDialog
         open={jointPrompt !== null}
         onProceed={proceedJointSave}
