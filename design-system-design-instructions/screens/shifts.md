@@ -14,6 +14,7 @@ The shift log. One odometer pair per shift; the events born from it (`origin = '
 ## Who and when
 
 - Create: אחמ״ש / מנהל only.
+- **מנהל משמרות** (and every מנהל) is an אחמ״ש with four more powers. On a `רכב פרטי` shift they type מד אוץ התחלה / סיום (an אחמ״ש sees them disabled with `ברכב פרטי רק מנהל או מנהל משמרות מעדכנים את מד האוץ.`). They change `סוג אירוע` on `תיעוד אירוע ממשמרת`. They delete an event opened during another אחמ״ש's shift, even when they are not on that shift. The database also lets them change the אחמ״ש of an old shift; no screen offers it.
 - Crew edit a shift from its date on. Before it, the form opens to the empty state `ניתן לערוך החל מתאריך המשמרת`. If the date moves ahead while the form is open, saving shows the same sentence — never `מישהו שמר לפניך — רעננו`.
 
 ## Saving
@@ -38,6 +39,6 @@ The shift log. One odometer pair per shift; the events born from it (`origin = '
 
 - A shift with hours is a live shift. Its screen lists the shift events and offers `אירוע חדש`. Crew edit events while the shift window is open and for 48 hours after it ends; after that only the shift lead and admins edit. Reopening a done event is offered to crew only inside the window.
 - `אירוע חדש` opens a sheet titled `איזה אירוע?` with four large tiles in this order: `תאונה` · `תקוע` · `נטוש` · `הפוך`. Under `סוגים נוספים` the other types follow in the lookup order. The caption `לחיצה פותחת את האירוע ואת הדיווח. פתחת אירוע בטעות? ניתן למחוק אותו כל עוד לא הוזנו בו נתונים` is always shown. Picking a type creates the event and opens its report. A failure shows its message in the sheet.
-- Crew may delete a shift event only while the window is open, the event is empty and not done. The shift lead and admins may always delete.
+- Crew may delete a shift event only while the window is open, the event is empty and not done. The shift lead and admins may always delete. An אחמ״ש who neither leads the shift nor is on its crew is refused with `אין הרשאה למחוק אירוע שנוצר על ידי אחמ״ש אחר.`; a מנהל משמרות is not (a filled event is deleted from its event page with `מחיקה`).
 - The on-shift bar sits under the app bar on every page, in the Field theme, with a `למשמרת` button. While the shift runs it reads `במשמרת <שם משמרת> עכשיו · עד HH:MM`. After the end it reads `המשמרת הסתיימה, אפשר להשלים תיעוד · עוד N שעות`, N rounded up. Times are mono. The bar is hidden on that shift's own screen, before the shift starts, once it closes, and on legacy shifts.
 - The first load of the session opens the shift screen on its own only while the shift is running, never in the finishing period, never on later navigation, never for legacy shifts.

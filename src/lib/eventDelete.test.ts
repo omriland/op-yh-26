@@ -51,6 +51,39 @@ describe('canViewerDeleteEvent', () => {
     ).toBe(false)
   })
 
+  it('lets a מנהל משמרות delete another אחמ״ש\'s event only when it was opened from a shift', () => {
+    const roles = ['shift_manager', 'shift_lead', 'responder']
+    expect(
+      canViewerDeleteEvent({ roles, userId: 'mgr-1', shiftLeadId: 'lead-b', origin: 'shift' }),
+    ).toBe(true)
+    expect(
+      canViewerDeleteEvent({ roles, userId: 'mgr-1', shiftLeadId: 'lead-b', origin: 'manual' }),
+    ).toBe(false)
+    expect(canViewerDeleteEvent({ roles, userId: 'mgr-1', shiftLeadId: 'lead-b' })).toBe(false)
+  })
+
+  it('still lets a מנהל משמרות delete their own regular event, like any אחמ״ש', () => {
+    expect(
+      canViewerDeleteEvent({
+        roles: ['shift_manager', 'shift_lead', 'responder'],
+        userId: 'mgr-1',
+        shiftLeadId: 'mgr-1',
+        origin: 'manual',
+      }),
+    ).toBe(true)
+  })
+
+  it('does not give a plain אחמ״ש the shift-event delete', () => {
+    expect(
+      canViewerDeleteEvent({
+        roles: ['shift_lead', 'responder'],
+        userId: 'lead-a',
+        shiftLeadId: 'lead-b',
+        origin: 'shift',
+      }),
+    ).toBe(false)
+  })
+
   it('loads shift_lead_id on event detail so the page can check ownership', () => {
     const src = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), './events.ts'), 'utf8')
     expect(src).toMatch(/const EVENT_DETAIL_SELECT = `\s*id,\s*event_type_id,\s*shift_lead_id,/)

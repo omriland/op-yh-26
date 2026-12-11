@@ -4,6 +4,7 @@ import { useAuth } from '../lib/auth'
 import { jerusalemToday } from '../lib/shifts'
 import { isShiftEventWindowOpen, shiftWindowPhase, type ShiftPhase } from '../lib/shiftWindow'
 import { canManageShifts } from '../lib/shiftEditAccess'
+import { canChangeShiftEventType } from '../lib/shiftManagerAccess'
 import { crewEditExpired, SHIFT_CREW_EDIT_EXPIRED_MESSAGE } from '../lib/shiftCrewEditLimit'
 import {
   fetchShiftBornFillContext,
@@ -124,7 +125,7 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
   const { user, roles } = useAuth()
   const { show } = useToast()
   const canManage = canManageShifts(roles)
-  const isSuperAdmin = roles.includes('super_admin')
+  const canPickEventType = canChangeShiftEventType(roles)
   const [ctx, setCtx] = useState<ShiftBornFillContext | null>(null)
   const [draft, setDraft] = useState<ShiftBornFillDraft | null>(null)
   const [expectedAt, setExpectedAt] = useState<string | null>(null)
@@ -744,7 +745,7 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
               policeEventId={draft?.police_event_id}
               refreshKey={expectedAt}
             />
-            {isSuperAdmin ? null : (
+            {canPickEventType ? null : (
               <LedgerRow label="סוג אירוע" value={ctx.event.event_type?.name ?? undefined} />
             )}
             {leadPickerShown ? null : (
@@ -767,7 +768,7 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
               onChange={(event) => patchDraft({ shift_lead_id: event.target.value })}
             />
           ) : null}
-          {isSuperAdmin ? (
+          {canPickEventType ? (
             <SelectField
               label="סוג אירוע"
               required

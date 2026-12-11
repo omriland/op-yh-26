@@ -20,6 +20,8 @@ export type EmptyShiftEventDeleteInput = {
   liveShift: boolean
   admin: boolean
   superAdmin: boolean
+  /** The caller holds shift_manager (has_shift_manager_powers without being admin). */
+  shiftManager: boolean
   shiftLead: boolean
   /** A row in shift_responders for this caller and this shift. */
   assignedToShift: boolean
@@ -57,6 +59,7 @@ export function emptyShiftEventDeleteError(input: EmptyShiftEventDeleteInput): s
     input.shiftLead &&
     !input.admin &&
     !input.superAdmin &&
+    !input.shiftManager &&
     !input.ownsShift &&
     !input.assignedToShift
   if (otherLeadBlocked) return EMPTY_SHIFT_EVENT_OTHER_LEAD

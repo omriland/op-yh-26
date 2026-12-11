@@ -24,6 +24,7 @@ function crewOnShift(over: Partial<EmptyShiftEventDeleteInput> = {}): EmptyShift
     liveShift: true,
     admin: false,
     superAdmin: false,
+    shiftManager: false,
     shiftLead: false,
     assignedToShift: true,
     ownsShift: false,
@@ -71,6 +72,35 @@ describe('emptyShiftEventDeleteError', () => {
         crewOnShift({ admin: true, assignedToShift: false, ownsShift: false }),
       ),
     ).toBeNull()
+  })
+
+  it('lets a מנהל משמרות delete an empty event of a shift they neither lead nor are on', () => {
+    expect(
+      emptyShiftEventDeleteError(
+        crewOnShift({
+          shiftManager: true,
+          shiftLead: true,
+          assignedToShift: false,
+          ownsShift: false,
+        }),
+      ),
+    ).toBeNull()
+  })
+
+  it('refuses the same delete for a plain אחמ״ש, so the client and the server agree', () => {
+    expect(
+      emptyShiftEventDeleteError(
+        crewOnShift({ shiftLead: true, assignedToShift: false, ownsShift: false }),
+      ),
+    ).toBe(EMPTY_SHIFT_EVENT_OTHER_LEAD)
+  })
+
+  it('still refuses a filled event for a מנהל משמרות', () => {
+    expect(
+      emptyShiftEventDeleteError(
+        crewOnShift({ shiftManager: true, shiftLead: true, assignedToShift: false, empty: false }),
+      ),
+    ).toBe(EMPTY_SHIFT_EVENT_NOT_EMPTY)
   })
 
   it('refuses an event that is not empty, including for a lead on the shift', () => {

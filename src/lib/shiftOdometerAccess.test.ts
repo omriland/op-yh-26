@@ -10,6 +10,21 @@ describe('canEditShiftOdometer on a private car', () => {
     expect(canEditShiftOdometer({ roles: ['responder'], vehicleType: 'personal' })).toBe(false)
   })
 
+  it('lets a מנהל משמרות through, who is also an אחמ״ש and a מתנדב', () => {
+    expect(
+      canEditShiftOdometer({
+        roles: ['shift_manager', 'shift_lead', 'responder'],
+        vehicleType: 'personal',
+      }),
+    ).toBe(true)
+  })
+
+  it('still refuses a shift lead who is not a מנהל משמרות', () => {
+    expect(
+      canEditShiftOdometer({ roles: ['shift_lead', 'responder'], vehicleType: 'personal' }),
+    ).toBe(false)
+  })
+
   it('lets an admin, a super admin and a lead who is also admin through', () => {
     expect(canEditShiftOdometer({ roles: ['admin'], vehicleType: 'personal' })).toBe(true)
     expect(canEditShiftOdometer({ roles: ['super_admin'], vehicleType: 'personal' })).toBe(true)
@@ -26,6 +41,8 @@ describe('canEditShiftOdometer on a patrol car', () => {
 
 describe('PERSONAL_CAR_ODOMETER_ADMIN_ONLY', () => {
   it('is the exact sentence used as hint and server error', () => {
-    expect(PERSONAL_CAR_ODOMETER_ADMIN_ONLY).toBe('ברכב פרטי רק מנהל מעדכן את מד האוץ.')
+    expect(PERSONAL_CAR_ODOMETER_ADMIN_ONLY).toBe(
+      'ברכב פרטי רק מנהל או מנהל משמרות מעדכנים את מד האוץ.',
+    )
   })
 })

@@ -45,8 +45,14 @@ describe('the guard function', () => {
     expect(guardBody()).toContain('yahpaz.deleting_account')
   })
 
-  it('raises exactly the sentence the web matches', () => {
-    expect(guardBody()).toContain(`raise exception '${PERSONAL_CAR_ODOMETER_ADMIN_ONLY}'`)
+  it('raises exactly the sentence the web matches, in the version the deploy ends on', () => {
+    const latest = readFileSync(
+      resolve(srcDir, '../../supabase/migrations/20261211090100_shift_manager_shift_powers.sql'),
+      'utf8',
+    )
+    const start = latest.indexOf('function public.enforce_personal_car_odometer_admin(')
+    const end = latest.indexOf('$$;', start)
+    expect(latest.slice(start, end)).toContain(`raise exception '${PERSONAL_CAR_ODOMETER_ADMIN_ONLY}'`)
   })
 })
 
