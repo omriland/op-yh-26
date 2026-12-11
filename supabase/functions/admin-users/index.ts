@@ -8,11 +8,12 @@ import {
 } from "../_shared/cors.ts";
 import { type AdminClient, deleteUserAccount, jwtSessionId } from "../_shared/deleteAccount.ts";
 import { deliverInvite } from "../_shared/inviteDelivery.ts";
+import { normalizeInviteRoles } from "../_shared/inviteRoles.ts";
 import { inviteExpiresAt, isInviteExpired, reusableInviteToken } from "../_shared/inviteTtl.ts";
 
 installDatadogLogs("admin-users");
 
-type AppRole = "admin" | "shift_lead" | "responder";
+type AppRole = "admin" | "shift_manager" | "shift_lead" | "responder";
 
 type VehicleInput = { plate_number: string; model: string };
 
@@ -101,8 +102,6 @@ type RequestBody =
   | SetEmailBody
   | ImpersonateBody
   | StopImpersonationBody;
-
-const ALLOWED_ROLES: AppRole[] = ["admin", "shift_lead", "responder"];
 
 const SUPER_ADMIN_LOCK_ERROR = "לא ניתן לערוך מנהל־על.";
 
@@ -953,9 +952,7 @@ async function handleInvite(
   const volunteerStatus = VOLUNTEER_STATUSES.includes(body.volunteer_status as VolunteerStatus)
     ? (body.volunteer_status as VolunteerStatus)
     : "active_volunteer";
-  const roles = Array.isArray(body.roles)
-    ? [...new Set(body.roles.filter((role): role is AppRole => ALLOWED_ROLES.includes(role)))]
-    : [];
+  const roles = normalizeInviteRoles(body.roles);
   const vehicles = Array.isArray(body.vehicles) ? body.vehicles : [];
 
   if (!fullName || !email || !callsign) {

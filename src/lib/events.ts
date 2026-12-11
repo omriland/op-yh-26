@@ -673,14 +673,19 @@ export function eventDeleteConfirmBody(responderCount: number): string {
     : 'לא ניתן לשחזר את האירוע לאחר המחיקה.'
 }
 
-/** Admin/super_admin: any event. Shift-lead: only events they created (`shift_lead_id`). */
+/**
+ * Admin/super_admin: any event. Shift manager: also another אחמ״ש's event opened from a
+ * shift (`origin` 'shift'). Shift-lead: only events they created (`shift_lead_id`).
+ */
 export function canViewerDeleteEvent(input: {
   roles: readonly string[]
   userId: string | undefined
   shiftLeadId: string | null | undefined
+  origin?: string | null
 }): boolean {
   if (!input.userId) return false
   if (viewerMayDeleteOthersEvents(input.roles)) return true
+  if (input.roles.includes('shift_manager') && input.origin === 'shift') return true
   if (!input.roles.includes('shift_lead')) return false
   return Boolean(input.shiftLeadId) && input.shiftLeadId === input.userId
 }

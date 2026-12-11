@@ -280,6 +280,7 @@ export function EventDetailPage({
     roles,
     userId: user?.id,
     shiftLeadId: event.shift_lead_id,
+    origin: event.origin,
   })
   const canReopenLog =
     event.origin !== 'shift' &&

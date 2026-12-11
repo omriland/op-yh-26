@@ -1,6 +1,7 @@
 import type { AppRole } from './auth'
+import { hasShiftManagerPowers } from './shiftManagerAccess'
 
-export const PERSONAL_CAR_ODOMETER_ADMIN_ONLY = 'ברכב פרטי רק מנהל מעדכן את מד האוץ.'
+export const PERSONAL_CAR_ODOMETER_ADMIN_ONLY = 'ברכב פרטי רק מנהל או מנהל משמרות מעדכנים את מד האוץ.'
 
 export type ShiftReadings = {
   odometer_start: number | null
@@ -10,7 +11,7 @@ export type ShiftReadings = {
 
 /**
  * Mirrors the database guard: a shift that is, or was just loaded as, a private
- * car has its kilometres set by an admin only.
+ * car has its kilometres set by a מנהל משמרות or an admin only.
  */
 export function canEditShiftOdometer(input: {
   roles: readonly AppRole[]
@@ -20,7 +21,7 @@ export function canEditShiftOdometer(input: {
   const touchesPrivateCar =
     input.vehicleType === 'personal' || input.savedVehicleType === 'personal'
   if (!touchesPrivateCar) return true
-  return input.roles.includes('admin') || input.roles.includes('super_admin')
+  return hasShiftManagerPowers(input.roles)
 }
 
 /** Puts the saved readings back when the person may not change them. */

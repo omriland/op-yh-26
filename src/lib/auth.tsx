@@ -45,7 +45,7 @@ import {
 import { clearPersonalVehiclePromptDismissed } from './personalVehiclePrompt'
 import { supabase } from './supabase'
 
-export type AppRole = 'admin' | 'shift_lead' | 'responder' | 'super_admin'
+export type AppRole = 'admin' | 'shift_manager' | 'shift_lead' | 'responder' | 'super_admin'
 
 export type Profile = {
   id: string
