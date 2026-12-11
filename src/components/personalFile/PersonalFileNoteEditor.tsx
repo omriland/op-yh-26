@@ -1,5 +1,4 @@
 import { useRef, useState } from 'react'
-import { Bold } from 'lucide-react'
 import {
   toggleLabelId,
   validateNoteBody,
@@ -9,7 +8,7 @@ import {
 import { toggleBoldAtSelection } from '../../lib/personalFileText'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
-import { TextAreaField } from '../ui/TextAreaField'
+import { PersonalFileNoteFields } from './PersonalFileNoteFields'
 
 export type PersonalFileNoteEditorValue = {
   body: string
@@ -69,9 +68,12 @@ function PersonalFileNoteEditorDialog({
     }
   }
 
-  const activeLabels = labels.filter(
-    (label) => label.active || labelIds.includes(label.id),
-  )
+  const setLabelChecked = (id: string, checked: boolean) => {
+    setLabelIds((ids) => {
+      if (ids.includes(id) === checked) return ids
+      return toggleLabelId(ids, id)
+    })
+  }
 
   return (
     <Dialog
@@ -91,41 +93,17 @@ function PersonalFileNoteEditorDialog({
       }
     >
       <div className="personal-file-editor">
-        <div className="personal-file-editor__toolbar">
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label="הדגשה"
-            onClick={applyBold}
-          >
-            <Bold size={20} strokeWidth={1.75} aria-hidden="true" />
-          </button>
-        </div>
-        <div ref={fieldRef}>
-        <TextAreaField
-          label="הערה"
-          required
-          rows={7}
-          value={body}
-          error={fieldError}
-          onChange={(event) => setBody(event.target.value)}
+        <PersonalFileNoteFields
+          body={body}
+          labelIds={labelIds}
+          labels={labels}
+          keptLabelIds={note?.label_ids ?? []}
+          fieldError={fieldError}
+          fieldRef={fieldRef}
+          onBodyChange={setBody}
+          onLabelChecked={setLabelChecked}
+          onBold={applyBold}
         />
-        </div>
-        {activeLabels.length > 0 ? (
-          <div className="chips personal-file-editor__labels" role="group" aria-label="תגיות">
-            {activeLabels.map((label) => (
-              <button
-                key={label.id}
-                type="button"
-                className="chip"
-                aria-pressed={labelIds.includes(label.id)}
-                onClick={() => setLabelIds((ids) => toggleLabelId(ids, label.id))}
-              >
-                {label.name_he}
-              </button>
-            ))}
-          </div>
-        ) : null}
         {saveError ? (
           <p className="t-body text-danger" role="alert">
             {saveError}

@@ -107,6 +107,18 @@ export function toggleLabelId(ids: readonly string[], id: string): string[] {
   return ids.includes(id) ? ids.filter((current) => current !== id) : [...ids, id]
 }
 
+/** Active labels, plus a retired label already stored on this note, in display order. */
+export function checkboxLabels(
+  labels: readonly PersonalFileLabel[],
+  keptIds: readonly string[],
+): PersonalFileLabel[] {
+  const kept = new Set(keptIds)
+  return labels
+    .filter((label) => label.active || kept.has(label.id))
+    .slice()
+    .sort((a, b) => a.sort_order - b.sort_order || a.key.localeCompare(b.key))
+}
+
 export function isNoteEdited(note: Pick<PersonalFileNote, 'updated_at'>): boolean {
   return note.updated_at !== null
 }

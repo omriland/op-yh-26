@@ -1,6 +1,12 @@
 # Yahpaz (יחפ״צ) — Project Memory
 
-Last updated: 2026-12-11 (role מנהל משמרות); earlier 2026-12-03 (km gap report undo instead of confirm, km gap report hide button, login OTP SMS fixes, ניידת במקום, empty shift-event delete, מיקום הנת״צ, documented `סה״כ ק״מ`)
+Last updated: 2026-12-11 (personal-file note checkboxes and free text; role מנהל משמרות)
+
+## Personal file note topics (2026-12-11, branch `feat/personal-file-notes`)
+
+- Omri: on תיקים אישיים, checkboxes then free text. The eight, in order: הופעה, נהיגה, בטיחות, מקצועיות, תנועה נשלטת, איחורים למשמרות, העדרות מהדרכות, אחרים.
+- Same note as before (`personal_file_notes.body` is the free text, still required, up to 5000). The ticked boxes are the note's labels. The editor shows checkboxes first, then the note. A saved note shows the ticked names, then the text.
+- Migration `supabase/migrations/20261211120000_personal_file_note_topics.sql` sets those eight labels active, in that order, and retires `discipline` (משמעת), `harm_to_others` (נזק לאחרים) and `commendation` (ציון לשבח). Retired labels are not deleted: a note that already has one still shows it while editing. Listed in Deploy Edge Functions after `20261207150000_personal_files.sql`, and before the shift-manager powers step, which stays last. Not applied by hand. Android and iPhone have no personal-file page and read none of these tables.
 
 ## Role מנהל משמרות / `shift_manager` (2026-12-11)
 

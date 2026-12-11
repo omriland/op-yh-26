@@ -10664,8 +10664,10 @@ textarea.enrichments__input {
   font-size: 16px;
 }
 
-.personal-file-editor__labels {
-  flex-wrap: wrap;
+.personal-file-editor__topics {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 
 @media (max-width: 640px) {
