@@ -153,7 +153,7 @@ describe('has_shift_manager_powers', () => {
       'revoke all on function public.has_shift_manager_powers() from public, anon;',
     )
     expect(sql).toContain(
-      'grant execute on function public.has_shift_manager_powers() to authenticated;',
+      'grant execute on function public.has_shift_manager_powers() to authenticated, service_role;',
     )
     expect(sql).not.toMatch(
       /grant execute on function public\.has_shift_manager_powers\(\) to [^;]*\banon\b/,
@@ -171,6 +171,14 @@ describe('shift manager powers migration', () => {
 
   it('does not add the enum value (it must be committed by its own file first)', () => {
     expect(withoutSqlComments(powersMigration)).not.toMatch(/alter type/i)
+  })
+
+  it('stops with a clear error, before any change, when the enum value is not there yet', () => {
+    const sql = squash(withoutSqlComments(powersMigration))
+    const guard = sql.indexOf("e.enumlabel = 'shift_manager'")
+    expect(guard, 'no pg_enum check for shift_manager').toBeGreaterThanOrEqual(0)
+    expect(sql.slice(guard)).toMatch(/^[^;]*raise exception/)
+    expect(guard).toBeLessThan(sql.indexOf('create or replace function'))
   })
 
   it('warns that a later file recreating these functions must run after this step', () => {
@@ -268,6 +276,20 @@ describe('deploy workflow', () => {
     expect(guard).toBeLessThan(role)
     expect(role).toBeLessThan(powers)
     expect(powers).toBeLessThan(deploy)
+  })
+
+  it('guards both steps like the steps around them', () => {
+    const guarded = `if: \${{ !cancelled() && steps.creds.outputs.present == 'true' }}`
+    const role = workflow.slice(
+      stepStart('Apply shift manager role'),
+      stepStart('Apply shift manager shift powers'),
+    )
+    const powers = workflow.slice(
+      stepStart('Apply shift manager shift powers'),
+      stepStart('Deploy functions'),
+    )
+    expect(role).toContain(guarded)
+    expect(powers).toContain(guarded)
   })
 
   it('runs each file in its own step with supabase db query', () => {

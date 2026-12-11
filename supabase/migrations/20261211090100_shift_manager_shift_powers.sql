@@ -27,6 +27,21 @@
 begin;
 set local lock_timeout = '5s';
 
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_enum e
+    join pg_type t on t.oid = e.enumtypid
+    where t.typnamespace = 'public'::regnamespace
+      and t.typname = 'app_role'
+      and e.enumlabel = 'shift_manager'
+  ) then
+    raise exception 'app_role has no shift_manager value: apply 20261211090000_shift_manager_role_enum.sql first.';
+  end if;
+end;
+$$;
+
 create or replace function public.has_shift_manager_powers()
 returns boolean
 language sql
@@ -40,7 +55,7 @@ as $$
 $$;
 
 revoke all on function public.has_shift_manager_powers() from public, anon;
-grant execute on function public.has_shift_manager_powers() to authenticated;
+grant execute on function public.has_shift_manager_powers() to authenticated, service_role;
 
 create or replace function public.set_shift_born_event_type(
   p_event_id uuid,
