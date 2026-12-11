@@ -67,6 +67,7 @@ on:
       - "supabase/migrations/20261207130000_fuel_legacy_balances.sql"
       - "supabase/migrations/20261207140000_fuel_legacy_balances_data.sql"
       - "supabase/migrations/20261207150000_personal_files.sql"
+      - "supabase/migrations/20261211120000_personal_file_note_topics.sql"
       - ".github/workflows/deploy-edge-functions.yml"
   workflow_dispatch:
 
@@ -322,6 +323,10 @@ jobs:
           # which checks access and reads the notes when the page loads.
           supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
             -f supabase/migrations/20261207150000_personal_files.sql
+          # Personal file note topics: the eight checkboxes, in order. Updates the
+          # labels the personal-files file created, so it must stay after that file.
+          supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
+            -f supabase/migrations/20261211120000_personal_file_note_topics.sql
       - name: Reapply live shifts migration
         # Safety net: runs even when a migration above failed, so production
         # always ends on the live-shift versions (the three replays that touch

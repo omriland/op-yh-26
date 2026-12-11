@@ -210,6 +210,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 | Broadcast (תפוצה) to volunteers | admin | ✅ | ✅ | ❌ | |
 | Remove a volunteer's vehicle | admin | ✅ | ✅ | ✅ | Android: "הסרת רכב" button in AdminUsersScreen.kt |
 | Bulk invite script, SMS provider, locations queue, junction aliases | admin | ✅ | — | — | Web-only |
+| Personal file (תיקים אישיים) | people on the access list | ✅ | ❌ | ❌ | Web. Each note has eight checkboxes, then free text. Phones have no page and read none of the tables. |
 
 ## Notifications
 
@@ -220,6 +221,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 
 ## Change log
 
+- 2026-12-11: web: a personal-file note opens with eight checkboxes (הופעה, נהיגה, בטיחות, מקצועיות, תנועה נשלטת, איחורים למשמרות, העדרות מהדרכות, אחרים) and then free text. The ticked boxes and the text are saved with the note. Android and iPhone have no such page and read none of its tables.
 - 2026-12-10: web and database: on a shift, anyone who can see the shift (its crew, shift leads and admins) can mark an event created during it as cancelled with סימון כבוטל next to its title (live shift and shift page). It also counts as logged (status done, crew participations done), so it leaves the crew inbox and shows בוטל. Blocked when vehicles were treated: the button is greyed, with the reason on hover or, on a phone, in a toast. Only a shift lead or admin can undo it, through the event form. New RPC `cancel_shift_event`; saving treated vehicles on, or reopening, a cancelled shift event is now refused (Android shows its generic save error then). Android and iPhone have no shift-event cancel button and read the result as before.
 - 2026-12-10: web and database: אירוע חדש inside a shift shows from 30 minutes before the start until 30 days after the end (it was start until 48 hours after), for crew, shift leads and admins alike, and the server refuses outside that window, managers included. Crew can also edit their shift and its events from 30 minutes before the start. Android and iPhone have no live shift screen and do not call the changed functions; they create shifts without hours, so those shifts never offer it.
 - 2026-12-09: web: the sign-in screen no longer shows the Android app download box on Android phones; the /android download page stays. On a narrow event form, סוג אירוע and מספר אירוע stack when the אירוע יחידתי toggle is shown, so it no longer spills out. The Android and iPhone apps are not affected.

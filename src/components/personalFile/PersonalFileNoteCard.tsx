@@ -50,9 +50,8 @@ export function PersonalFileNoteCard({ note, labels, onEdit, onDelete }: Persona
         </div>
 
       </div>
-      <BoldText text={note.body} />
       {labelNames.length > 0 ? (
-        <ul className="personal-file-note__labels" aria-label="תגיות">
+        <ul className="personal-file-note__labels" aria-label="נושאים">
           {labelNames.map((name) => (
             <li key={name} className="personal-file-note__label t-caption">
               {name}
@@ -60,6 +59,7 @@ export function PersonalFileNoteCard({ note, labels, onEdit, onDelete }: Persona
           ))}
         </ul>
       ) : null}
+      <BoldText text={note.body} />
     </article>
   )
 }
