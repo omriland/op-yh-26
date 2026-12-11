@@ -15,3 +15,12 @@ export function hasShiftManagerPowers(roles: readonly AppRole[]): boolean {
 export function canChangeShiftEventType(roles: readonly AppRole[]): boolean {
   return hasShiftManagerPowers(roles)
 }
+
+/**
+ * Who sees מחיקה on תיעוד אירוע ממשמרת, the screen a filled shift event opens on.
+ * Narrower than the database, which also lets a מנהל call delete_event: Omri chose
+ * the מנהל משמרות and the מנהל־על only.
+ */
+export function canDeleteFilledShiftEvent(roles: readonly AppRole[]): boolean {
+  return roles.includes('shift_manager') || roles.includes('super_admin')
+}
