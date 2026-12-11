@@ -48,4 +48,23 @@ describe('normalizeInviteRoles', () => {
     expect(normalizeInviteRoles(undefined)).toEqual([])
     expect(normalizeInviteRoles('admin')).toEqual([])
   })
+
+  it('keeps what the web and Android send today: the full ladder up to admin or shift_lead', () => {
+    expect(normalizeInviteRoles(['admin', 'shift_lead', 'responder'])).toEqual([
+      'admin',
+      'shift_manager',
+      'shift_lead',
+      'responder',
+    ])
+    expect(normalizeInviteRoles(['shift_lead', 'responder'])).toEqual(['shift_lead', 'responder'])
+  })
+
+  it('adds the roles below the highest one even when only a lone higher role is sent', () => {
+    expect(normalizeInviteRoles(['admin', 'responder'])).toEqual([
+      'admin',
+      'shift_manager',
+      'shift_lead',
+      'responder',
+    ])
+  })
 })

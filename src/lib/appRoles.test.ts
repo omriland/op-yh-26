@@ -109,15 +109,6 @@ describe('shift_manager on the ladder', () => {
     ])
   })
 
-  it('ticking מנהל gives all four roles', () => {
-    expect(toggleAssignableRole(['responder'], 'admin', true)).toEqual([
-      'admin',
-      'shift_manager',
-      'shift_lead',
-      'responder',
-    ])
-  })
-
   it('unticking מנהל משמרות leaves אחמ״ש and מתנדב', () => {
     expect(
       toggleAssignableRole(['shift_manager', 'shift_lead', 'responder'], 'shift_manager', false),
@@ -164,6 +155,15 @@ describe('shift_manager on the ladder', () => {
     expect(highestRoleLabel(['admin', 'shift_manager', 'shift_lead', 'responder'])).toBe('מנהל')
     expect(highestRole(['shift_lead', 'shift_manager'])).toBe('shift_manager')
     expect(roleLabel('shift_manager')).toBe('מנהל משמרות')
+  })
+
+  it('shows an existing מנהל with the full ladder, so saving them adds the מנהל משמרות row', () => {
+    expect(withImpliedAssignableRoles(['admin', 'shift_lead', 'responder'])).toEqual([
+      'admin',
+      'shift_manager',
+      'shift_lead',
+      'responder',
+    ])
   })
 
   it('still ranks super_admin first', () => {
