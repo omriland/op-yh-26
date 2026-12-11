@@ -301,7 +301,7 @@ export async function saveShiftBornEventFill(input: {
   return { ok: true, updated_at: data as string }
 }
 
-/** Super admin: one column on this event, plus the shift's stored type tally. */
+/** Shift manager, admin or super admin: one column on this event, plus the shift's stored type tally. */
 export async function saveShiftBornEventType(input: {
   eventId: string
   previousTypeId: string | null | undefined

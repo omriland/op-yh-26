@@ -97,6 +97,7 @@ describe('canViewerDeleteEvent', () => {
     )
     expect(src).toContain('canViewerDeleteEvent')
     expect(src).not.toContain('viewerMayDeleteOthersEvents')
+    expect(src).toMatch(/canViewerDeleteEvent\(\{[^}]*origin: event\.origin/)
   })
 
   it('blocks responders and missing identity', () => {
