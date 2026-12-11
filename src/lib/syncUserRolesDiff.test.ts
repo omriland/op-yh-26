@@ -26,4 +26,25 @@ describe('syncUserRolesDiff', () => {
       toRemove: ['admin'],
     })
   })
+
+  it('inserts shift_manager like any other role', () => {
+    expect(
+      syncUserRolesDiff(['shift_lead', 'responder'], ['shift_manager', 'shift_lead', 'responder']),
+    ).toEqual({ toAdd: ['shift_manager'], toRemove: [] })
+  })
+
+  it('deletes shift_manager like any other role', () => {
+    expect(
+      syncUserRolesDiff(['shift_manager', 'shift_lead', 'responder'], ['shift_lead', 'responder']),
+    ).toEqual({ toAdd: [], toRemove: ['shift_manager'] })
+  })
+
+  it('keeps shift_manager when the edit does not touch it', () => {
+    expect(
+      syncUserRolesDiff(
+        ['shift_manager', 'shift_lead', 'responder', 'super_admin'],
+        ['shift_manager', 'shift_lead', 'responder'],
+      ),
+    ).toEqual({ toAdd: [], toRemove: [] })
+  })
 })

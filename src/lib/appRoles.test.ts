@@ -4,7 +4,9 @@ import {
   highestRoleLabel,
   impliedAssignableRoles,
   isAssignableRoleLocked,
+  roleLabel,
   toggleAssignableRole,
+  withImpliedAssignableRoles,
 } from './appRoles'
 
 describe('highestRole', () => {
@@ -43,7 +45,12 @@ describe('highestRoleLabel', () => {
 
 describe('impliedAssignableRoles', () => {
   it('includes every role below the selected one', () => {
-    expect(impliedAssignableRoles('admin')).toEqual(['admin', 'shift_lead', 'responder'])
+    expect(impliedAssignableRoles('admin')).toEqual([
+      'admin',
+      'shift_manager',
+      'shift_lead',
+      'responder',
+    ])
     expect(impliedAssignableRoles('shift_lead')).toEqual(['shift_lead', 'responder'])
     expect(impliedAssignableRoles('responder')).toEqual(['responder'])
   })
@@ -71,9 +78,10 @@ describe('toggleAssignableRole', () => {
     ])
   })
 
-  it('checking מנהל also checks אחמ״ש and כונן', () => {
+  it('checking מנהל also checks מנהל משמרות, אחמ״ש and כונן', () => {
     expect(toggleAssignableRole(['responder'], 'admin', true)).toEqual([
       'admin',
+      'shift_manager',
       'shift_lead',
       'responder',
     ])
@@ -81,13 +89,84 @@ describe('toggleAssignableRole', () => {
 
   it('unchecking מנהל keeps the lower roles', () => {
     expect(
-      toggleAssignableRole(['admin', 'shift_lead', 'responder'], 'admin', false),
-    ).toEqual(['shift_lead', 'responder'])
+      toggleAssignableRole(['admin', 'shift_manager', 'shift_lead', 'responder'], 'admin', false),
+    ).toEqual(['shift_manager', 'shift_lead', 'responder'])
   })
 
   it('unchecking אחמ״ש keeps כונן', () => {
     expect(toggleAssignableRole(['shift_lead', 'responder'], 'shift_lead', false)).toEqual([
       'responder',
     ])
+  })
+})
+
+describe('shift_manager on the ladder', () => {
+  it('ticking מנהל משמרות also ticks אחמ״ש and מתנדב', () => {
+    expect(toggleAssignableRole(['responder'], 'shift_manager', true)).toEqual([
+      'shift_manager',
+      'shift_lead',
+      'responder',
+    ])
+  })
+
+  it('ticking מנהל gives all four roles', () => {
+    expect(toggleAssignableRole(['responder'], 'admin', true)).toEqual([
+      'admin',
+      'shift_manager',
+      'shift_lead',
+      'responder',
+    ])
+  })
+
+  it('unticking מנהל משמרות leaves אחמ״ש and מתנדב', () => {
+    expect(
+      toggleAssignableRole(['shift_manager', 'shift_lead', 'responder'], 'shift_manager', false),
+    ).toEqual(['shift_lead', 'responder'])
+  })
+
+  it('unticking מנהל keeps the roles below it', () => {
+    expect(
+      toggleAssignableRole(['admin', 'shift_manager', 'shift_lead', 'responder'], 'admin', false),
+    ).toEqual(['shift_manager', 'shift_lead', 'responder'])
+  })
+
+  it('locks אחמ״ש and מתנדב while מנהל משמרות is ticked, but not מנהל משמרות itself', () => {
+    const roles = ['shift_manager', 'shift_lead', 'responder'] as const
+    expect(isAssignableRoleLocked(roles, 'shift_lead')).toBe(true)
+    expect(isAssignableRoleLocked(roles, 'responder')).toBe(true)
+    expect(isAssignableRoleLocked(roles, 'shift_manager')).toBe(false)
+  })
+
+  it('locks מנהל משמרות while מנהל is ticked', () => {
+    expect(isAssignableRoleLocked(['admin', 'shift_manager', 'shift_lead', 'responder'], 'shift_manager')).toBe(
+      true,
+    )
+  })
+
+  it('implies the roles below מנהל משמרות', () => {
+    expect(impliedAssignableRoles('shift_manager')).toEqual([
+      'shift_manager',
+      'shift_lead',
+      'responder',
+    ])
+  })
+
+  it('withImpliedAssignableRoles keeps מנהל משמרות instead of dropping it to אחמ״ש', () => {
+    expect(withImpliedAssignableRoles(['shift_manager', 'shift_lead', 'responder'])).toEqual([
+      'shift_manager',
+      'shift_lead',
+      'responder',
+    ])
+  })
+
+  it('labels the highest role מנהל משמרות, above אחמ״ש and below מנהל', () => {
+    expect(highestRoleLabel(['shift_manager', 'shift_lead', 'responder'])).toBe('מנהל משמרות')
+    expect(highestRoleLabel(['admin', 'shift_manager', 'shift_lead', 'responder'])).toBe('מנהל')
+    expect(highestRole(['shift_lead', 'shift_manager'])).toBe('shift_manager')
+    expect(roleLabel('shift_manager')).toBe('מנהל משמרות')
+  })
+
+  it('still ranks super_admin first', () => {
+    expect(highestRole(['shift_manager', 'super_admin'])).toBe('super_admin')
   })
 })

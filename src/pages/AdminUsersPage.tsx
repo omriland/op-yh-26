@@ -135,6 +135,7 @@ import {
 
 const ROLE_OPTIONS: { role: AssignableRole; label: string }[] = [
   { role: 'admin', label: 'מנהל' },
+  { role: 'shift_manager', label: 'מנהל משמרות' },
   { role: 'shift_lead', label: 'אחמ״ש' },
   { role: 'responder', label: 'מתנדב' },
 ]

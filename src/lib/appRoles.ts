@@ -3,13 +3,14 @@ import { SUPER_ADMIN_CAPTION } from './adminUserMenu'
 
 export type AssignableRole = Exclude<AppRole, 'super_admin'>
 
-const ROLE_RANK: AppRole[] = ['responder', 'shift_lead', 'admin', 'super_admin']
+const ROLE_RANK: AppRole[] = ['responder', 'shift_lead', 'shift_manager', 'admin', 'super_admin']
 
-const ASSIGNABLE_RANK: AssignableRole[] = ['responder', 'shift_lead', 'admin']
+const ASSIGNABLE_RANK: AssignableRole[] = ['responder', 'shift_lead', 'shift_manager', 'admin']
 
 const ROLE_LABEL: Record<AppRole, string> = {
   super_admin: SUPER_ADMIN_CAPTION,
   admin: 'מנהל',
+  shift_manager: 'מנהל משמרות',
   shift_lead: 'אחמ״ש',
   responder: 'מתנדב',
 }

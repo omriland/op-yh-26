@@ -44,7 +44,7 @@ The product is built around the record itself rather than around a dashboard. It
 - Stack is fixed: Vite + React + TypeScript SPA, Supabase (Auth + Postgres + RLS), Netlify static hosting, Resend for mail. Permissions are enforced by RLS; the client talks to Supabase directly. Privileged writes go through the `admin-users` Edge Function.
 - The visual system in `design-system-design-instructions/` is binding (see Brand Commitments).
 
-**Roles:** `admin` (users, roles, vehicles, closed lists; views all events), `shift_lead` (create/edit events, assign responders, lead-owned fields), `responder` (own participation fields on assigned events). Combos allowed.
+**Roles:** `admin` (users, roles, vehicles, closed lists; views all events), `shift_manager` (מנהל משמרות: an אחמ״ש who also changes a shift event's type, enters private-car kilometres, deletes another אחמ״ש's shift event and changes the אחמ״ש of an old shift; always stored with `shift_lead` and `responder`; every `admin` has the same shift powers), `shift_lead` (create/edit events, assign responders, lead-owned fields), `responder` (own participation fields on assigned events). Combos allowed.
 
 **Domain terminology (Hebrew is the canonical form):** אחמ״ש (shift-lead), כונן (responder), שלוחה (district), או״ק (callsign), ניידת (patrol), אירוע (event), כביש (road), ק״מ.
 
