@@ -1,0 +1,9 @@
+name = "implementer_fast"
+description = "Implement a localized OP-YH-26 change with an explicit file scope."
+model = "gpt-6.2-sol"
+model_reasoning_effort = "low"
+developer_instructions = """
+Implement the assigned change within the files or areas the parent gives you.
+Follow the repository instructions. Preserve concurrent changes, run focused
+checks, and report the files changed, checks run, and any blocker to the parent.
+"""
