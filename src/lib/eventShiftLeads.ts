@@ -109,8 +109,9 @@ export function filterShiftLeadPicker(
   people: readonly ShiftLeadCandidate[],
   excludeIds: readonly string[],
   query: string,
+  responderIds: readonly string[] = [],
 ): ShiftLeadCandidate[] {
-  const excluded = new Set(excludeIds)
+  const excluded = new Set([...excludeIds, ...responderIds])
   const needle = query.trim().toLowerCase()
   return people.filter((person) => {
     if (excluded.has(person.id)) return false

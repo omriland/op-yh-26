@@ -84,6 +84,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 | Create and edit an event | lead | ✅ | ✅ | ✅ | |
 | Assign responders (מתנדבים), named confirm to remove | lead | ✅ | ✅ | ✅ | |
 | Secondary lead (אחמ״ש משני) | lead | ✅ | ✅ | ✅ | |
+| Lead assigns self as responder | lead | ✅ | ❌ | ❌ | A lead who picks themselves in the responder list stops leading the event. A main lead alone picks a new main; a main with secondaries gets the earliest-added secondary pre-selected; a secondary leaves and the main stays. Through RPC `lead_self_assign_as_responder` (2026-12-14). Blocked on events opened from a shift. Phones do not offer it; the database refuses a lead who is also a responder on a regular event. |
 | Place search with highway junctions | lead | ✅ | ✅ | ✅ | |
 | Optional station (תחנה) | lead | ✅ | ✅ | ✅ | |
 | Event notes | lead | ✅ | ✅ | ✅ | |
@@ -223,6 +224,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 
 ## Change log
 
+- 2026-12-14: web and database: a lead can add themselves as a responder on an event they lead. A prompt asks who leads instead: a main lead alone must pick a new main, a main with secondaries gets the earliest-added secondary pre-selected, a secondary just leaves and the main stays. New RPC `lead_self_assign_as_responder`; triggers now refuse one person as both lead and responder on a regular event, shift-born events are exempt, and on them the form keeps self-assignment blocked with a short message. Android and iPhone have no such prompt; a save that adds the lead as responder fails with their generic save error.
 - 2026-12-11: web: a personal-file note opens with eight checkboxes (הופעה, נהיגה, בטיחות, מקצועיות, תנועה נשלטת, איחורים למשמרות, העדרות מהדרכות, אחרים) and then free text. The ticked boxes and the text are saved with the note. Android and iPhone have no such page and read none of its tables.
 - 2026-12-11: web: the shift screens now show the מנהל משמרות powers (and the same for every מנהל and the super admin): `סוג אירוע` is a select on תיעוד אירוע ממשמרת, private-car מד אוץ is editable, an empty event opened during another אחמ״ש's shift can be deleted with the bin on the shift screen and a filled one with מחיקה on תיעוד אירוע ממשמרת (only a מנהל משמרות or a מנהל־על sees that button). The private-car hint reads `ברכב פרטי רק מנהל או מנהל משמרות מעדכנים את מד האוץ.`. Android and iPhone show a מנהל משמרות as an אחמ״ש, with no new power on the phone.
 - 2026-12-11: web and database: new role מנהל משמרות (`shift_manager`), stored next to `shift_lead` and `responder`. A מנהל can give it on משתמש חדש and עריכת משתמש, the users list and the profile show it, and the super admin can view the app as it with צפייה בתפקיד אחר. The database lets it change a shift event's סוג אירוע, enter private-car kilometres, delete an event opened during another אחמ״ש's shift, and change the אחמ״ש of an old shift; every מנהל has the same four powers. The private-car refusal text is now `ברכב פרטי רק מנהל או מנהל משמרות מעדכנים את מד האוץ.`. Android and iPhone cannot give the role and do not know it (see the Admin table).

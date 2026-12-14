@@ -143,24 +143,6 @@ export type AssignableUser = {
 
 export const NO_VEHICLE_KM_PLACEHOLDER = 'מתנדב ללא רכב'
 
-/** Create-only: the lead may appear in the picker but cannot be assigned. */
-export const SELF_ASSIGN_ON_CREATE_ERROR = 'לא ניתן לשבץ את יוצר האירוע כמתנדב.'
-
-export function createIncludesSelfAssign(
-  shiftLeadId: string,
-  responders: { responder_id: string }[],
-): boolean {
-  return responders.some((row) => row.responder_id === shiftLeadId)
-}
-
-export function isSelfAssignDisabledInPicker(
-  blockSelfAssign: boolean,
-  currentUserId: string | undefined,
-  personId: string,
-): boolean {
-  return Boolean(blockSelfAssign && currentUserId && personId === currentUserId)
-}
-
 export const PICKER_NEEDS_VEHICLE_NOTE =
   'צריך קודם מתנדב עם רכב, ולכן מוצגים כרגע רק מתנדבים עם רכב. אחריו אפשר לשבץ כל מתנדב.'
 
@@ -1834,8 +1816,6 @@ export async function saveEventForm(input: {
   canClearCancelled: boolean
   previousIsCancelled: boolean
   allowPartial?: boolean
-  /** Create session (including cockpit). Rejects a tampered self-assign. */
-  blockSelfAssign?: boolean
   /** Last confirmed draft. An update writes only the columns that differ from it. */
   previous?: EventFormDraft | null
 }): Promise<
@@ -1856,10 +1836,6 @@ export async function saveEventForm(input: {
   const { draft, shiftLeadId, vehicleKinds, districts, canClearCancelled, previousIsCancelled } =
     input
   const allowPartial = Boolean(input.allowPartial)
-  const rejectSelfAssign = Boolean(input.blockSelfAssign) || !draft.id
-  if (rejectSelfAssign && createIncludesSelfAssign(shiftLeadId, draft.responders)) {
-    return { ok: false, error: SELF_ASSIGN_ON_CREATE_ERROR }
-  }
   if (
     draft.id &&
     isAssignedVolunteerEventEditBlocked({

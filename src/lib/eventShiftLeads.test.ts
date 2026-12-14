@@ -401,6 +401,21 @@ describe('filterShiftLeadPicker', () => {
     expect(filterShiftLeadPicker(people, [], 'דנה').map((row) => row.id)).toEqual(['a'])
     expect(filterShiftLeadPicker(people, [], 'admin').map((row) => row.id)).toEqual(['b'])
   })
+
+  it('leaves out the responders of the event', () => {
+    expect(
+      filterShiftLeadPicker(people, [], '', ['a']).map((row) => row.id),
+    ).toEqual(['b'])
+    expect(
+      filterShiftLeadPicker(people, ['b'], 'דנה', ['a']).map((row) => row.id),
+    ).toEqual([])
+  })
+
+  it('keeps everyone when the event has no responders', () => {
+    expect(
+      filterShiftLeadPicker(people, [], '', []).map((row) => row.id),
+    ).toEqual(['a', 'b'])
+  })
 })
 
 describe('mapSecondaryLeadRows', () => {
