@@ -1637,6 +1637,7 @@ export function EventFormPage({
                 shiftLeadId={draft.shift_lead_id}
                 shiftLead={draft.shift_lead}
                 secondaryLeads={draft.secondary_leads ?? []}
+                responderIds={draft.responders.map((row) => row.responder_id)}
                 shiftLeadUsers={shiftLeadUsers}
                 secondaryAddButton={phoneLayout}
                 onChange={(next) => {

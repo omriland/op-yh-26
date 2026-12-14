@@ -2,11 +2,13 @@
 --
 -- 1. enforce_lead_not_responder: no client can make one person both a lead (main
 --    or secondary) and a responder on the same event. It checks only the row
---    being written, so old events that already break the rule stay editable. On a
---    shift-born event a responder row that breaks the rule is skipped without an
---    error, so the shift sync keeps working. Writes on the other two tables of a
---    shift-born event are not checked at all, and every check first locks the
---    event row, so two sessions cannot both pass at once.
+--    being written, so a plain update of an old event that already breaks the
+--    rule still saves. An upsert (insert ... on conflict do update) of an old
+--    violating row is refused, because the insert is checked before the conflict
+--    is found. Shift-born events (events.origin = 'shift') are exempt: the rule
+--    does not run on any of the three tables for them, so the shift sync keeps a
+--    lead who is on the crew. Every other check first locks the event row, so two
+--    sessions cannot both pass at once.
 -- 2. guard_event_main_lead_change, enforce_event_secondary_lead_row,
 --    sync_event_main_and_auto_secondary and upsert_locked_secondary_lead get one
 --    small change each. Their other lines are the latest bodies.
@@ -118,10 +120,10 @@ begin
     v_event_id := new.event_id;
     perform public.lock_event_for_role_check(v_event_id);
     v_person_id := new.responder_id;
-    v_breaks_rule := public.is_event_lead(v_event_id, v_person_id);
-    if v_breaks_rule and public.is_shift_born_event(v_event_id) then
-      return null;
+    if public.is_shift_born_event(v_event_id) then
+      return new;
     end if;
+    v_breaks_rule := public.is_event_lead(v_event_id, v_person_id);
   end if;
 
   if v_breaks_rule then
@@ -333,6 +335,8 @@ begin
 end;
 $$;
 
+revoke all on function public.upsert_locked_secondary_lead(uuid, uuid) from public, anon, authenticated;
+
 -- Checks the caller and the chosen new main. Raises the Hebrew reason when the
 -- swap is not allowed. Returns true when the caller is the main lead.
 create or replace function public.check_lead_self_assign(
@@ -350,6 +354,9 @@ declare
 begin
   if p_event.origin = 'shift' then
     raise exception 'אי אפשר להשתבץ ככונן באירוע שנוצר ממשמרת.';
+  end if;
+  if p_event.is_cancelled then
+    raise exception 'אי אפשר להשתבץ ככונן באירוע שבוטל.';
   end if;
   if not public.is_event_id_edit_unlocked(p_event.id) then
     raise exception 'האירוע נעול לעריכה.';

@@ -248,6 +248,18 @@ describe('reassignMainLeads', () => {
     })
   })
 
+  it('does not demote an old main who is a responder', () => {
+    const next = reassignMainLeads({
+      previousMainId: 'omri',
+      nextMainId: 'dana',
+      previousMain: { full_name: 'עמרי', callsign: 'Admin' },
+      responderIds: ['omri'],
+      secondaries: [lead('dana'), lead('gil')],
+    })
+    expect(next.mainId).toBe('dana')
+    expect(next.secondaries.map((row) => row.user_id)).toEqual(['gil'])
+  })
+
   it('keeps a locked old main locked when they are demoted', () => {
     const next = reassignMainLeads({
       previousMainId: 'omri',

@@ -108,11 +108,16 @@ insert into public.user_roles (user_id, role) values
 --   e1 main alone · e2 main alone, bad picks · e3 main + two secondaries
 --   e4 locked secondary · e5 non-lead caller · e6 shift-born
 --   e7 direct writes · e8 old responder lead and the locked-secondary RPC
+--   e9 cancelled
 insert into public.events (id, shift_lead_id, police_event_id)
 select ('e0000000-0000-4000-8000-00000000000' || n)::uuid,
   'a1000000-0000-4000-8000-000000000001', '900' || n
 from generate_series(1, 8) as n
 where n <> 6;
+
+-- e9: a cancelled event.
+insert into public.events (id, shift_lead_id, police_event_id, is_cancelled) values
+  ('e0000000-0000-4000-8000-000000000009', 'a1000000-0000-4000-8000-000000000001', '9009', true);
 
 insert into public.shifts (id, shift_date, shift_lead_id, vehicle_type) values
   ('5a000000-0000-4000-8000-000000000001', (timezone('Asia/Jerusalem', now()))::date,
@@ -246,6 +251,9 @@ select pg_temp.act_as('a1000000-0000-4000-8000-000000000001');
 select pg_temp.refused(
   $$select public.lead_self_assign_as_responder('e0000000-0000-4000-8000-000000000006', 'a1000000-0000-4000-8000-000000000002')$$,
   'a shift-born event is refused');
+select pg_temp.refused(
+  $$select public.lead_self_assign_as_responder('e0000000-0000-4000-8000-000000000009', 'a1000000-0000-4000-8000-000000000002')$$,
+  'a cancelled event is refused');
 reset role;
 select pg_temp.ok((select shift_lead_id from public.events where id = 'e0000000-0000-4000-8000-000000000006')
   = 'a1000000-0000-4000-8000-000000000001', 'a refused shift-born swap leaves the main unchanged');
@@ -287,14 +295,14 @@ select pg_temp.throws(
   'F4: an admin cannot make a responder the main lead');
 reset role;
 
--- On a shift-born event the responder row is skipped, with no error.
+-- A shift-born event is exempt: a lead's responder row is kept, with no error.
 select pg_temp.lives(
   $$insert into public.event_responders (event_id, responder_id)
     values ('e0000000-0000-4000-8000-000000000006', 'a1000000-0000-4000-8000-000000000001')$$,
   'F4: a lead as responder on a shift-born event does not raise');
-select pg_temp.ok(not exists (select 1 from public.event_responders
+select pg_temp.ok(exists (select 1 from public.event_responders
   where event_id = 'e0000000-0000-4000-8000-000000000006' and responder_id = 'a1000000-0000-4000-8000-000000000001'),
-  'F4: that responder row on a shift-born event is skipped');
+  'F4: the shift sync keeps a lead who is on the crew (row exists on a shift-born event)');
 select pg_temp.lives(
   $$insert into public.event_responders (event_id, responder_id)
     values ('e0000000-0000-4000-8000-000000000006', 'a1000000-0000-4000-8000-000000000005')$$,

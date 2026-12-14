@@ -2034,6 +2034,24 @@ export async function saveEventForm(input: {
       )
     : null
 
+  const creatorSecondary = wasCreate
+    ? createTimeCreatorSecondary({ creatorId: shiftLeadId, mainLeadId })
+    : null
+  const skipSecondary =
+    !wasCreate &&
+    Boolean(input.previous) &&
+    secondaryLeadsUnchanged(input.previous?.secondary_leads, draft.secondary_leads ?? [])
+  // Removed secondaries go before the responders are written, and new ones after,
+  // so a person who moves between the two roles in one save never holds both.
+  if (!skipSecondary) {
+    const removal = await removeUnwantedSecondaryLeads({
+      eventId,
+      desired: draft.secondary_leads ?? [],
+      creatorSecondary,
+    })
+    if (!removal.ok) return { ...removal, eventId }
+  }
+
   const sync = await syncResponders({
     eventId,
     eventDate: draft.event_date,
@@ -2059,16 +2077,9 @@ export async function saveEventForm(input: {
     }
   }
 
-  const creatorSecondary = wasCreate
-    ? createTimeCreatorSecondary({ creatorId: shiftLeadId, mainLeadId })
-    : null
-  const skipSecondary =
-    !wasCreate &&
-    Boolean(input.previous) &&
-    secondaryLeadsUnchanged(input.previous?.secondary_leads, draft.secondary_leads ?? [])
   const secondarySync = skipSecondary
     ? { ok: true as const, secondaries: draft.secondary_leads ?? [] }
-    : await syncSecondaryLeads({
+    : await addMissingSecondaryLeads({
         eventId,
         desired: draft.secondary_leads ?? [],
         creatorSecondary,
@@ -2129,23 +2140,28 @@ async function fetchSecondaryLeads(eventId: string): Promise<SecondaryLead[]> {
   return mapSecondaryLeadRows(data)
 }
 
-async function syncSecondaryLeads(input: {
+function wantedSecondaryLeads(
+  desired: SecondaryLead[],
+  creatorSecondary: { user_id: string; locked: false } | null,
+): Map<string, { locked: boolean }> {
+  const wanted = new Map<string, { locked: boolean }>()
+  for (const row of desired) {
+    if (row.user_id) wanted.set(row.user_id, { locked: row.locked })
+  }
+  if (creatorSecondary) {
+    const current = wanted.get(creatorSecondary.user_id)
+    wanted.set(creatorSecondary.user_id, { locked: Boolean(current?.locked) })
+  }
+  return wanted
+}
+
+async function removeUnwantedSecondaryLeads(input: {
   eventId: string
   desired: SecondaryLead[]
   creatorSecondary: { user_id: string; locked: false } | null
-}): Promise<{ ok: true; secondaries: SecondaryLead[] } | { ok: false; error: string }> {
+}): Promise<{ ok: true } | { ok: false; error: string }> {
   const existing = await fetchSecondaryLeads(input.eventId)
-  const wanted = new Map<string, { locked: boolean }>()
-  for (const row of input.desired) {
-    if (row.user_id) wanted.set(row.user_id, { locked: row.locked })
-  }
-  if (input.creatorSecondary) {
-    const current = wanted.get(input.creatorSecondary.user_id)
-    wanted.set(input.creatorSecondary.user_id, {
-      locked: Boolean(current?.locked),
-    })
-  }
-
+  const wanted = wantedSecondaryLeads(input.desired, input.creatorSecondary)
   for (const row of existing) {
     if (!wanted.has(row.user_id) && !row.locked) {
       const { error } = await supabase
@@ -2159,6 +2175,16 @@ async function syncSecondaryLeads(input: {
       }
     }
   }
+  return { ok: true }
+}
+
+async function addMissingSecondaryLeads(input: {
+  eventId: string
+  desired: SecondaryLead[]
+  creatorSecondary: { user_id: string; locked: false } | null
+}): Promise<{ ok: true; secondaries: SecondaryLead[] } | { ok: false; error: string }> {
+  const existing = await fetchSecondaryLeads(input.eventId)
+  const wanted = wantedSecondaryLeads(input.desired, input.creatorSecondary)
 
   for (const [userId, row] of wanted) {
     const found = existing.find((item) => item.user_id === userId)
