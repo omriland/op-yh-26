@@ -118,11 +118,11 @@ begin
       return new;
     end if;
     v_event_id := new.event_id;
-    perform public.lock_event_for_role_check(v_event_id);
-    v_person_id := new.responder_id;
     if public.is_shift_born_event(v_event_id) then
       return new;
     end if;
+    perform public.lock_event_for_role_check(v_event_id);
+    v_person_id := new.responder_id;
     v_breaks_rule := public.is_event_lead(v_event_id, v_person_id);
   end if;
 
@@ -239,8 +239,9 @@ begin
 end;
 $$;
 
--- The old main becomes a secondary only when they are not a responder and are
--- not the caller of the swap function, who is about to become one.
+-- The old main becomes a secondary only when they are not a responder (a
+-- shift-born event is exempt) and are not the caller of the swap function, who
+-- is about to become one.
 create or replace function public.sync_event_main_and_auto_secondary()
 returns trigger
 language plpgsql
@@ -255,7 +256,7 @@ begin
     where event_id = new.id
       and user_id = new.shift_lead_id;
 
-    if not public.is_event_responder(new.id, old.shift_lead_id)
+    if (new.origin is not distinct from 'shift' or not public.is_event_responder(new.id, old.shift_lead_id))
        and current_setting('yahpaz.lead_self_assign', true) is distinct from new.id::text
     then
       insert into public.event_secondary_leads (event_id, user_id, locked)
@@ -302,7 +303,8 @@ end;
 $$;
 
 -- A responder is never locked in as a secondary, so a responder's field or
--- map-pin write still saves.
+-- map-pin write still saves. A shift-born event is exempt, so its lead who is on
+-- the crew is still locked in.
 create or replace function public.upsert_locked_secondary_lead(p_event_id uuid, p_user_id uuid)
 returns void
 language plpgsql
@@ -321,7 +323,9 @@ begin
   if not public.has_role(p_user_id, 'shift_lead') then
     return;
   end if;
-  if public.is_event_responder(p_event_id, p_user_id) then
+  if public.is_event_responder(p_event_id, p_user_id)
+     and not public.is_shift_born_event(p_event_id)
+  then
     return;
   end if;
   select e.shift_lead_id into v_main from public.events e where e.id = p_event_id;
@@ -352,6 +356,9 @@ as $$
 declare
   v_caller_is_main boolean := p_event.shift_lead_id = p_caller_id;
 begin
+  if not public.is_event_lead(p_event.id, p_caller_id) then
+    raise exception 'רק אחמ״ש של האירוע יכול להשתבץ בו ככונן.';
+  end if;
   if p_event.origin = 'shift' then
     raise exception 'אי אפשר להשתבץ ככונן באירוע שנוצר ממשמרת.';
   end if;
@@ -360,9 +367,6 @@ begin
   end if;
   if not public.is_event_id_edit_unlocked(p_event.id) then
     raise exception 'האירוע נעול לעריכה.';
-  end if;
-  if not public.is_event_lead(p_event.id, p_caller_id) then
-    raise exception 'רק אחמ״ש של האירוע יכול להשתבץ בו ככונן.';
   end if;
   if public.is_event_responder(p_event.id, p_caller_id) then
     raise exception 'אתם כבר משובצים באירוע ככונן.';
@@ -420,7 +424,7 @@ begin
 
   select * into v_event from public.events where id = p_event_id for update;
   if not found then
-    raise exception 'האירוע לא נמצא.';
+    raise exception 'רק אחמ״ש של האירוע יכול להשתבץ בו ככונן.';
   end if;
 
   v_caller_is_main := public.check_lead_self_assign(v_event, v_caller_id, p_new_main_id);

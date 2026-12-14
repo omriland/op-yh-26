@@ -1973,6 +1973,13 @@ export async function saveEventForm(input: {
   }
 
   if (eventId) {
+    const released = await releaseResponderBecomingMainLead({
+      eventId,
+      patch: eventPatch,
+      draft,
+      previous: input.previous,
+    })
+    if (!released.ok) return { ...released, eventId }
     const error = await writeEventColumns(eventId, eventPatch)
     if (error) {
       const persist = eventPersistFailure(error)
@@ -2041,13 +2048,15 @@ export async function saveEventForm(input: {
     !wasCreate &&
     Boolean(input.previous) &&
     secondaryLeadsUnchanged(input.previous?.secondary_leads, draft.secondary_leads ?? [])
-  // Removed secondaries go before the responders are written, and new ones after,
-  // so a person who moves between the two roles in one save never holds both.
+  // A secondary who becomes a responder is removed before the responders are
+  // written, so a person who moves between the two roles in one save never holds
+  // both. Other removals wait until the responders have been saved.
   if (!skipSecondary) {
     const removal = await removeUnwantedSecondaryLeads({
       eventId,
       desired: draft.secondary_leads ?? [],
       creatorSecondary,
+      onlyUserIds: new Set(draft.responders.map((row) => row.responder_id)),
     })
     if (!removal.ok) return { ...removal, eventId }
   }
@@ -2075,6 +2084,15 @@ export async function saveEventForm(input: {
       const persist = eventPersistFailure(error)
       return { ok: false, ...persist, eventId }
     }
+  }
+
+  if (!skipSecondary) {
+    const removal = await removeUnwantedSecondaryLeads({
+      eventId,
+      desired: draft.secondary_leads ?? [],
+      creatorSecondary,
+    })
+    if (!removal.ok) return { ...removal, eventId }
   }
 
   const secondarySync = skipSecondary
@@ -2159,11 +2177,14 @@ async function removeUnwantedSecondaryLeads(input: {
   eventId: string
   desired: SecondaryLead[]
   creatorSecondary: { user_id: string; locked: false } | null
+  /** When set, only these people are removed. */
+  onlyUserIds?: ReadonlySet<string>
 }): Promise<{ ok: true } | { ok: false; error: string }> {
   const existing = await fetchSecondaryLeads(input.eventId)
   const wanted = wantedSecondaryLeads(input.desired, input.creatorSecondary)
   for (const row of existing) {
-    if (!wanted.has(row.user_id) && !row.locked) {
+    const inScope = !input.onlyUserIds || input.onlyUserIds.has(row.user_id)
+    if (inScope && !wanted.has(row.user_id) && !row.locked) {
       const { error } = await supabase
         .from('event_secondary_leads')
         .delete()
@@ -2175,6 +2196,31 @@ async function removeUnwantedSecondaryLeads(input: {
       }
     }
   }
+  return { ok: true }
+}
+
+/**
+ * A responder who is promoted to main lead in the same save must leave the crew
+ * before the event row is written, or the database refuses the new main lead.
+ */
+async function releaseResponderBecomingMainLead(input: {
+  eventId: string
+  patch: Record<string, PersistColumnValue>
+  draft: EventFormDraft
+  previous: EventFormDraft | undefined
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  const nextMainId = input.patch.shift_lead_id
+  if (typeof nextMainId !== 'string' || !input.previous) return { ok: true }
+  const staysResponder = input.draft.responders.some((row) => row.responder_id === nextMainId)
+  if (staysResponder) return { ok: true }
+  const assignment = input.previous.responders.find((row) => row.responder_id === nextMainId)
+  if (!assignment?.assignmentId) return { ok: true }
+  await stopResponderTracking([assignment.assignmentId])
+  const { error } = await supabase
+    .from('event_responders')
+    .delete()
+    .eq('id', assignment.assignmentId)
+  if (error) return { ok: false, error: eventPersistFailure(error).error }
   return { ok: true }
 }
 
