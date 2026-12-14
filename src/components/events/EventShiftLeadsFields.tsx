@@ -18,6 +18,7 @@ import {
   canChangeEventMainLead,
   canManageSecondaryLeads,
   eventLeadFieldLabel,
+  filterShiftLeadPicker,
   formatLeadPerson,
   formatSecondaryLeadTrigger,
   mapSecondaryLeadRows,
@@ -88,14 +89,18 @@ export function EventShiftLeadsFields({
     viewerIsCurrentMain: Boolean(viewerId && shiftLeadId && viewerId === shiftLeadId),
     hasSecondaries: secondaryLeads.length > 0,
   })
+  const pickableUsers = useMemo(
+    () => filterShiftLeadPicker(shiftLeadUsers, [], '', responderIds),
+    [shiftLeadUsers, responderIds],
+  )
   const candidates = useMemo(
     () =>
-      shiftLeadUsers.map((row) => ({
+      pickableUsers.map((row) => ({
         id: row.id,
         full_name: row.full_name,
         callsign: row.callsign,
       })),
-    [shiftLeadUsers],
+    [pickableUsers],
   )
   const secondaryOptions = useMemo(
     () =>
@@ -122,7 +127,7 @@ export function EventShiftLeadsFields({
       })),
     [candidates, roles, secondaryLeads, shiftLeadId],
   )
-  const mainOptions = shiftLeadUsers.map((row) => ({
+  const mainOptions = pickableUsers.map((row) => ({
     value: row.id,
     label: `${row.full_name} · ${row.callsign}`,
   }))

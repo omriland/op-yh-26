@@ -135,6 +135,7 @@ import {
   runLeadSelfAssign,
   SHIFT_EVENT_SELF_ASSIGN_MESSAGE,
 } from '../lib/leadSelfAssign'
+import { startResponderTracking } from '../lib/liveTrackApi'
 import { LeadSelfAssignDialog } from '../components/events/LeadSelfAssignDialog'
 import {
   applyLeadMapPin,
@@ -202,7 +203,13 @@ type PersistOptions = {
   allowPartial?: boolean
   overnightOk?: boolean
   futureDateOk?: boolean
+  /** The lead self-assign flow runs its own save while other saves are held. */
+  duringSelfAssign?: boolean
 }
+
+const SELF_ASSIGN_NOT_SAVED_MESSAGE = 'האירוע לא נשמר, לכן לא נרשמת ככונן. נסו שוב.'
+const SELF_ASSIGN_RELOAD_FAILED_MESSAGE =
+  'נרשמת ככונן, אך טעינת האירוע נכשלה. רעננו את העמוד.'
 
 export function EventFormPage({
   eventId,
@@ -284,6 +291,7 @@ export function EventFormPage({
   const lookupsRef = useRef<EventLookups | null>(null)
   const baselineRef = useRef('')
   const saveChain = useRef(Promise.resolve())
+  const selfAssignHoldsSavesRef = useRef(false)
   const savedTimer = useRef<number | null>(null)
   const skipReloadForId = useRef<string | null>(null)
   const overnightConfirmed = useRef(new Set<string>())
@@ -718,6 +726,7 @@ export function EventFormPage({
       const currentLookups = lookupsRef.current
       if (!current || !currentLookups) return false
       if (discardedRef.current) return false
+      if (selfAssignHoldsSavesRef.current && !options?.duringSelfAssign) return false
       if (cockpitPreviewingRef.current) return false
       if (assignedVolunteerBlockedRef.current) {
         show(ASSIGNED_VOLUNTEER_EVENT_EDIT_ERROR, 'alert')
@@ -1190,9 +1199,14 @@ export function EventFormPage({
     })
   }
 
-  async function reloadEventAfterSelfAssign(savedEventId: string) {
+  function markViewerAsAssignedLocally() {
+    assignedVolunteerBlockedRef.current = true
+    setAssignedVolunteerBlocked(true)
+  }
+
+  async function reloadEventAfterSelfAssign(savedEventId: string): Promise<EventFormDraft | null> {
     const reloaded = await fetchEventForEdit(savedEventId)
-    if (!reloaded || !user) return
+    if (!reloaded || !user) return null
     const savedLeadId = reloaded.shift_lead_id?.trim() ?? ''
     savedForeignLeadIdRef.current = savedLeadId
     setSavedForeignLeadId(savedLeadId)
@@ -1212,24 +1226,51 @@ export function EventFormPage({
     setBaseline(snapshot)
     setDraft(cleanDraft)
     setLoadState(blocked && variant !== 'cockpit' ? 'assigned_blocked' : 'ready')
+    return cleanDraft
+  }
+
+  async function startTrackingForSelfAssignedViewer(reloaded: EventFormDraft) {
+    const assignmentId = reloaded.responders.find((row) => row.responder_id === user?.id)
+      ?.assignmentId
+    if (!assignmentId) return
+    const started = await startResponderTracking([assignmentId])
+    if (!started.ok) show('שליחת מעקב המיקום נכשלה. האירוע נשמר.', 'alert')
+  }
+
+  async function saveBeforeSelfAssign(): Promise<string | null> {
+    const saved = await persistLatest({
+      allowPartial: true,
+      revealErrors: true,
+      duringSelfAssign: true,
+    })
+    const savedEventId = draftRef.current?.id
+    if (saved && savedEventId) return savedEventId
+    show(SELF_ASSIGN_NOT_SAVED_MESSAGE, 'alert')
+    return null
   }
 
   async function confirmLeadSelfAssign(newMainId: string | null) {
+    selfAssignHoldsSavesRef.current = true
     setSelfAssignBusy(true)
     try {
-      if (!draftRef.current?.id) {
-        const created = await persistLatest({ allowPartial: true, revealErrors: true })
-        if (!created) return
-      }
-      const savedEventId = draftRef.current?.id
+      const savedEventId = await saveBeforeSelfAssign()
       if (!savedEventId) return
       const result = await runLeadSelfAssign(savedEventId, newMainId)
       if (!result.ok) {
         show(result.error, 'alert')
+        return
       }
-      await reloadEventAfterSelfAssign(savedEventId)
-      if (result.ok) show('נרשמת ככונן באירוע', 'done')
+      const reloaded = await reloadEventAfterSelfAssign(savedEventId)
+      if (!reloaded) {
+        markViewerAsAssignedLocally()
+        show(SELF_ASSIGN_RELOAD_FAILED_MESSAGE, 'alert')
+        return
+      }
+      onPersisted?.(savedEventId)
+      await startTrackingForSelfAssignedViewer(reloaded)
+      show('נרשמת ככונן באירוע', 'done')
     } finally {
+      selfAssignHoldsSavesRef.current = false
       setSelfAssignBusy(false)
       setSelfAssignPromptOpen(false)
     }
@@ -1287,7 +1328,8 @@ export function EventFormPage({
     pickerOpen ||
     sheetResponderKey !== null ||
     foreignEditPending ||
-    assignedEditDialog
+    assignedEditDialog ||
+    selfAssignPromptOpen
 
   useRevealFirstError(submitAttempt)
 
@@ -1302,13 +1344,13 @@ export function EventFormPage({
 
   useEffect(() => {
     if (!draft || loadState !== 'ready') return
-    if (cockpitPreviewing || foreignEditPending) return
+    if (cockpitPreviewing || foreignEditPending || selfAssignBusy) return
     if (eventDraftBaselineSnapshot(draft) === baseline) return
     const timer = window.setTimeout(() => {
       void persistLatest()
     }, COCKPIT_AUTOSAVE_MS)
     return () => window.clearTimeout(timer)
-  }, [draft, baseline, loadState, cockpitPreviewing, foreignEditPending])
+  }, [draft, baseline, loadState, cockpitPreviewing, foreignEditPending, selfAssignBusy])
 
   useEffect(() => {
     if (!user || !draft || loadState !== 'ready' || variant === 'cockpit') return
