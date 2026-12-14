@@ -4,7 +4,9 @@
 --    or secondary) and a responder on the same event. It checks only the row
 --    being written, so old events that already break the rule stay editable. On a
 --    shift-born event a responder row that breaks the rule is skipped without an
---    error, so the shift sync keeps working.
+--    error, so the shift sync keeps working. Writes on the other two tables of a
+--    shift-born event are not checked at all, and every check first locks the
+--    event row, so two sessions cannot both pass at once.
 -- 2. guard_event_main_lead_change, enforce_event_secondary_lead_row,
 --    sync_event_main_and_auto_secondary and upsert_locked_secondary_lead get one
 --    small change each. Their other lines are the latest bodies.
@@ -46,6 +48,33 @@ $$;
 revoke all on function public.is_event_lead(uuid, uuid) from public, anon, authenticated;
 revoke all on function public.is_event_responder(uuid, uuid) from public, anon, authenticated;
 
+create or replace function public.is_shift_born_event(p_event_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.events e
+    where e.id = p_event_id and e.origin = 'shift'
+  );
+$$;
+
+-- Same-time writes: the person's two roles are written in different tables, so
+-- the event row is the one thing both sessions can wait on.
+create or replace function public.lock_event_for_role_check(p_event_id uuid)
+returns void
+language sql
+security definer
+set search_path = public
+as $$
+  select 1 from public.events e where e.id = p_event_id for no key update;
+$$;
+
+revoke all on function public.is_shift_born_event(uuid) from public, anon, authenticated;
+revoke all on function public.lock_event_for_role_check(uuid) from public, anon, authenticated;
+
 create or replace function public.enforce_lead_not_responder()
 returns trigger
 language plpgsql
@@ -61,6 +90,9 @@ begin
     if tg_op = 'UPDATE' and old.shift_lead_id is not distinct from new.shift_lead_id then
       return new;
     end if;
+    if new.origin is not distinct from 'shift' then
+      return new;
+    end if;
     v_event_id := new.id;
     v_person_id := new.shift_lead_id;
     v_breaks_rule := public.is_event_responder(v_event_id, v_person_id);
@@ -71,6 +103,10 @@ begin
       return new;
     end if;
     v_event_id := new.event_id;
+    if public.is_shift_born_event(v_event_id) then
+      return new;
+    end if;
+    perform public.lock_event_for_role_check(v_event_id);
     v_person_id := new.user_id;
     v_breaks_rule := public.is_event_responder(v_event_id, v_person_id);
   else
@@ -80,11 +116,10 @@ begin
       return new;
     end if;
     v_event_id := new.event_id;
+    perform public.lock_event_for_role_check(v_event_id);
     v_person_id := new.responder_id;
     v_breaks_rule := public.is_event_lead(v_event_id, v_person_id);
-    if v_breaks_rule and exists (
-      select 1 from public.events e where e.id = v_event_id and e.origin = 'shift'
-    ) then
+    if v_breaks_rule and public.is_shift_born_event(v_event_id) then
       return null;
     end if;
   end if;
@@ -202,7 +237,8 @@ begin
 end;
 $$;
 
--- The old main becomes a secondary only when they are not a responder.
+-- The old main becomes a secondary only when they are not a responder and are
+-- not the caller of the swap function, who is about to become one.
 create or replace function public.sync_event_main_and_auto_secondary()
 returns trigger
 language plpgsql
@@ -217,7 +253,9 @@ begin
     where event_id = new.id
       and user_id = new.shift_lead_id;
 
-    if not public.is_event_responder(new.id, old.shift_lead_id) then
+    if not public.is_event_responder(new.id, old.shift_lead_id)
+       and current_setting('yahpaz.lead_self_assign', true) is distinct from new.id::text
+    then
       insert into public.event_secondary_leads (event_id, user_id, locked)
       values (new.id, old.shift_lead_id, false)
       on conflict (event_id, user_id) do nothing;
@@ -391,6 +429,8 @@ begin
 
   insert into public.event_responders (event_id, responder_id, started_at, ended_at, status)
   values (p_event_id, v_caller_id, v_event.started_at, v_event.ended_at, 'pending');
+
+  perform public.apply_event_status_from_participations(p_event_id);
 
   perform set_config('yahpaz.lead_self_assign', '', true);
 
