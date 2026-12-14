@@ -359,6 +359,9 @@ begin
   if not public.is_event_lead(p_event.id, p_caller_id) then
     raise exception 'רק אחמ״ש של האירוע יכול להשתבץ בו ככונן.';
   end if;
+  if not coalesce(public.profile_is_active(p_caller_id), false) then
+    raise exception 'החשבון שלכם אינו פעיל, ולכן אי אפשר להשתבץ ככונן.';
+  end if;
   if p_event.origin = 'shift' then
     raise exception 'אי אפשר להשתבץ ככונן באירוע שנוצר ממשמרת.';
   end if;

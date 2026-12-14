@@ -1131,7 +1131,7 @@ export const COCKPIT_IDENTITY_DRAFT_WARNING = 'האירוע בטיוטה'
 export const POLICE_EVENT_ID_DUPLICATE_ERROR =
   'כבר קיים אירוע עם המספר הזה באותו תאריך.'
 
-const EVENT_PERSIST_FAILED = 'שמירת האירוע נכשלה. בדקו את החיבור ונסו שוב.'
+export const EVENT_PERSIST_FAILED = 'שמירת האירוע נכשלה. בדקו את החיבור ונסו שוב.'
 
 export function isPoliceEventIdDuplicatePersistError(
   error: { code?: string; message?: string } | null | undefined,
@@ -1143,6 +1143,9 @@ export function isPoliceEventIdDuplicatePersistError(
   // other unique constraint besides the primary key.
   return error.code === '23505'
 }
+
+/** Raised by `enforce_lead_not_responder`; the person needs to read it as is. */
+export const LEAD_NOT_RESPONDER_ERROR = 'אחמ״ש באירוע אינו יכול להיות גם כונן באותו אירוע.'
 
 export function eventPersistFailure(error: {
   code?: string
@@ -1160,6 +1163,9 @@ export function eventPersistFailure(error: {
   }
   if (message.includes(EVENT_DONE_NEEDS_END_ERROR)) {
     return { error: EVENT_DONE_NEEDS_END_ERROR }
+  }
+  if (message.includes(LEAD_NOT_RESPONDER_ERROR)) {
+    return { error: LEAD_NOT_RESPONDER_ERROR }
   }
   return { error: EVENT_PERSIST_FAILED }
 }

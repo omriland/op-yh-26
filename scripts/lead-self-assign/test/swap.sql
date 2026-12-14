@@ -365,6 +365,17 @@ select pg_temp.ok(exists (select 1 from public.event_secondary_leads
   where event_id = 'e0000000-0000-4000-8000-000000000008' and user_id = 'a1000000-0000-4000-8000-000000000003' and locked),
   'upsert_locked_secondary_lead still locks in a lead who is not a responder');
 
+-- ------------------------------------------------------ deactivated lead
+reset role;
+update public.profiles set active = false where id = 'a1000000-0000-4000-8000-000000000001';
+set local role authenticated;
+select pg_temp.act_as('a1000000-0000-4000-8000-000000000001');
+select pg_temp.throws(
+  $$select public.lead_self_assign_as_responder('e0000000-0000-4000-8000-000000000005', null)$$,
+  'החשבון שלכם אינו פעיל, ולכן אי אפשר להשתבץ ככונן.',
+  'a deactivated lead is refused with its own message');
+reset role;
+
 do $$
 begin
   if coalesce(nullif(current_setting('test.failed', true), ''), '0')::int > 0 then
