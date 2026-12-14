@@ -204,9 +204,9 @@ select pg_temp.throws(
   '42501', null, 'demo: cannot write a push token directly');
 select pg_temp.throws($$select public.mint_ios_enroll_token()$$, 'P0001', 'forbidden',
   'demo: cannot mint an iOS enrollment token');
-select pg_temp.lives(
+select pg_temp.throws(
   $$select public.upsert_locked_secondary_lead('e1e1e1e1-e1e1-4e1e-8e1e-e1e1e1e1e1e1', '35353535-3535-4353-8353-353535353535')$$,
-  'demo: secondary-lead RPC returns without error');
+  '42501', null, 'demo: secondary-lead RPC is refused (execute revoked from signed-in users)');
 select pg_temp.throws($$select public.default_vehicle_plate_for_user('11111111-1111-4111-8111-111111111111')$$,
   '42501', null, 'demo: cannot read a member''s plate by id');
 select pg_temp.throws(

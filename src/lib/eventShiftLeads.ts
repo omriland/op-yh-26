@@ -79,6 +79,8 @@ export function reassignMainLeads(input: {
   nextMainId: string
   previousMain: LeadPerson
   previousMainLocked?: boolean
+  /** A responder is never kept as a secondary, so the old main who is one is not demoted. */
+  responderIds?: readonly string[]
   secondaries: SecondaryLead[]
 }): { mainId: string; secondaries: SecondaryLead[] } {
   const previous = input.previousMainId.trim()
@@ -87,6 +89,9 @@ export function reassignMainLeads(input: {
     return { mainId: previous, secondaries: input.secondaries }
   }
   const kept = input.secondaries.filter((row) => row.user_id !== next)
+  if (input.responderIds?.includes(previous)) {
+    return { mainId: next, secondaries: kept.filter((row) => row.user_id !== previous) }
+  }
   const already = kept.find((row) => row.user_id === previous)
   const demoted: SecondaryLead = already
     ? { ...already, locked: already.locked || Boolean(input.previousMainLocked) }

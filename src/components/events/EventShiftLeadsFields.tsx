@@ -57,6 +57,7 @@ type EventShiftLeadsFieldsProps = {
   shiftLeadId: string | undefined
   shiftLead: { full_name: string; callsign: string }
   secondaryLeads: SecondaryLead[]
+  responderIds: readonly string[]
   shiftLeadUsers: AssignableUser[]
   /** Mobile: button until a secondary exists (or they tap add). */
   secondaryAddButton?: boolean
@@ -74,6 +75,7 @@ export function EventShiftLeadsFields({
   shiftLeadId,
   shiftLead,
   secondaryLeads,
+  responderIds,
   shiftLeadUsers,
   secondaryAddButton = false,
   onChange,
@@ -140,6 +142,7 @@ export function EventShiftLeadsFields({
       previousMainId: shiftLeadId,
       nextMainId: nextId,
       previousMain: shiftLead,
+      responderIds,
       secondaries: secondaryLeads,
     })
     onChange({
