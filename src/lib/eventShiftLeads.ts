@@ -301,3 +301,24 @@ export function mapSecondaryLeadRows(rows: unknown): SecondaryLead[] {
     ]
   })
 }
+
+export const LEAD_AS_RESPONDER_ERROR = 'אחמ״ש באירוע אינו יכול להיות גם כונן באותו אירוע.'
+
+/**
+ * People the database would refuse as new responders: the main lead, the
+ * secondary leads, and an editor whose save makes them a locked secondary.
+ * Only people newly added to the crew count, so an old row that already
+ * breaks the rule still saves.
+ */
+export function newResponderLeadConflicts(input: {
+  mainLeadId: string
+  secondaryLeadIds: readonly string[]
+  editorBecomesLead: string | null
+  previousResponderIds: readonly string[]
+  responderIds: readonly string[]
+}): string[] {
+  const leadIds = new Set<string>([input.mainLeadId, ...input.secondaryLeadIds])
+  if (input.editorBecomesLead) leadIds.add(input.editorBecomesLead)
+  const previous = new Set(input.previousResponderIds)
+  return input.responderIds.filter((id) => leadIds.has(id) && !previous.has(id))
+}

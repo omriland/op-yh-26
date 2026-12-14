@@ -356,7 +356,9 @@ as $$
 declare
   v_caller_is_main boolean := p_event.shift_lead_id = p_caller_id;
 begin
-  if not public.is_event_lead(p_event.id, p_caller_id) then
+  if not public.is_event_lead(p_event.id, p_caller_id)
+     or not exists (select 1 from public.profiles p where p.id = p_caller_id and p.active)
+  then
     raise exception 'רק אחמ״ש של האירוע יכול להשתבץ בו ככונן.';
   end if;
   if p_event.origin = 'shift' then
@@ -451,3 +453,45 @@ $$;
 
 revoke all on function public.lead_self_assign_as_responder(uuid, uuid) from public, anon;
 grant execute on function public.lead_self_assign_as_responder(uuid, uuid) to authenticated;
+
+-- Promotes a responder to main lead in one transaction: the responder row goes
+-- and the new main is set together, so a refused promotion deletes nothing. The
+-- main-lead guard still decides who may change the main lead, and it raises
+-- (rolling the delete back) for anyone else. The new main must differ from the
+-- current one, so the guard always runs.
+create or replace function public.promote_responder_to_main_lead(
+  p_event_id uuid,
+  p_new_main_id uuid
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_event public.events;
+begin
+  if auth.uid() is null then
+    raise exception 'יש להתחבר כדי להחליף אחמ״ש ראשי.';
+  end if;
+
+  select * into v_event from public.events where id = p_event_id for update;
+  if not found then
+    raise exception 'האירוע לא נמצא.';
+  end if;
+  if p_new_main_id is null or p_new_main_id = v_event.shift_lead_id then
+    raise exception 'יש לבחור אחמ״ש ראשי אחר לאירוע.';
+  end if;
+  if not public.is_event_id_edit_unlocked(p_event_id) then
+    raise exception 'האירוע נעול לעריכה.';
+  end if;
+
+  delete from public.event_responders
+  where event_id = p_event_id and responder_id = p_new_main_id;
+
+  update public.events set shift_lead_id = p_new_main_id where id = p_event_id;
+end;
+$$;
+
+revoke all on function public.promote_responder_to_main_lead(uuid, uuid) from public, anon;
+grant execute on function public.promote_responder_to_main_lead(uuid, uuid) to authenticated;
