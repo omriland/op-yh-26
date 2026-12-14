@@ -68,6 +68,8 @@
 }
 
 .lead-self-assign__picker {
+  /* The dialog body text is muted; the names to pick from read as primary text. */
+  color: var(--text-primary);
   border: 0;
   margin: var(--space-3) 0 0;
   padding: 0;

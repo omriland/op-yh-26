@@ -9,7 +9,7 @@ import type { ShiftLeadCandidate } from '../../lib/eventShiftLeads'
 
 const DIALOG_TITLE = 'השתבצות ככונן'
 const DIALOG_BODY =
-  'כדי להשתבץ ככונן באירוע הזה, תוסר/י מתפקיד אחמ״ש באירוע. לאחר מכן לא תוכל/י לערוך את פרטי האירוע.'
+  'כדי להשתבץ ככונן באירוע הזה, תוסר/י מתפקיד האחמ״ש באירוע. לאחר מכן לא תוכל/י לערוך את פרטי האירוע.'
 const PICKER_LEGEND = 'בחר/י אחמ״ש ראשי חדש לאירוע'
 const CONFIRM_LABEL = 'הסרה מאחמ״ש והשתבצות'
 const CANCEL_LABEL = 'ביטול'
