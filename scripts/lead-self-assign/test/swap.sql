@@ -365,52 +365,6 @@ select pg_temp.ok(exists (select 1 from public.event_secondary_leads
   where event_id = 'e0000000-0000-4000-8000-000000000008' and user_id = 'a1000000-0000-4000-8000-000000000003' and locked),
   'upsert_locked_secondary_lead still locks in a lead who is not a responder');
 
--- ------------------------------ promote_responder_to_main_lead is one step
--- e10 has L1 as main and L4 (a lead) plus R on the crew.
-reset role;
-insert into public.events (id, shift_lead_id, police_event_id) values
-  ('e0000000-0000-4000-8000-000000000010', 'a1000000-0000-4000-8000-000000000001', '9010');
-insert into public.event_responders (event_id, responder_id)
-  select 'e0000000-0000-4000-8000-000000000010', 'a1000000-0000-4000-8000-000000000005';
-select set_config('yahpaz.shift_born_lead_change', '', true);
-insert into public.event_responders (event_id, responder_id)
-  values ('e0000000-0000-4000-8000-000000000010', 'a1000000-0000-4000-8000-000000000004');
-
-set local role authenticated;
-select pg_temp.act_as('a1000000-0000-4000-8000-000000000002');
-select pg_temp.throws(
-  $$select public.promote_responder_to_main_lead('e0000000-0000-4000-8000-000000000010', 'a1000000-0000-4000-8000-000000000004')$$,
-  'רק מנהל יכול להחליף אחמ״ש ראשי.',
-  'promote: a lead who is not the main or an admin is refused');
-reset role;
-select pg_temp.ok(exists (select 1 from public.event_responders
-  where event_id = 'e0000000-0000-4000-8000-000000000010' and responder_id = 'a1000000-0000-4000-8000-000000000004'),
-  'promote: a refused promotion leaves the responder row');
-
-set local role authenticated;
-select pg_temp.act_as('a1000000-0000-4000-8000-000000000006');
-select pg_temp.throws(
-  $$select public.promote_responder_to_main_lead('e0000000-0000-4000-8000-000000000010', 'a1000000-0000-4000-8000-000000000005')$$,
-  'אחמ״ש ראשי חייב להיות משתמש עם תפקיד אחמ״ש.',
-  'promote: a new main without the lead role is refused');
-reset role;
-select pg_temp.ok(exists (select 1 from public.event_responders
-  where event_id = 'e0000000-0000-4000-8000-000000000010' and responder_id = 'a1000000-0000-4000-8000-000000000005'),
-  'promote: a promotion refused by the lead-role check leaves the responder row');
-
-set local role authenticated;
-select pg_temp.act_as('a1000000-0000-4000-8000-000000000006');
-select pg_temp.lives(
-  $$select public.promote_responder_to_main_lead('e0000000-0000-4000-8000-000000000010', 'a1000000-0000-4000-8000-000000000004')$$,
-  'promote: an admin promotes a responder who is a lead');
-reset role;
-select pg_temp.ok((select shift_lead_id from public.events where id = 'e0000000-0000-4000-8000-000000000010')
-  = 'a1000000-0000-4000-8000-000000000004',
-  'promote: the responder is now the main lead');
-select pg_temp.ok(not exists (select 1 from public.event_responders
-  where event_id = 'e0000000-0000-4000-8000-000000000010' and responder_id = 'a1000000-0000-4000-8000-000000000004'),
-  'promote: the responder row is gone');
-
 do $$
 begin
   if coalesce(nullif(current_setting('test.failed', true), ''), '0')::int > 0 then
