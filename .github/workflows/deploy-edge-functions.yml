@@ -60,6 +60,7 @@ on:
       - "supabase/migrations/20261209140100_vehicle_kinds_heavy_truck_order.sql"
       - "supabase/migrations/20261211090000_shift_manager_role_enum.sql"
       - "supabase/migrations/20261211090100_shift_manager_shift_powers.sql"
+      - "supabase/migrations/20261214120000_lead_self_assign_responder.sql"
       - "supabase/migrations/20261202150000_delete_empty_shift_event_on_shift.sql"
       - "supabase/migrations/20261202150000_event_on_site_patrol.sql"
       - "supabase/migrations/20261203120000_km_gap_hidden_events.sql"
@@ -468,6 +469,17 @@ jobs:
         run: |
           supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
             -f supabase/migrations/20261211090000_shift_manager_role_enum.sql
+      - name: Apply lead self-assign as responder
+        # Recreates guard_event_main_lead_change(), which the 20261127121000 replay
+        # above puts back to its older body on every deploy, so it runs after the
+        # replays. It touches none of the six functions the shift powers step
+        # recreates, so that step stays the last migration.
+        if: ${{ !cancelled() && steps.creds.outputs.present == 'true' }}
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
+            -f supabase/migrations/20261214120000_lead_self_assign_responder.sql
       - name: Apply shift manager shift powers
         # Must stay the LAST migration step. It recreates six functions with the
         # shift-manager gate, and the replays above put older bodies of three of them
