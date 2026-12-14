@@ -2207,7 +2207,7 @@ async function releaseResponderBecomingMainLead(input: {
   eventId: string
   patch: Record<string, PersistColumnValue>
   draft: EventFormDraft
-  previous: EventFormDraft | undefined
+  previous: EventFormDraft | null | undefined
 }): Promise<{ ok: true } | { ok: false; error: string }> {
   const nextMainId = input.patch.shift_lead_id
   if (typeof nextMainId !== 'string' || !input.previous) return { ok: true }
