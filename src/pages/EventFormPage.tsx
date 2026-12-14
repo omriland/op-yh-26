@@ -974,7 +974,7 @@ export function EventFormPage({
         // The row exists, but this snapshot is behind the form. Do not say
         // "saved" or drop the local copy until the follow-up write matches.
         setSavePulse('saving')
-        const followUp = { ...options, overnightOk: true as const }
+        const followUp = { ...options, overnightOk: true, duringSelfAssign: false }
         queueMicrotask(() => {
           void persistLatest(followUp)
         })
@@ -1200,8 +1200,18 @@ export function EventFormPage({
   }
 
   function markViewerAsAssignedLocally() {
-    assignedVolunteerBlockedRef.current = true
-    setAssignedVolunteerBlocked(true)
+    const blocked = isAssignedVolunteerEventEditBlocked({
+      viewerId: user?.id,
+      responderIds: [user?.id],
+      roles,
+    })
+    assignedVolunteerBlockedRef.current = blocked
+    setAssignedVolunteerBlocked(blocked)
+  }
+
+  function ackForeignEdit() {
+    foreignEditAckedRef.current = true
+    setForeignEditAcked(true)
   }
 
   async function reloadEventAfterSelfAssign(savedEventId: string): Promise<EventFormDraft | null> {
@@ -1241,8 +1251,11 @@ export function EventFormPage({
     const saved = await persistLatest({
       allowPartial: true,
       revealErrors: true,
+      overnightOk: true,
+      futureDateOk: true,
       duringSelfAssign: true,
     })
+    await saveChain.current
     const savedEventId = draftRef.current?.id
     if (saved && savedEventId) return savedEventId
     show(SELF_ASSIGN_NOT_SAVED_MESSAGE, 'alert')
@@ -1266,6 +1279,7 @@ export function EventFormPage({
         show(SELF_ASSIGN_RELOAD_FAILED_MESSAGE, 'alert')
         return
       }
+      ackForeignEdit()
       onPersisted?.(savedEventId)
       await startTrackingForSelfAssignedViewer(reloaded)
       show('נרשמת ככונן באירוע', 'done')
@@ -1768,6 +1782,7 @@ export function EventFormPage({
                 secondaryLeads={draft.secondary_leads ?? []}
                 responderIds={draft.responders.map((row) => row.responder_id)}
                 shiftLeadUsers={shiftLeadUsers}
+                shiftBorn={eventIsShiftBorn}
                 secondaryAddButton={phoneLayout}
                 onChange={(next) => {
                   updateDraft(next)
@@ -2482,8 +2497,7 @@ export function EventFormPage({
           <>
             <Button
               onClick={() => {
-                foreignEditAckedRef.current = true
-                setForeignEditAcked(true)
+                ackForeignEdit()
               }}
             >
               {FOREIGN_EVENT_EDIT_CONFIRM}

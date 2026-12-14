@@ -20,6 +20,7 @@ import {
   eventLeadFieldLabel,
   filterShiftLeadPicker,
   formatLeadPerson,
+  mainLeadPickerPeople,
   formatSecondaryLeadTrigger,
   mapSecondaryLeadRows,
   reassignMainLeads,
@@ -60,6 +61,7 @@ type EventShiftLeadsFieldsProps = {
   secondaryLeads: SecondaryLead[]
   responderIds: readonly string[]
   shiftLeadUsers: AssignableUser[]
+  shiftBorn: boolean
   /** Mobile: button until a secondary exists (or they tap add). */
   secondaryAddButton?: boolean
   onChange: (next: {
@@ -78,6 +80,7 @@ export function EventShiftLeadsFields({
   secondaryLeads,
   responderIds,
   shiftLeadUsers,
+  shiftBorn,
   secondaryAddButton = false,
   onChange,
 }: EventShiftLeadsFieldsProps) {
@@ -127,7 +130,12 @@ export function EventShiftLeadsFields({
       })),
     [candidates, roles, secondaryLeads, shiftLeadId],
   )
-  const mainOptions = pickableUsers.map((row) => ({
+  const mainOptions = mainLeadPickerPeople({
+    people: shiftLeadUsers,
+    responderIds,
+    currentMainId: shiftLeadId,
+    shiftBorn,
+  }).map((row) => ({
     value: row.id,
     label: `${row.full_name} · ${row.callsign}`,
   }))

@@ -2024,7 +2024,11 @@ export async function saveEventForm(input: {
     : null
 
   const creatorSecondary = wasCreate
-    ? createTimeCreatorSecondary({ creatorId: shiftLeadId, mainLeadId })
+    ? createTimeCreatorSecondary({
+        creatorId: shiftLeadId,
+        mainLeadId,
+        responderIds: draft.responders.map((row) => row.responder_id),
+      })
     : null
   const skipSecondary =
     !wasCreate &&
