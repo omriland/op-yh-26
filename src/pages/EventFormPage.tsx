@@ -49,7 +49,6 @@ import {
   abandonedEmptyEventIdToDiscard,
   cockpitPageHideDiscardId,
   isAbandonedEmptyEventDraft,
-  isSelfAssignDisabledInPicker,
   mergeAssignmentIds,
   NEW_RESPONDER_EMERGENCY_MEANS,
   NO_VEHICLE_KM_PLACEHOLDER,
@@ -128,6 +127,17 @@ import { LocationPlacesField } from '../components/events/LocationPlacesField'
 import { EventShiftLeadsFields } from '../components/events/EventShiftLeadsFields'
 import { EVENT_FORM_LEADS_SECTION } from '../lib/eventShiftLeads'
 import {
+  defaultNewMainId,
+  fetchEventIsShiftBorn,
+  isOtherLeadInResponderPicker,
+  leadSelfAssignMode,
+  newMainCandidates,
+  runLeadSelfAssign,
+  SHIFT_EVENT_SELF_ASSIGN_MESSAGE,
+} from '../lib/leadSelfAssign'
+import { startResponderTracking } from '../lib/liveTrackApi'
+import { LeadSelfAssignDialog } from '../components/events/LeadSelfAssignDialog'
+import {
   applyLeadMapPin,
   applyLocationFieldChange,
   emptyLocationPinMeta,
@@ -177,8 +187,6 @@ type EventFormPageProps = {
   onPersisted?: (eventId: string) => void
   /** Cockpit map drop — apply a shift-lead pin without changing כביש / מיקום text. */
   locationPinDrop?: { eventId: string; lat: number; lng: number; nonce: number } | null
-  /** Create session: show the current user in the picker but do not allow self-assign. */
-  blockSelfAssign?: boolean
   /** Cockpit: the stage is writable. Selecting a reel row starts locked. */
   cockpitEditing?: boolean
   onRequestCockpitEdit?: () => void
@@ -195,7 +203,13 @@ type PersistOptions = {
   allowPartial?: boolean
   overnightOk?: boolean
   futureDateOk?: boolean
+  /** The lead self-assign flow runs its own save while other saves are held. */
+  duringSelfAssign?: boolean
 }
+
+const SELF_ASSIGN_NOT_SAVED_MESSAGE = 'האירוע לא נשמר, לכן לא נרשמת ככונן. נסו שוב.'
+const SELF_ASSIGN_RELOAD_FAILED_MESSAGE =
+  'נרשמת ככונן, אך טעינת האירוע נכשלה. רעננו את העמוד.'
 
 export function EventFormPage({
   eventId,
@@ -206,7 +220,6 @@ export function EventFormPage({
   onEventId,
   onPersisted,
   locationPinDrop,
-  blockSelfAssign: blockSelfAssignProp,
   cockpitEditing = false,
   onRequestCockpitEdit,
   onDismissForeignEdit,
@@ -220,7 +233,6 @@ export function EventFormPage({
   const canManage =
     isAdmin || roles.includes('shift_lead') || roles.includes('super_admin')
   const canClearCancelled = canClearEventCancelled(roles)
-  const [blockSelfAssign] = useState(() => blockSelfAssignProp ?? !eventId)
   // אירוע יחידתי is offered only on a form a lead opened to create an event.
   const [openedToCreate] = useState(() => !eventId)
   const canIssueUnitEventId = openedToCreate && canManage
@@ -265,6 +277,9 @@ export function EventFormPage({
   const savedForeignLeadIdRef = useRef('')
   const [assignedVolunteerBlocked, setAssignedVolunteerBlocked] = useState(false)
   const [assignedEditDialog, setAssignedEditDialog] = useState(false)
+  const [selfAssignPromptOpen, setSelfAssignPromptOpen] = useState(false)
+  const [selfAssignBusy, setSelfAssignBusy] = useState(false)
+  const [eventIsShiftBorn, setEventIsShiftBorn] = useState(false)
   const cockpitPreviewing =
     variant === 'cockpit' && (!cockpitEditing || assignedVolunteerBlocked)
   const cockpitPreviewingRef = useRef(cockpitPreviewing)
@@ -276,6 +291,7 @@ export function EventFormPage({
   const lookupsRef = useRef<EventLookups | null>(null)
   const baselineRef = useRef('')
   const saveChain = useRef(Promise.resolve())
+  const selfAssignHoldsSavesRef = useRef(false)
   const savedTimer = useRef<number | null>(null)
   const skipReloadForId = useRef<string | null>(null)
   const overnightConfirmed = useRef(new Set<string>())
@@ -406,12 +422,6 @@ export function EventFormPage({
             full_name: leadName,
             callsign: leadCallsign,
           })
-        if (blockSelfAssign && userId) {
-          nextDraft = {
-            ...nextDraft,
-            responders: nextDraft.responders.filter((row) => row.responder_id !== userId),
-          }
-        }
         const serverSnapshot = existing
           ? eventServerBaselineSnapshot(nextDraft)
           : eventDraftBaselineSnapshot(nextDraft)
@@ -429,12 +439,6 @@ export function EventFormPage({
           !isAbandonedEmptyEventDraft(stashed, nextDraft.event_date, userId)
         ) {
           nextDraft = stripStoredTimeBaseline(stashed)
-        }
-        if (blockSelfAssign && userId) {
-          nextDraft = {
-            ...nextDraft,
-            responders: nextDraft.responders.filter((row) => row.responder_id !== userId),
-          }
         }
         if (focusResponderId) {
           nextDraft = {
@@ -561,6 +565,45 @@ export function EventFormPage({
     return sortByCallsignForNumericQuery(matches, needle)
   }, [pickerPool, pickerQuery])
 
+  const responderIdList = draft?.responders.map((row) => row.responder_id) ?? []
+  const secondaryLeadIdList = (draft?.secondary_leads ?? []).map((row) => row.user_id)
+  const selfAssignMode = leadSelfAssignMode({
+    viewerId: user?.id ?? '',
+    mainLeadId: draft?.shift_lead_id ?? '',
+    secondaryLeadIds: secondaryLeadIdList,
+  })
+  const newMainChoices = newMainCandidates({
+    viewerId: user?.id ?? '',
+    secondaries: draft?.secondary_leads ?? [],
+    shiftLeads: shiftLeadUsers,
+    responderIds: responderIdList,
+  })
+
+  useEffect(() => {
+    const savedId = draft?.id
+    if (!savedId) {
+      setEventIsShiftBorn(false)
+      return
+    }
+    let active = true
+    void fetchEventIsShiftBorn(savedId).then((isShiftBorn) => {
+      if (active) setEventIsShiftBorn(isShiftBorn)
+    })
+    return () => {
+      active = false
+    }
+  }, [draft?.id])
+
+  function isLeadBlockedInPicker(personId: string): boolean {
+    if (eventIsShiftBorn || !draft) return false
+    return isOtherLeadInResponderPicker({
+      viewerId: user?.id ?? '',
+      mainLeadId: draft.shift_lead_id ?? '',
+      secondaryLeadIds: secondaryLeadIdList,
+      personId,
+    })
+  }
+
   function markSavedPulse() {
     setSavePulse('saved')
     if (savedTimer.current) window.clearTimeout(savedTimer.current)
@@ -683,6 +726,7 @@ export function EventFormPage({
       const currentLookups = lookupsRef.current
       if (!current || !currentLookups) return false
       if (discardedRef.current) return false
+      if (selfAssignHoldsSavesRef.current && !options?.duringSelfAssign) return false
       if (cockpitPreviewingRef.current) return false
       if (assignedVolunteerBlockedRef.current) {
         show(ASSIGNED_VOLUNTEER_EVENT_EDIT_ERROR, 'alert')
@@ -842,7 +886,6 @@ export function EventFormPage({
         canClearCancelled,
         previousIsCancelled,
         allowPartial,
-        blockSelfAssign,
         previous: baselineRef.current
           ? parseStoredDraft(baselineRef.current, current)
           : null,
@@ -931,7 +974,7 @@ export function EventFormPage({
         // The row exists, but this snapshot is behind the form. Do not say
         // "saved" or drop the local copy until the follow-up write matches.
         setSavePulse('saving')
-        const followUp = { ...options, overnightOk: true as const }
+        const followUp = { ...options, overnightOk: true, duringSelfAssign: false }
         queueMicrotask(() => {
           void persistLatest(followUp)
         })
@@ -1089,13 +1132,21 @@ export function EventFormPage({
 
   function assignResponder(person: AssignableUser) {
     if (!lookups || !draft) return
-    if (isSelfAssignDisabledInPicker(blockSelfAssign, user?.id, person.id)) return
+    if (isLeadBlockedInPicker(person.id)) return
     // סוג אירוע and מספר אירוע can come after the כונן. A date is what the row needs.
     if (!canAssignResponder(draft)) {
       const dateError = 'יש לבחור תאריך.'
       setErrors((current) => ({ ...current, event_date: dateError }))
       setSavePulse('error')
       show(eventCreateBlockedMessage({ event_date: dateError }), 'alert')
+      return
+    }
+    if (person.id === user?.id && selfAssignMode !== 'none') {
+      if (eventIsShiftBorn) {
+        show(SHIFT_EVENT_SELF_ASSIGN_MESSAGE, 'alert')
+        return
+      }
+      setSelfAssignPromptOpen(true)
       return
     }
     const treated = lookups.vehicleKinds.map((kind) => ({
@@ -1146,6 +1197,97 @@ export function EventFormPage({
       }
       show('המתנדב נוסף לאירוע', 'done')
     })
+  }
+
+  function markViewerAsAssignedLocally() {
+    const blocked = isAssignedVolunteerEventEditBlocked({
+      viewerId: user?.id,
+      responderIds: [user?.id],
+      roles,
+    })
+    assignedVolunteerBlockedRef.current = blocked
+    setAssignedVolunteerBlocked(blocked)
+  }
+
+  function ackForeignEdit() {
+    foreignEditAckedRef.current = true
+    setForeignEditAcked(true)
+  }
+
+  async function reloadEventAfterSelfAssign(savedEventId: string): Promise<EventFormDraft | null> {
+    const reloaded = await fetchEventForEdit(savedEventId)
+    if (!reloaded || !user) return null
+    const savedLeadId = reloaded.shift_lead_id?.trim() ?? ''
+    savedForeignLeadIdRef.current = savedLeadId
+    setSavedForeignLeadId(savedLeadId)
+    const blocked = isAssignedVolunteerEventEditBlocked({
+      viewerId: user.id,
+      responderIds: reloaded.responders.map((row) => row.responder_id),
+      secondaryLeadIds: reloaded.secondary_leads.map((row) => row.user_id),
+      roles,
+    })
+    assignedVolunteerBlockedRef.current = blocked
+    setAssignedVolunteerBlocked(blocked)
+    clearEventFormStash(user.id, savedEventId)
+    const cleanDraft = stripStoredTimeBaseline(reloaded)
+    const snapshot = eventServerBaselineSnapshot(cleanDraft)
+    draftRef.current = cleanDraft
+    baselineRef.current = snapshot
+    setBaseline(snapshot)
+    setDraft(cleanDraft)
+    setLoadState(blocked && variant !== 'cockpit' ? 'assigned_blocked' : 'ready')
+    return cleanDraft
+  }
+
+  async function startTrackingForSelfAssignedViewer(reloaded: EventFormDraft) {
+    const assignmentId = reloaded.responders.find((row) => row.responder_id === user?.id)
+      ?.assignmentId
+    if (!assignmentId) return
+    const started = await startResponderTracking([assignmentId])
+    if (!started.ok) show('שליחת מעקב המיקום נכשלה. האירוע נשמר.', 'alert')
+  }
+
+  async function saveBeforeSelfAssign(): Promise<string | null> {
+    const saved = await persistLatest({
+      allowPartial: true,
+      revealErrors: true,
+      overnightOk: true,
+      futureDateOk: true,
+      duringSelfAssign: true,
+    })
+    await saveChain.current
+    const savedEventId = draftRef.current?.id
+    if (saved && savedEventId) return savedEventId
+    show(SELF_ASSIGN_NOT_SAVED_MESSAGE, 'alert')
+    return null
+  }
+
+  async function confirmLeadSelfAssign(newMainId: string | null) {
+    selfAssignHoldsSavesRef.current = true
+    setSelfAssignBusy(true)
+    try {
+      const savedEventId = await saveBeforeSelfAssign()
+      if (!savedEventId) return
+      const result = await runLeadSelfAssign(savedEventId, newMainId)
+      if (!result.ok) {
+        show(result.error, 'alert')
+        return
+      }
+      const reloaded = await reloadEventAfterSelfAssign(savedEventId)
+      if (!reloaded) {
+        markViewerAsAssignedLocally()
+        show(SELF_ASSIGN_RELOAD_FAILED_MESSAGE, 'alert')
+        return
+      }
+      ackForeignEdit()
+      onPersisted?.(savedEventId)
+      await startTrackingForSelfAssignedViewer(reloaded)
+      show('נרשמת ככונן באירוע', 'done')
+    } finally {
+      selfAssignHoldsSavesRef.current = false
+      setSelfAssignBusy(false)
+      setSelfAssignPromptOpen(false)
+    }
   }
 
   function requestRemove(responder: ResponderDraft) {
@@ -1200,7 +1342,8 @@ export function EventFormPage({
     pickerOpen ||
     sheetResponderKey !== null ||
     foreignEditPending ||
-    assignedEditDialog
+    assignedEditDialog ||
+    selfAssignPromptOpen
 
   useRevealFirstError(submitAttempt)
 
@@ -1215,13 +1358,13 @@ export function EventFormPage({
 
   useEffect(() => {
     if (!draft || loadState !== 'ready') return
-    if (cockpitPreviewing || foreignEditPending) return
+    if (cockpitPreviewing || foreignEditPending || selfAssignBusy) return
     if (eventDraftBaselineSnapshot(draft) === baseline) return
     const timer = window.setTimeout(() => {
       void persistLatest()
     }, COCKPIT_AUTOSAVE_MS)
     return () => window.clearTimeout(timer)
-  }, [draft, baseline, loadState, cockpitPreviewing, foreignEditPending])
+  }, [draft, baseline, loadState, cockpitPreviewing, foreignEditPending, selfAssignBusy])
 
   useEffect(() => {
     if (!user || !draft || loadState !== 'ready' || variant === 'cockpit') return
@@ -1639,6 +1782,7 @@ export function EventFormPage({
                 secondaryLeads={draft.secondary_leads ?? []}
                 responderIds={draft.responders.map((row) => row.responder_id)}
                 shiftLeadUsers={shiftLeadUsers}
+                shiftBorn={eventIsShiftBorn}
                 secondaryAddButton={phoneLayout}
                 onChange={(next) => {
                   updateDraft(next)
@@ -2083,11 +2227,7 @@ export function EventFormPage({
                         </li>
                       ) : (
                         pickerOptions.map((person) => {
-                          const selfDisabled = isSelfAssignDisabledInPicker(
-                            blockSelfAssign,
-                            user?.id,
-                            person.id,
-                          )
+                          const selfDisabled = isLeadBlockedInPicker(person.id)
                           return (
                             <li key={person.id}>
                               <button
@@ -2106,10 +2246,16 @@ export function EventFormPage({
                                 <span className="responder-picker__meta">
                                   <span className="t-body-strong">{person.full_name}</span>
                                   <span className="t-caption text-muted">
-                                    או״ק{' '}
-                                    <span className={monoClass(person.callsign)}>
-                                      {person.callsign}
-                                    </span>
+                                    {selfDisabled ? (
+                                      'משובץ/ת כאחמ״ש באירוע'
+                                    ) : (
+                                      <>
+                                        או״ק{' '}
+                                        <span className={monoClass(person.callsign)}>
+                                          {person.callsign}
+                                        </span>
+                                      </>
+                                    )}
                                   </span>
                                 </span>
                                 <span className="responder-picker__add t-caption">
@@ -2325,6 +2471,18 @@ export function EventFormPage({
       ) : null}
       </div>
 
+      <LeadSelfAssignDialog
+        open={selfAssignPromptOpen}
+        mode={selfAssignMode}
+        candidates={newMainChoices}
+        secondaryIds={secondaryLeadIdList}
+        defaultChosenId={defaultNewMainId(draft.secondary_leads ?? [])}
+        mainLeadName={draft.shift_lead.full_name}
+        busy={selfAssignBusy}
+        onConfirm={(newMainId) => void confirmLeadSelfAssign(newMainId)}
+        onCancel={() => setSelfAssignPromptOpen(false)}
+      />
+
       <AssignedVolunteerEditBlockedDialog
         open={assignedEditDialog}
         onClose={() => setAssignedEditDialog(false)}
@@ -2339,8 +2497,7 @@ export function EventFormPage({
           <>
             <Button
               onClick={() => {
-                foreignEditAckedRef.current = true
-                setForeignEditAcked(true)
+                ackForeignEdit()
               }}
             >
               {FOREIGN_EVENT_EDIT_CONFIRM}

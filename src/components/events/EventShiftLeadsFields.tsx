@@ -18,7 +18,9 @@ import {
   canChangeEventMainLead,
   canManageSecondaryLeads,
   eventLeadFieldLabel,
+  filterShiftLeadPicker,
   formatLeadPerson,
+  mainLeadPickerPeople,
   formatSecondaryLeadTrigger,
   mapSecondaryLeadRows,
   reassignMainLeads,
@@ -59,6 +61,7 @@ type EventShiftLeadsFieldsProps = {
   secondaryLeads: SecondaryLead[]
   responderIds: readonly string[]
   shiftLeadUsers: AssignableUser[]
+  shiftBorn: boolean
   /** Mobile: button until a secondary exists (or they tap add). */
   secondaryAddButton?: boolean
   onChange: (next: {
@@ -77,6 +80,7 @@ export function EventShiftLeadsFields({
   secondaryLeads,
   responderIds,
   shiftLeadUsers,
+  shiftBorn,
   secondaryAddButton = false,
   onChange,
 }: EventShiftLeadsFieldsProps) {
@@ -88,14 +92,18 @@ export function EventShiftLeadsFields({
     viewerIsCurrentMain: Boolean(viewerId && shiftLeadId && viewerId === shiftLeadId),
     hasSecondaries: secondaryLeads.length > 0,
   })
+  const pickableUsers = useMemo(
+    () => filterShiftLeadPicker(shiftLeadUsers, [], '', responderIds),
+    [shiftLeadUsers, responderIds],
+  )
   const candidates = useMemo(
     () =>
-      shiftLeadUsers.map((row) => ({
+      pickableUsers.map((row) => ({
         id: row.id,
         full_name: row.full_name,
         callsign: row.callsign,
       })),
-    [shiftLeadUsers],
+    [pickableUsers],
   )
   const secondaryOptions = useMemo(
     () =>
@@ -122,7 +130,12 @@ export function EventShiftLeadsFields({
       })),
     [candidates, roles, secondaryLeads, shiftLeadId],
   )
-  const mainOptions = shiftLeadUsers.map((row) => ({
+  const mainOptions = mainLeadPickerPeople({
+    people: shiftLeadUsers,
+    responderIds,
+    currentMainId: shiftLeadId,
+    shiftBorn,
+  }).map((row) => ({
     value: row.id,
     label: `${row.full_name} · ${row.callsign}`,
   }))

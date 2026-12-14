@@ -517,7 +517,6 @@ export function CockpitPage({ selectedEventId, onSelectEvent }: CockpitPageProps
             key={selectedEventId}
             variant="cockpit"
             eventId={selectedEventId}
-            blockSelfAssign
             cockpitEditing={stageEditing}
             onRequestCockpitEdit={() => setStageEditing(true)}
             onDismissForeignEdit={dismissForeignEdit}

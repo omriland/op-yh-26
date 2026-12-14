@@ -13,7 +13,7 @@ web
 - **Responder in the field (כונן).** A volunteer standing on the shoulder of a highway, often at night, holding a phone one-handed. Their job: record their own participation in a recovery event — plate, start/end odometer, route, treatment detail, notes. They frequently start in the field and finish later online.
 - **Shift-lead on duty (אחמ״ש).** Runs the live shift from a phone or a desktop: creates events (often partial), assigns multiple responders, fills lead-owned event fields, works the cockpit, and closes records.
 
-A single person may hold both roles and may act as an assigned responder on an event they lead.
+A single person may hold both roles, but never on the same event: a lead who joins an event as a responder stops leading it. Events opened from a shift are the exception, because their responders come from the shift list.
 
 **Secondary, present in the product but not the design center:** unit admin / HQ (user and list management, reports, fuel refunds, km exceptions, duplicate-event audits, event freeze) — largely desktop. District or national oversight was not confirmed as an audience.
 

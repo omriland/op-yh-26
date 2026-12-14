@@ -67,10 +67,12 @@ export function shouldAutoLockSecondary(input: {
 export function createTimeCreatorSecondary(input: {
   creatorId: string
   mainLeadId: string
+  responderIds: readonly string[]
 }): { user_id: string; locked: false } | null {
   const creator = input.creatorId.trim()
   const main = input.mainLeadId.trim()
   if (!creator || !main || creator === main) return null
+  if (input.responderIds.includes(creator)) return null
   return { user_id: creator, locked: false }
 }
 
@@ -109,8 +111,9 @@ export function filterShiftLeadPicker(
   people: readonly ShiftLeadCandidate[],
   excludeIds: readonly string[],
   query: string,
+  responderIds: readonly string[] = [],
 ): ShiftLeadCandidate[] {
-  const excluded = new Set(excludeIds)
+  const excluded = new Set([...excludeIds, ...responderIds])
   const needle = query.trim().toLowerCase()
   return people.filter((person) => {
     if (excluded.has(person.id)) return false
@@ -120,6 +123,24 @@ export function filterShiftLeadPicker(
       person.callsign.toLowerCase().includes(needle)
     )
   })
+}
+
+/**
+ * People offered as the main lead. A responder cannot be a lead, except on a
+ * shift-born event (the database exempts it). The current main always stays,
+ * so the select never goes blank.
+ */
+export function mainLeadPickerPeople(input: {
+  people: readonly ShiftLeadCandidate[]
+  responderIds: readonly string[]
+  currentMainId: string | undefined
+  shiftBorn: boolean
+}): ShiftLeadCandidate[] {
+  if (input.shiftBorn) return [...input.people]
+  const responders = new Set(input.responderIds)
+  return input.people.filter(
+    (person) => person.id === input.currentMainId || !responders.has(person.id),
+  )
 }
 
 export type SecondaryLeadOption = ShiftLeadCandidate & {

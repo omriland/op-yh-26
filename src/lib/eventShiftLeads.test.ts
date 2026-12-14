@@ -23,6 +23,7 @@ import {
   formatListLeadCaption,
   formatListLeadTooltip,
   formatSecondaryLeadTrigger,
+  mainLeadPickerPeople,
   mapSecondaryLeadRows,
   reassignMainLeads,
   shouldAutoLockSecondary,
@@ -219,14 +220,21 @@ describe('shouldAutoLockSecondary', () => {
 
 describe('createTimeCreatorSecondary', () => {
   it('sets the creating אחמ״ש as a removable secondary when they pick another main', () => {
-    expect(createTimeCreatorSecondary({ creatorId: 'omri', mainLeadId: 'dana' })).toEqual({
+    expect(createTimeCreatorSecondary({ creatorId: 'omri', mainLeadId: 'dana', responderIds: [] })).toEqual({
       user_id: 'omri',
       locked: false,
     })
   })
 
   it('does not add the creator when they stay main', () => {
-    expect(createTimeCreatorSecondary({ creatorId: 'omri', mainLeadId: 'omri' })).toBeNull()
+    expect(createTimeCreatorSecondary({ creatorId: 'omri', mainLeadId: 'omri', responderIds: [] }),
+    ).toBeNull()
+  })
+
+  it('does not add the creator when they are one of the responders', () => {
+    expect(
+      createTimeCreatorSecondary({ creatorId: 'omri', mainLeadId: 'dana', responderIds: ['omri'] }),
+    ).toBeNull()
   })
 })
 
@@ -401,6 +409,21 @@ describe('filterShiftLeadPicker', () => {
     expect(filterShiftLeadPicker(people, [], 'דנה').map((row) => row.id)).toEqual(['a'])
     expect(filterShiftLeadPicker(people, [], 'admin').map((row) => row.id)).toEqual(['b'])
   })
+
+  it('leaves out the responders of the event', () => {
+    expect(
+      filterShiftLeadPicker(people, [], '', ['a']).map((row) => row.id),
+    ).toEqual(['b'])
+    expect(
+      filterShiftLeadPicker(people, ['b'], 'דנה', ['a']).map((row) => row.id),
+    ).toEqual([])
+  })
+
+  it('keeps everyone when the event has no responders', () => {
+    expect(
+      filterShiftLeadPicker(people, [], '', []).map((row) => row.id),
+    ).toEqual(['a', 'b'])
+  })
 })
 
 describe('mapSecondaryLeadRows', () => {
@@ -496,5 +519,43 @@ describe('event_secondary_leads migration', () => {
     expect(sql).toContain('רק מנהל יכול להחליף אחמ״ש ראשי.')
     expect(sql).toContain('לא ניתן להסיר אחמ״ש משני שננעל בעריכה.')
     expect(EVENT_SECONDARY_LEADS_EMBED).toContain('profiles!event_secondary_leads_user_id_fkey')
+  })
+})
+
+describe('mainLeadPickerPeople', () => {
+  const people = [
+    { id: 'omri', full_name: 'Omri', callsign: '1' },
+    { id: 'dana', full_name: 'Dana', callsign: '2' },
+    { id: 'rami', full_name: 'Rami', callsign: '3' },
+  ]
+
+  it('hides responders from the main lead options', () => {
+    const ids = mainLeadPickerPeople({
+      people,
+      responderIds: ['rami'],
+      currentMainId: 'omri',
+      shiftBorn: false,
+    }).map((person) => person.id)
+    expect(ids).toEqual(['omri', 'dana'])
+  })
+
+  it('keeps the current main even when they are also a responder', () => {
+    const ids = mainLeadPickerPeople({
+      people,
+      responderIds: ['omri'],
+      currentMainId: 'omri',
+      shiftBorn: false,
+    }).map((person) => person.id)
+    expect(ids).toContain('omri')
+  })
+
+  it('does not filter responders on a shift-born event', () => {
+    const ids = mainLeadPickerPeople({
+      people,
+      responderIds: ['dana', 'rami'],
+      currentMainId: 'omri',
+      shiftBorn: true,
+    }).map((person) => person.id)
+    expect(ids).toEqual(['omri', 'dana', 'rami'])
   })
 })
