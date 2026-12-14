@@ -69,8 +69,15 @@ export async function runLeadSelfAssign(
     p_event_id: eventId,
     p_new_main_id: newMainId,
   })
-  if (error) return { ok: false, error: error.message }
+  if (error) return { ok: false, error: leadSelfAssignErrorText(error.message) }
   return { ok: true }
+}
+
+export const LEAD_SELF_ASSIGN_FAILED = 'לא הצלחנו לשבץ אותך ככונן. נסו שוב.'
+
+/** The database's own refusals are Hebrew and shown as is; anything else gets the generic text. */
+export function leadSelfAssignErrorText(message: string): string {
+  return /[\u0590-\u05FF]/.test(message) ? message : LEAD_SELF_ASSIGN_FAILED
 }
 
 export const SHIFT_EVENT_SELF_ASSIGN_MESSAGE = 'אי אפשר להשתבץ ככונן באירוע שנוצר ממשמרת.'
