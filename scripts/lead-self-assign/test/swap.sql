@@ -248,13 +248,19 @@ select pg_temp.refused(
 
 -- ------------------------------------------------------- shift-born is refused
 select pg_temp.act_as('a1000000-0000-4000-8000-000000000001');
-select pg_temp.refused(
+select pg_temp.throws(
   $$select public.lead_self_assign_as_responder('e0000000-0000-4000-8000-000000000006', 'a1000000-0000-4000-8000-000000000002')$$,
-  'a shift-born event is refused');
-select pg_temp.refused(
+  'אי אפשר להשתבץ ככונן באירוע שנוצר ממשמרת.',
+  'a shift-born event is refused with its own message');
+select pg_temp.throws(
   $$select public.lead_self_assign_as_responder('e0000000-0000-4000-8000-000000000009', 'a1000000-0000-4000-8000-000000000002')$$,
-  'a cancelled event is refused');
+  'אי אפשר להשתבץ ככונן באירוע שבוטל.',
+  'a cancelled event is refused with its own message');
 reset role;
+select pg_temp.ok((select shift_lead_id from public.events where id = 'e0000000-0000-4000-8000-000000000009')
+  = 'a1000000-0000-4000-8000-000000000001', 'a refused cancelled swap leaves the main unchanged');
+select pg_temp.ok(not exists (select 1 from public.event_responders where event_id = 'e0000000-0000-4000-8000-000000000009'),
+  'a refused cancelled swap adds no responder');
 select pg_temp.ok((select shift_lead_id from public.events where id = 'e0000000-0000-4000-8000-000000000006')
   = 'a1000000-0000-4000-8000-000000000001', 'a refused shift-born swap leaves the main unchanged');
 
@@ -302,7 +308,7 @@ select pg_temp.lives(
   'F4: a lead as responder on a shift-born event does not raise');
 select pg_temp.ok(exists (select 1 from public.event_responders
   where event_id = 'e0000000-0000-4000-8000-000000000006' and responder_id = 'a1000000-0000-4000-8000-000000000001'),
-  'F4: the shift sync keeps a lead who is on the crew (row exists on a shift-born event)');
+  'F4: a lead''s responder row on a shift-born event is kept');
 select pg_temp.lives(
   $$insert into public.event_responders (event_id, responder_id)
     values ('e0000000-0000-4000-8000-000000000006', 'a1000000-0000-4000-8000-000000000005')$$,
@@ -310,6 +316,30 @@ select pg_temp.lives(
 select pg_temp.ok(exists (select 1 from public.event_responders
   where event_id = 'e0000000-0000-4000-8000-000000000006' and responder_id = 'a1000000-0000-4000-8000-000000000005'),
   'F4: the plain responder row on a shift-born event is saved');
+
+-- The other two exemptions of a shift-born event: a responder as secondary lead,
+-- and a responder as the main lead. Each check fails if its exemption is removed.
+insert into public.event_responders (event_id, responder_id)
+  values ('e0000000-0000-4000-8000-000000000006', 'a1000000-0000-4000-8000-000000000004');
+select pg_temp.lives(
+  $$insert into public.event_secondary_leads (event_id, user_id)
+    values ('e0000000-0000-4000-8000-000000000006', 'a1000000-0000-4000-8000-000000000004')$$,
+  'F4: a responder as secondary lead on a shift-born event does not raise');
+select pg_temp.ok(exists (select 1 from public.event_secondary_leads
+  where event_id = 'e0000000-0000-4000-8000-000000000006' and user_id = 'a1000000-0000-4000-8000-000000000004'),
+  'F4: the secondary lead row for a responder on a shift-born event is kept');
+
+insert into public.event_responders (event_id, responder_id)
+  values ('e0000000-0000-4000-8000-000000000006', 'a1000000-0000-4000-8000-000000000003');
+select set_config('yahpaz.shift_born_lead_change', 'e0000000-0000-4000-8000-000000000006', true);
+select pg_temp.lives(
+  $$update public.events set shift_lead_id = 'a1000000-0000-4000-8000-000000000003'
+    where id = 'e0000000-0000-4000-8000-000000000006'$$,
+  'F4: a responder as main lead of a shift-born event does not raise');
+select pg_temp.ok((select shift_lead_id from public.events where id = 'e0000000-0000-4000-8000-000000000006')
+  = 'a1000000-0000-4000-8000-000000000003',
+  'F4: the main lead of a shift-born event can be someone who is a responder');
+select set_config('yahpaz.shift_born_lead_change', '', true);
 
 -- ------------------------------ upsert_locked_secondary_lead skips a responder
 -- e8 holds an old row: a lead who is already a responder (the rule did not exist then).
