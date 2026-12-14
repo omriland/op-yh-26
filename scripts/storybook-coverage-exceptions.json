@@ -1,0 +1,3 @@
+{
+  "src/components/shell/CobrowseSupport.tsx": "Loads the external cobrowse SDK and talks to a support session; it cannot be shown alone without changing the component."
+}

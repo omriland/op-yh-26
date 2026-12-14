@@ -1,0 +1,26 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+import { FoundationsPage } from './FoundationsPage'
+import { PaletteTable, SemanticColorTable } from './TokenSwatch'
+
+<Meta title="Foundations/Colours" />
+
+<FoundationsPage>
+
+# צבעים
+
+כל טוקן סמנטי מ-`src/styles/tokens.css`, מוצג בשטח ובמפקדה זה לצד זה.
+הערך שמוצג הוא הערך המחושב בדפדפן, לא הועתק ידנית.
+
+רכיבים משתמשים בשכבה הסמנטית בלבד. חותמות מיועדות לסטטוסים בלבד.
+
+## טוקנים סמנטיים
+
+<SemanticColorTable />
+
+## פלטה גולמית
+
+הפלטה זהה בשני ההקשרים. אסור להשתמש בה ישירות ברכיבים; היא רק מזינה את הטוקנים הסמנטיים.
+
+<PaletteTable />
+
+</FoundationsPage>

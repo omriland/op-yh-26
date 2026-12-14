@@ -1,0 +1,33 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+import { FoundationsPage } from './FoundationsPage'
+import { ElevationLevels, RadiusScale, SpacingScale } from './ScaleSpecimens'
+
+<Meta title="Foundations/Spacing & Radii & Elevation" />
+
+<FoundationsPage>
+
+# מרווחים, פינות וגבהים
+
+המקור: `04-layout.md`. הערכים נקראים מ-`tokens.css`.
+
+## מרווחים
+
+בסיס של 4 פיקסלים. אין ערכים מחוץ לרשימה.
+
+<SpacingScale />
+
+## פינות
+
+המסמכים לא "בועתיים": רשומה פנימית נשארת `--radius-md`, ו-`--radius-lg` שמור לכרטיסי המעטפת בדסקטופ.
+אין כפתורים עגולים.
+
+<RadiusScale />
+
+## גובה (Elevation)
+
+ההדפסה שטוחה. הקו הדק הוא אמצעי ההפרדה הראשי, וצל קיים ברמה 2 בלבד: דיאלוגים, תפריטים, גיליונות תחתונים והודעות.
+אין צללים צבעוניים.
+
+<ElevationLevels />
+
+</FoundationsPage>
