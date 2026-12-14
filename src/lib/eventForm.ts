@@ -26,10 +26,8 @@ import {
 } from './locationPin'
 import {
   EVENT_SECONDARY_LEADS_EMBED,
-  LEAD_AS_RESPONDER_ERROR,
   createTimeCreatorSecondary,
   mapSecondaryLeadRows,
-  newResponderLeadConflicts,
   type SecondaryLead,
 } from './eventShiftLeads'
 import {
@@ -1163,9 +1161,6 @@ export function eventPersistFailure(error: {
   if (message.includes(EVENT_DONE_NEEDS_END_ERROR)) {
     return { error: EVENT_DONE_NEEDS_END_ERROR }
   }
-  if (message.includes(LEAD_AS_RESPONDER_ERROR)) {
-    return { error: LEAD_AS_RESPONDER_ERROR }
-  }
   return { error: EVENT_PERSIST_FAILED }
 }
 
@@ -1903,14 +1898,6 @@ export async function saveEventForm(input: {
     }
   }
 
-  const leadConflictError = await refuseNewResponderWhoIsLead({
-    draft,
-    previous: input.previous,
-    editorId: input.viewerId ?? shiftLeadId,
-    editorIsShiftLead: input.roles?.includes('shift_lead') ?? false,
-  })
-  if (leadConflictError) return { ok: false, error: leadConflictError }
-
   const nextStatus = deriveEventStatus(draft)
 
   let locationPayload = buildLocationPayload(draft)
@@ -1985,16 +1972,14 @@ export async function saveEventForm(input: {
       })) ?? undefined
   }
 
-  let promotionStopFailed = false
   if (eventId) {
-    const promoted = await promoteResponderBecomingMainLead({
+    const released = await releaseResponderBecomingMainLead({
       eventId,
       patch: eventPatch,
       draft,
       previous: input.previous,
     })
-    if (!promoted.ok) return { ...promoted, eventId }
-    promotionStopFailed = promoted.trackingStopFailed
+    if (!released.ok) return { ...released, eventId }
     const error = await writeEventColumns(eventId, eventPatch)
     if (error) {
       const persist = eventPersistFailure(error)
@@ -2136,7 +2121,7 @@ export async function saveEventForm(input: {
     next: nextAssignments,
   })
   const leftoverStopIds = trackingPlan.stopIds.filter((id) => !sync.removedIds.includes(id))
-  let trackingStopFailed = sync.trackingStopFailed || promotionStopFailed
+  let trackingStopFailed = sync.trackingStopFailed
   let trackingStartFailed = false
   if (leftoverStopIds.length > 0) {
     const stopped = await stopResponderTracking(leftoverStopIds)
@@ -2214,63 +2199,29 @@ async function removeUnwantedSecondaryLeads(input: {
   return { ok: true }
 }
 
-async function isShiftBornEvent(eventId: string): Promise<boolean> {
-  const { data } = await supabase.from('events').select('origin').eq('id', eventId).maybeSingle()
-  return data?.origin === 'shift'
-}
-
-/**
- * Refuses, before anything is written, a new responder who is also a lead.
- * The database refuses it too, but only after the event columns are saved and
- * the editor has become a locked secondary, which leaves a half-saved event.
- * A shift-born event is exempt in the database, so it is exempt here.
- */
-async function refuseNewResponderWhoIsLead(input: {
-  draft: EventFormDraft
-  previous: EventFormDraft | null | undefined
-  editorId: string
-  editorIsShiftLead: boolean
-}): Promise<string | null> {
-  const { draft, previous } = input
-  if (!draft.id || !previous) return null
-  const conflicts = newResponderLeadConflicts({
-    mainLeadId: draft.shift_lead_id?.trim() ?? '',
-    secondaryLeadIds: (draft.secondary_leads ?? []).map((row) => row.user_id),
-    editorBecomesLead: input.editorIsShiftLead ? input.editorId : null,
-    previousResponderIds: previous.responders.map((row) => row.responder_id),
-    responderIds: draft.responders.map((row) => row.responder_id),
-  })
-  if (conflicts.length === 0) return null
-  if (await isShiftBornEvent(draft.id)) return null
-  return LEAD_AS_RESPONDER_ERROR
-}
-
 /**
  * A responder who is promoted to main lead in the same save must leave the crew
- * and become main in one database step, or the database refuses the new main.
- * One step means a failed promotion deletes nothing.
+ * before the event row is written, or the database refuses the new main lead.
  */
-async function promoteResponderBecomingMainLead(input: {
+async function releaseResponderBecomingMainLead(input: {
   eventId: string
   patch: Record<string, PersistColumnValue>
   draft: EventFormDraft
   previous: EventFormDraft | null | undefined
-}): Promise<{ ok: true; trackingStopFailed: boolean } | { ok: false; error: string }> {
+}): Promise<{ ok: true } | { ok: false; error: string }> {
   const nextMainId = input.patch.shift_lead_id
-  if (typeof nextMainId !== 'string' || !input.previous) {
-    return { ok: true, trackingStopFailed: false }
-  }
+  if (typeof nextMainId !== 'string' || !input.previous) return { ok: true }
   const staysResponder = input.draft.responders.some((row) => row.responder_id === nextMainId)
-  if (staysResponder) return { ok: true, trackingStopFailed: false }
+  if (staysResponder) return { ok: true }
   const assignment = input.previous.responders.find((row) => row.responder_id === nextMainId)
-  if (!assignment?.assignmentId) return { ok: true, trackingStopFailed: false }
-  const { error } = await supabase.rpc('promote_responder_to_main_lead', {
-    p_event_id: input.eventId,
-    p_new_main_id: nextMainId,
-  })
+  if (!assignment?.assignmentId) return { ok: true }
+  await stopResponderTracking([assignment.assignmentId])
+  const { error } = await supabase
+    .from('event_responders')
+    .delete()
+    .eq('id', assignment.assignmentId)
   if (error) return { ok: false, error: eventPersistFailure(error).error }
-  const stopped = await stopResponderTracking([assignment.assignmentId])
-  return { ok: true, trackingStopFailed: !stopped.ok }
+  return { ok: true }
 }
 
 async function addMissingSecondaryLeads(input: {

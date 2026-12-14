@@ -432,9 +432,9 @@ select pg_temp.ok((select count(*) from public.districts) > 0, 'after/responder:
 select pg_temp.lives(
   $$insert into public.user_feedback (user_id, kind, body) values ('b0000000-0000-4000-8000-000000000001', 'bug', 'x')$$,
   'after/responder: can write feedback');
-select pg_temp.throws(
+select pg_temp.lives(
   $$select public.upsert_locked_secondary_lead('e0000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000007')$$,
-  '42501', 'after/responder: upsert_locked_secondary_lead stays revoked from signed-in users');
+  'after/responder: upsert_locked_secondary_lead works again');
 
 select pg_temp.act_as('b0000000-0000-4000-8000-000000000002');
 select pg_temp.ok((select count(*) from public.events where id = 'e0000000-0000-4000-8000-000000000001') = 1,
