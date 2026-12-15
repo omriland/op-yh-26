@@ -19,29 +19,7 @@ function addDays(date: string, days: number): string {
   return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10)
 }
 
-function mergeTouchingAbsences(absences: OwnAbsence[]): OwnAbsence[] {
-  const sorted = [...absences].sort((a, b) => a.starts_on.localeCompare(b.starts_on))
-  const merged: OwnAbsence[] = []
-  for (const absence of sorted) {
-    const last = merged[merged.length - 1]
-    if (last && absence.starts_on <= addDays(last.ends_on, 1)) {
-      if (absence.ends_on > last.ends_on) last.ends_on = absence.ends_on
-    } else {
-      merged.push({ ...absence })
-    }
-  }
-  return merged
-}
-
-/** The absence covering today, with back-to-back and overlapping absences joined into one. */
-export function absenceCoveringToday(absences: OwnAbsence[], today: string): OwnAbsence | null {
-  const covering = mergeTouchingAbsences(absences).find(
-    (absence) => absence.starts_on <= today && today <= absence.ends_on,
-  )
-  return covering ?? null
-}
-
-/** Latest end among the absences that cover today, each taken on its own (not joined). */
+/** Latest end among the absences that cover today, each taken on its own: the sync ties a change to those, not to a back-to-back one. */
 function latestCoveringAbsenceEnd(absences: OwnAbsence[], today: string): string | null {
   const coveringEnds = absences
     .filter((absence) => absence.starts_on <= today && today <= absence.ends_on)
@@ -52,6 +30,8 @@ function latestCoveringAbsenceEnd(absences: OwnAbsence[], today: string): string
 
 /** The last day the manual change holds: an absence it was set under, or its own return date. */
 function manualChangeEnd(profile: SourceProfile, absences: OwnAbsence[], today: string): string | null {
+  // "Not available" with no return date never ends by itself, whatever absence it was set under.
+  if (profile.availability === 'unavailable' && profile.available_from === null) return null
   const absenceEnd = latestCoveringAbsenceEnd(absences, today)
   const hasRunningReturnDate =
     effectiveAvailability(profile.availability, profile.available_from, today) === 'unavailable' &&
@@ -82,7 +62,7 @@ export function describeAvailabilitySource(
 }
 
 export function onlyThisAbsenceNote(absences: OwnAbsence[], today: string): string | null {
-  const covering = absenceCoveringToday(absences, today)
-  if (!covering) return null
-  return `השינוי יחול רק על ההיעדרות הנוכחית (עד ${formatDate(covering.ends_on)}). אחר כך הזמינות תחזור להתעדכן ממערכת המתנדבים.`
+  const end = latestCoveringAbsenceEnd(absences, today)
+  if (!end) return null
+  return `השינוי יחול רק על ההיעדרות הנוכחית (עד ${formatDate(end)}). אחר כך הזמינות תחזור להתעדכן ממערכת המתנדבים.`
 }
