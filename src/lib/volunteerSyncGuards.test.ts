@@ -64,6 +64,16 @@ describe('checkRunSafety', () => {
     expect(result.ok).toBe(true)
   })
 
+  it('accepts a real drop only after 12 failed count checks in a row', () => {
+    const dropped = { volunteerCount: 40, absenceCount: 0 }
+    expect(checkRunSafety(dropped, lastGood, 11).ok).toBe(false)
+    expect(checkRunSafety(dropped, lastGood, 12).ok).toBe(true)
+  })
+
+  it('still fails a hidden cap after 12 failed count checks', () => {
+    expect(checkRunSafety({ volunteerCount: 500, absenceCount: 47 }, lastGood, 12).ok).toBe(false)
+  })
+
   it('says why it failed', () => {
     const result = checkRunSafety({ volunteerCount: 85, absenceCount: 47 }, lastGood)
     expect(result.ok).toBe(false)

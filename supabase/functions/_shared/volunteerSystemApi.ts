@@ -23,7 +23,7 @@ export type ParsedVolunteers =
   | { ok: true; volunteers: OutsideVolunteer[]; skippedCount: number }
   | { ok: false; error: string };
 export type ParsedAbsences =
-  | { ok: true; absences: OutsideAbsence[]; skippedCount: number }
+  | { ok: true; absences: OutsideAbsence[]; skippedCount: number; skippedWithCallsignCount: number }
   | { ok: false; error: string };
 
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -79,6 +79,11 @@ export function parseVolunteers(data: unknown): ParsedVolunteers {
   return { ok: true, volunteers, skippedCount: data.length - volunteers.length };
 }
 
+/** A skipped record with no callsign cannot belong to any profile; one with a callsign might. */
+function hasCallsign(record: unknown): boolean {
+  return isRecord(record) && trimmedText(record.callsign) !== "";
+}
+
 function parseAbsence(record: unknown): OutsideAbsence | null {
   if (!isRecord(record)) return null;
   const callsign = trimmedText(record.callsign);
@@ -91,11 +96,13 @@ function parseAbsence(record: unknown): OutsideAbsence | null {
 export function parseAbsences(data: unknown): ParsedAbsences {
   if (!Array.isArray(data)) return { ok: false, error: "absences data is not a list" };
   const absences: OutsideAbsence[] = [];
+  let skippedWithCallsignCount = 0;
   for (const record of data) {
     const absence = parseAbsence(record);
     if (absence) absences.push(absence);
+    else if (hasCallsign(record)) skippedWithCallsignCount += 1;
   }
-  return { ok: true, absences, skippedCount: data.length - absences.length };
+  return { ok: true, absences, skippedCount: data.length - absences.length, skippedWithCallsignCount };
 }
 
 /** One request covers 7 days back to 6 months ahead. */

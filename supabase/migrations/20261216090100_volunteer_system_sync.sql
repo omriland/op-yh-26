@@ -45,6 +45,7 @@ create table if not exists public.volunteer_sync_state (
   last_good_volunteer_count integer,
   last_good_absence_count integer,
   consecutive_failures integer not null default 0,
+  consecutive_count_drop_failures integer not null default 0,
   alert_open boolean not null default false,
   alerted_unknown_statuses text[] not null default '{}'
 );
@@ -252,7 +253,8 @@ begin
     'last_good_at', state_row.last_good_at,
     'last_good_volunteer_count', state_row.last_good_volunteer_count,
     'last_good_absence_count', state_row.last_good_absence_count,
-    'consecutive_failures', state_row.consecutive_failures
+    'consecutive_failures', state_row.consecutive_failures,
+    'consecutive_count_drop_failures', state_row.consecutive_count_drop_failures
   );
 end;
 $$;
@@ -400,6 +402,7 @@ begin
       last_good_volunteer_count = case when volunteer_count > 0 then volunteer_count else last_good_volunteer_count end,
       last_good_absence_count = case when absence_count > 0 then absence_count else last_good_absence_count end,
       consecutive_failures = 0,
+      consecutive_count_drop_failures = 0,
       lock_until = null,
       lock_run_id = null
   where id;
@@ -409,8 +412,10 @@ end;
 $$;
 
 -- Logs a failed run, frees the lock and returns the number of failures in a row.
+-- p_count_drop is true when the run failed the below-half safety check; only those runs count
+-- toward accepting a lower count as the new normal.
 -- Returns null and changes nothing when this run no longer holds the lock.
-create or replace function public.volunteer_sync_fail(p_run_id uuid, p_reason text)
+create or replace function public.volunteer_sync_fail(p_run_id uuid, p_reason text, p_count_drop boolean default false)
 returns integer
 language plpgsql
 security definer
@@ -427,6 +432,7 @@ begin
 
   update public.volunteer_sync_state
   set consecutive_failures = consecutive_failures + 1,
+      consecutive_count_drop_failures = consecutive_count_drop_failures + case when p_count_drop then 1 else 0 end,
       lock_until = null,
       lock_run_id = null
   where id
@@ -446,5 +452,5 @@ grant execute on function public.volunteer_sync_begin() to service_role;
 revoke all on function public.volunteer_sync_apply(uuid, jsonb) from public, anon, authenticated;
 grant execute on function public.volunteer_sync_apply(uuid, jsonb) to service_role;
 
-revoke all on function public.volunteer_sync_fail(uuid, text) from public, anon, authenticated;
-grant execute on function public.volunteer_sync_fail(uuid, text) to service_role;
+revoke all on function public.volunteer_sync_fail(uuid, text, boolean) from public, anon, authenticated;
+grant execute on function public.volunteer_sync_fail(uuid, text, boolean) to service_role;

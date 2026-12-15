@@ -34,6 +34,7 @@ type RunStart = {
   lastGoodAt: string | null;
   lastGoodCounts: LastGoodCounts;
   consecutiveFailures: number;
+  consecutiveCountDropFailures: number;
 };
 
 type RunResult = {
@@ -91,6 +92,8 @@ function readRunStart(raw: Record<string, unknown>): RunStart {
       absenceCount: typeof raw.last_good_absence_count === "number" ? raw.last_good_absence_count : null,
     },
     consecutiveFailures: typeof raw.consecutive_failures === "number" ? raw.consecutive_failures : 0,
+    consecutiveCountDropFailures:
+      typeof raw.consecutive_count_drop_failures === "number" ? raw.consecutive_count_drop_failures : 0,
   };
 }
 
@@ -177,12 +180,18 @@ async function fetchVolunteers(apiKey: string): Promise<FetchedVolunteers> {
   return { volunteers: parsed.volunteers, skippedCount: parsed.skippedCount };
 }
 
-/** A snapshot with a dropped absence would replace the stored list and free people who are away. */
+/**
+ * An unreadable record that names a callsign could be someone who is away, and dropping it would
+ * free them, so it fails the run. A record with no callsign cannot affect any profile: it is skipped.
+ */
 async function fetchAbsences(apiKey: string, today: string): Promise<OutsideAbsence[]> {
   const { from, to } = absenceWindow(today);
   const parsed = parseAbsences(await fetchOutsideData("absences", `sub=absences&from=${from}&to=${to}`, apiKey));
   if (!parsed.ok) throw new SyncFailure(parsed.error, "absences");
-  if (parsed.skippedCount > 0) throw new SyncFailure(`${parsed.skippedCount} absence records could not be read`, "absences");
+  if (parsed.skippedWithCallsignCount > 0) {
+    throw new SyncFailure(`${parsed.skippedWithCallsignCount} absence records with a callsign could not be read`, "absences");
+  }
+  if (parsed.skippedCount > 0) console.warn(`volunteer sync skipped ${parsed.skippedCount} absence records with no callsign`);
   return parsed.absences;
 }
 
@@ -224,8 +233,17 @@ async function applyPlan(admin: SupabaseClient, runId: string, plan: SyncPlan): 
   return (data ?? {}) as Record<string, unknown>;
 }
 
-async function recordFailure(admin: SupabaseClient, runId: string, reason: string): Promise<number | null> {
-  const { data, error } = await loggedRpc(admin, "volunteer_sync_fail", { p_run_id: runId, p_reason: reason });
+async function recordFailure(
+  admin: SupabaseClient,
+  runId: string,
+  reason: string,
+  isCountDrop: boolean,
+): Promise<number | null> {
+  const { data, error } = await loggedRpc(admin, "volunteer_sync_fail", {
+    p_run_id: runId,
+    p_reason: reason,
+    p_count_drop: isCountDrop,
+  });
   if (error) return null;
   return typeof data === "number" ? data : null;
 }
@@ -240,7 +258,7 @@ async function fetchAndPlan(admin: SupabaseClient, start: RunStart, apiKey: stri
   const safety = checkRunSafety(
     { volunteerCount: volunteers.length + skippedCount, absenceCount: absences.length },
     start.lastGoodCounts,
-    start.consecutiveFailures,
+    start.consecutiveCountDropFailures,
   );
   if (!safety.ok) throw new SyncFailure(safety.reason, "safety_check");
   if (skippedCount > 0) console.warn(`volunteer sync skipped ${skippedCount} unreadable volunteer records`);
@@ -367,7 +385,7 @@ async function runGood(admin: SupabaseClient, start: RunStart, apiKey: string | 
 async function runFailed(admin: SupabaseClient, start: RunStart, error: unknown): Promise<RunResult> {
   const reason = error instanceof SyncFailure ? error.message : "unexpected error";
   const endpoint = error instanceof SyncFailure ? error.endpoint : "sync";
-  const failures = (await recordFailure(admin, start.runId, reason)) ?? start.consecutiveFailures + 1;
+  const failures = (await recordFailure(admin, start.runId, reason, endpoint === "safety_check")) ?? start.consecutiveFailures + 1;
   const state = { consecutiveFailures: failures, lastGoodAt: start.lastGoodAt, runWasGood: false };
   await runAlerts(admin, state, { endpoint, reason }, []);
   return { outcome: "failed", counts: { reason, endpoint }, unknownStatuses: [], consecutiveFailures: failures };

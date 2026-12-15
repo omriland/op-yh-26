@@ -64,6 +64,22 @@ describe('parseVolunteers', () => {
     expect(result.skippedCount).toBe(3)
   })
 
+  it('counts skipped records that name a callsign apart from those that do not', () => {
+    const result = parseAbsences([
+      { id: 1, callsign: 'A100', from: '2026-12-20', to: '2026-12-25' },
+      { id: 2, callsign: '', from: '2026-12-20', to: '2026-12-25' },
+      { id: 3, callsign: '  ', from: 'not a date', to: '2026-12-25' },
+      { id: 4, callsign: 'A100', from: 'not a date', to: '2026-12-25' },
+      { callsign: 'A200', from: '2026-12-20', to: '2026-12-25' },
+      { id: 6, callsign: 'A300', from: '2026-12-25', to: '2026-12-20' },
+      'garbage',
+    ])
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.skippedCount).toBe(6)
+    expect(result.skippedWithCallsignCount).toBe(3)
+  })
+
   it('skips a record that is not an object', () => {
     const result = parseVolunteers([null, 7, 'x', fakeVolunteer()])
     expect(result.ok).toBe(true)

@@ -12,8 +12,10 @@ export type AlertState = {
 const SUSPICIOUS_CAP_COUNTS = [100, 500, 1000];
 const MIN_LAST_GOOD_ABSENCES_FOR_CHECK = 10;
 const FAILURES_BEFORE_ALERT = 2;
-// One hour of failed five-minute runs. A real drop in counts is then accepted as the new normal.
-const FAILURES_BEFORE_ACCEPTING_LOWER_COUNTS = 12;
+// One hour of five-minute runs that failed the count check. A real drop in counts is then accepted
+// as the new normal. Outages and other failures do not count, so a partial first answer after an
+// outage is still held back.
+const COUNT_DROP_FAILURES_BEFORE_ACCEPTING_LOWER_COUNTS = 12;
 const STALE_AFTER_MINUTES = 60;
 
 function isBelowHalf(count: number, lastGood: number | null): boolean {
@@ -26,12 +28,12 @@ function failure(reason: string): SafetyResult {
 
 /**
  * Decides whether the fetched data is safe to write. The drop-below-half checks stop
- * applying after a long run of failures, so a real drop cannot block the sync for good.
+ * applying after a long run of failed count checks, so a real drop cannot block the sync for good.
  */
 export function checkRunSafety(
   counts: RunCounts,
   lastGood: LastGoodCounts,
-  consecutiveFailures = 0,
+  consecutiveCountDropFailures = 0,
 ): SafetyResult {
   if (SUSPICIOUS_CAP_COUNTS.includes(counts.volunteerCount)) {
     return failure(`volunteer count ${counts.volunteerCount} looks like a hidden cap`);
@@ -39,7 +41,7 @@ export function checkRunSafety(
   if (SUSPICIOUS_CAP_COUNTS.includes(counts.absenceCount)) {
     return failure(`absence count ${counts.absenceCount} looks like a hidden cap`);
   }
-  if (consecutiveFailures >= FAILURES_BEFORE_ACCEPTING_LOWER_COUNTS && counts.volunteerCount > 0) {
+  if (consecutiveCountDropFailures >= COUNT_DROP_FAILURES_BEFORE_ACCEPTING_LOWER_COUNTS && counts.volunteerCount > 0) {
     return { ok: true };
   }
   if (isBelowHalf(counts.volunteerCount, lastGood.volunteerCount)) {
