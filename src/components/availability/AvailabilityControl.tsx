@@ -10,7 +10,13 @@ import {
   shouldCloseAvailabilityEditor,
   type AvailabilityStatus,
 } from '../../lib/availability'
-import { saveAvailability } from '../../lib/availabilityApi'
+import { loadOwnAbsences, saveAvailability } from '../../lib/availabilityApi'
+import {
+  describeAvailabilitySource,
+  onlyThisAbsenceNote,
+  type OwnAbsence,
+} from '../../lib/availabilitySource'
+import { useAuth } from '../../lib/auth'
 import {
   AVAILABILITY_POPOVER_FALLBACK_HEIGHT,
   AVAILABILITY_POPOVER_FALLBACK_WIDTH,
@@ -25,6 +31,37 @@ type Target = {
   id: string
   availability: AvailabilityStatus
   available_from: string | null
+}
+
+type SourceTexts = { sourceLine: string | null; absenceNote: string | null }
+
+/** Source line and absence note, for the signed-in person's own control only. */
+function useOwnSourceTexts(target: Target, open: boolean): SourceTexts {
+  const { profile } = useAuth()
+  const [absences, setAbsences] = useState<OwnAbsence[]>([])
+  const isOwnLinkedProfile =
+    profile?.id === target.id && Boolean(profile.volunteer_system_callsign)
+
+  useEffect(() => {
+    if (!open || !isOwnLinkedProfile) return
+    void loadOwnAbsences().then(setAbsences)
+  }, [open, isOwnLinkedProfile])
+
+  if (!profile || !isOwnLinkedProfile) return { sourceLine: null, absenceNote: null }
+  const today = israelToday()
+  return {
+    sourceLine: describeAvailabilitySource(
+      {
+        volunteer_system_callsign: profile.volunteer_system_callsign,
+        availability: target.availability,
+        available_from: target.available_from,
+        availability_override_at: profile.availability_override_at,
+      },
+      absences,
+      today,
+    ),
+    absenceNote: onlyThisAbsenceNote(absences, today),
+  }
 }
 
 function triggerLabel(status: AvailabilityStatus, caption: string | null) {
@@ -48,6 +85,7 @@ export function AvailabilityTrigger({
   const { show } = useToast()
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
+  const texts = useOwnSourceTexts(target, open)
   const today = israelToday()
   const status = effectiveAvailability(
     parseAvailabilityStatus(target.availability),
@@ -105,6 +143,7 @@ export function AvailabilityTrigger({
           disabled={disabled}
           disabledCaption={disabledCaption}
           saving={saving}
+          texts={texts}
           onSave={(write) => void persist(write)}
           onClose={() => !saving && setOpen(false)}
         />
@@ -132,6 +171,7 @@ export function AvailabilityPopoverTrigger({
   const [coords, setCoords] = useState<{ top: number; left: number; maxHeight: number } | null>(
     null,
   )
+  const texts = useOwnSourceTexts(target, open)
   const today = israelToday()
   const status = effectiveAvailability(
     parseAvailabilityStatus(target.availability),
@@ -266,6 +306,8 @@ export function AvailabilityPopoverTrigger({
                 disabled={disabled}
                 disabledCaption={disabledCaption}
                 saving={saving}
+                sourceLine={texts.sourceLine}
+                absenceNote={texts.absenceNote}
                 onSave={(write) => void persist(write)}
               />
             </div>,
@@ -281,6 +323,7 @@ function AvailabilityDialog({
   disabled,
   disabledCaption,
   saving,
+  texts,
   onSave,
   onClose,
 }: {
@@ -288,6 +331,7 @@ function AvailabilityDialog({
   disabled: boolean
   disabledCaption?: string
   saving: boolean
+  texts: SourceTexts
   onSave: (write: { availability: AvailabilityStatus; available_from: string | null }) => void
   onClose: () => void
 }) {
@@ -299,6 +343,8 @@ function AvailabilityDialog({
         disabled={disabled}
         disabledCaption={disabledCaption}
         saving={saving}
+        sourceLine={texts.sourceLine}
+        absenceNote={texts.absenceNote}
         onSave={onSave}
       />
     </Dialog>

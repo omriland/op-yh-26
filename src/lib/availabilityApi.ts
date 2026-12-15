@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import type { OwnAbsence } from './availabilitySource'
 import {
   buildAvailabilityWrite,
   israelToday,
@@ -33,4 +34,13 @@ export async function saveAvailability(
   }
 
   return { ok: true }
+}
+
+/** The signed-in person's own absences; row-level security hides everyone else's. */
+export async function loadOwnAbsences(): Promise<OwnAbsence[]> {
+  const { data, error } = await supabase
+    .from('volunteer_absences')
+    .select('id, starts_on, ends_on')
+  if (error || !data) return []
+  return data as OwnAbsence[]
 }

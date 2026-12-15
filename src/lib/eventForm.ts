@@ -1,5 +1,5 @@
 import { sortByRoadName } from './roadSort'
-import { parseVolunteerStatus, type VolunteerStatus } from './volunteerStatus'
+import { isAssignableVolunteerStatus, parseVolunteerStatus, type VolunteerStatus } from './volunteerStatus'
 import { supabase } from './supabase'
 import type { EventStatus, ParticipationStatus } from './status'
 import { fillReadyNotifyIds } from './fillReadyNotify'
@@ -187,7 +187,10 @@ export function pickerCandidates(
   const taken = new Set(responders.map((row) => row.responder_id))
   const needsVehicle = pickerNeedsVehicleResponder(responders, roster)
   return roster.filter(
-    (person) => !taken.has(person.id) && (!needsVehicle || canBeVehicleResponder(person)),
+    (person) =>
+      !taken.has(person.id) &&
+      isAssignableVolunteerStatus(person.volunteerStatus) &&
+      (!needsVehicle || canBeVehicleResponder(person)),
   )
 }
 

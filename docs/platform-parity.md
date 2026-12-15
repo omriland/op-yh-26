@@ -157,6 +157,8 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 | My KM by month and quarter, frozen events counted | all | ✅ | ❌ | ❌ | Web since 2026-11-27; lifetime KM and the handled-events count now include frozen events in all apps |
 | My vehicles: add, edit, star default | responder | ✅ | ✅ | ✅ | |
 | Availability with return date | responder | ✅ | ✅ | ✅ | Web: not checked in detail |
+| Volunteer status from the volunteer system (locked) | all | ✅ | 🔶 | 🔶 | Web: the status follows the volunteer system and the control is locked for linked people. Phones get the synced value; the lock comes in the next phone release |
+| Availability from the volunteer system with one-occasion override | responder | ✅ | 🔶 | 🔶 | Web: the source line shows where the availability comes from and a change is an override for one occasion. Phones get the synced value; the source line comes in the next phone release |
 | Telegram bot link | volunteer | ✅ | ❌ | ❌ | Web since 2026-09-04 |
 | Contacts list with search | all | ✅ | ✅ | ✅ | |
 | Call a contact | all | ✅ | ✅ | ✅ | |
@@ -224,6 +226,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 
 ## Change log
 
+- 2026-12-15: web and database: volunteer status and availability now come from the volunteer system every 5 minutes. A linked person's status is locked on the users page and the profile, and the availability shows its source with a one-occasion override. Android and iPhone get the synced values through the shared database, but have no lock and no source line until the next phone release.
 - 2026-12-14: web and database: a lead can add themselves as a responder on an event they lead. A prompt asks who leads instead: a main lead alone must pick a new main, a main with secondaries gets the earliest-added secondary pre-selected, a secondary just leaves and the main stays. New RPC `lead_self_assign_as_responder`; triggers now refuse one person as both lead and responder on a regular event, shift-born events are exempt, and on them the form keeps self-assignment blocked with a short message. Android and iPhone have no such prompt; a save that adds the lead as responder fails with their generic save error.
 - 2026-12-11: web: a personal-file note opens with eight checkboxes (הופעה, נהיגה, בטיחות, מקצועיות, תנועה נשלטת, איחורים למשמרות, העדרות מהדרכות, אחרים) and then free text. The ticked boxes and the text are saved with the note. Android and iPhone have no such page and read none of its tables.
 - 2026-12-11: web: the shift screens now show the מנהל משמרות powers (and the same for every מנהל and the super admin): `סוג אירוע` is a select on תיעוד אירוע ממשמרת, private-car מד אוץ is editable, an empty event opened during another אחמ״ש's shift can be deleted with the bin on the shift screen and a filled one with מחיקה on תיעוד אירוע ממשמרת (only a מנהל משמרות or a מנהל־על sees that button). The private-car hint reads `ברכב פרטי רק מנהל או מנהל משמרות מעדכנים את מד האוץ.`. Android and iPhone show a מנהל משמרות as an אחמ״ש, with no new power on the phone.

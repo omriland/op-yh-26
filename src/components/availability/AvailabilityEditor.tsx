@@ -20,6 +20,8 @@ export function AvailabilityEditor({
   disabled = false,
   disabledCaption,
   saving = false,
+  sourceLine = null,
+  absenceNote = null,
   onSave,
 }: {
   formId?: string
@@ -28,6 +30,8 @@ export function AvailabilityEditor({
   disabled?: boolean
   disabledCaption?: string
   saving?: boolean
+  sourceLine?: string | null
+  absenceNote?: string | null
   onSave: (write: Extract<AvailabilityWrite, { ok: true }>) => void
 }) {
   const today = israelToday()
@@ -87,6 +91,7 @@ export function AvailabilityEditor({
           {disabledCaption}
         </p>
       ) : null}
+      {sourceLine ? <p className="t-caption text-muted">{sourceLine}</p> : null}
       <div className="availability-choice" role="radiogroup" aria-label="זמינות">
         {AVAILABILITY_OPTIONS.map((option) => {
           const selected = status === option.value
@@ -135,6 +140,7 @@ export function AvailabilityEditor({
       {status === 'unavailable' && availableFrom && availableFrom > today ? (
         <p className="t-caption text-muted">{availabilityReturnCaption(availableFrom)}</p>
       ) : null}
+      {absenceNote ? <p className="t-caption text-muted">{absenceNote}</p> : null}
     </div>
   )
 }

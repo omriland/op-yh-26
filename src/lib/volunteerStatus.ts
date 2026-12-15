@@ -44,6 +44,11 @@ export function volunteerStatusOptionsFor(
   return [...VOLUNTEER_STATUS_OPTIONS, { value: current, label: VOLUNTEER_STATUS_LABELS[current] }]
 }
 
+/** False for people the sync marked as temporarily inactive or left: they cannot join events. */
+export function isAssignableVolunteerStatus(value: VolunteerStatus | undefined): boolean {
+  return value == null || !SYNC_ONLY_VOLUNTEER_STATUSES.includes(value)
+}
+
 export function isVolunteerStatus(value: unknown): value is VolunteerStatus {
   return typeof value === 'string' && VOLUNTEER_STATUS_VALUES.has(value)
 }

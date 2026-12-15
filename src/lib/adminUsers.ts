@@ -36,6 +36,8 @@ export type AdminUserRow = {
   volunteer_status: VolunteerStatus
   availability: AvailabilityStatus
   available_from: string | null
+  volunteer_system_callsign: string | null
+  availability_override_at: string | null
   last_android_seen_at: string | null
   last_android_version_code: number | null
   last_android_version_name: string | null
@@ -63,6 +65,8 @@ export type SaveUserInput = {
   volunteer_status: VolunteerStatus
   /** The status the form loaded with. A linked status is locked, so it is sent only when changed. */
   previous_volunteer_status: VolunteerStatus
+  /** Set when the profile is linked to the volunteer system, which then owns the status. */
+  volunteer_system_callsign: string | null
   roles: AppRole[]
   vehicles: { id?: string; plate_number: string; model: string; archived?: boolean }[]
   addresses: PersistableAddress[]
@@ -101,7 +105,7 @@ export async function fetchAdminUsers(): Promise<AdminUserRow[]> {
   const { data: profiles, error } = await supabase
     .from('profiles')
     .select(
-      'id, full_name, email, callsign, phone, active, invite_pending, otp_login_enabled, otp_users_page_enabled, volunteer_status, availability, available_from, last_android_seen_at, last_android_version_code, last_android_version_name',
+      'id, full_name, email, callsign, phone, active, invite_pending, otp_login_enabled, otp_users_page_enabled, volunteer_status, availability, available_from, volunteer_system_callsign, availability_override_at, last_android_seen_at, last_android_version_code, last_android_version_name',
     )
     // Deleted accounts stay only as anonymized placeholders for old events.
     .is('deleted_at', null)
@@ -151,6 +155,8 @@ export async function fetchAdminUsers(): Promise<AdminUserRow[]> {
       typeof profile.available_from === 'string' && profile.available_from
         ? profile.available_from
         : null,
+    volunteer_system_callsign: profile.volunteer_system_callsign ?? null,
+    availability_override_at: profile.availability_override_at ?? null,
     last_android_seen_at:
       typeof profile.last_android_seen_at === 'string' && profile.last_android_seen_at
         ? profile.last_android_seen_at
@@ -287,7 +293,8 @@ export async function saveAdminUser(input: SaveUserInput): Promise<{ error: stri
       full_name: input.full_name.trim(),
       callsign: input.callsign.trim(),
       phone: input.phone ? phoneDigits(input.phone) || null : null,
-      ...(input.volunteer_status === input.previous_volunteer_status
+      ...(input.volunteer_system_callsign ||
+      input.volunteer_status === input.previous_volunteer_status
         ? {}
         : { volunteer_status: input.volunteer_status }),
       updated_at: new Date().toISOString(),
