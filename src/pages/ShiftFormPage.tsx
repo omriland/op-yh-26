@@ -9,6 +9,7 @@ import {
   type AssignableUser,
   type LookupOption,
 } from '../lib/eventForm'
+import { isAssignableVolunteerStatus } from '../lib/volunteerStatus'
 import {
   computeTotalKm,
   replaceUntouchedShiftHours,
@@ -426,6 +427,7 @@ export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) 
     const needle = pickerQuery.trim()
     const matches = roster.filter((person) => {
       if (taken.has(person.id)) return false
+      if (!isAssignableVolunteerStatus(person.volunteerStatus)) return false
       if (!needle) return true
       return fieldsMatchQuery([person.full_name, person.callsign], needle)
     })

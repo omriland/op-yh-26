@@ -62,7 +62,8 @@ import {
   fetchAndroidLatestVersionCode,
 } from '../lib/androidInstall'
 import { AvailabilityPopoverTrigger, AvailabilityTrigger } from '../components/availability/AvailabilityControl'
-import { availabilitySearchLabel } from '../lib/availability'
+import { availabilitySearchLabel, israelToday } from '../lib/availability'
+import { describeAvailabilitySource } from '../lib/availabilitySource'
 import {
   PRESENCE_TOUCH_THROTTLE_MS,
   fetchAdminLastActive,
@@ -329,7 +330,7 @@ type AdminUsersPageProps = {
 
 export function AdminUsersPage({ editUserId, onOpenPersonalFile }: AdminUsersPageProps = {}) {
   const isDesktop = useIsDesktop()
-  const { user: authUser, roles, profile: authProfile } = useAuth()
+  const { user: authUser, roles, profile: authProfile, reloadProfile } = useAuth()
   const authUserId = authUser?.id
   const isSuperAdmin = roles.includes('super_admin')
   const viewingAsOther = isImpersonating()
@@ -351,11 +352,13 @@ export function AdminUsersPage({ editUserId, onOpenPersonalFile }: AdminUsersPag
                   ...row,
                   availability: next.availability,
                   available_from: next.available_from,
+                  availability_override_at: new Date().toISOString(),
                 }
               : row,
           )
         : current,
     )
+    if (next.id === authUserId) void reloadProfile()
   }
   const [query, setQuery] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
@@ -401,6 +404,19 @@ export function AdminUsersPage({ editUserId, onOpenPersonalFile }: AdminUsersPag
 
   draftRef.current = draft
 
+  const editedUser = draft?.id ? users?.find((entry) => entry.id === draft.id) : undefined
+  const editedSourceLine = editedUser
+    ? describeAvailabilitySource(
+        {
+          volunteer_system_callsign: editedUser.volunteer_system_callsign,
+          availability: editedUser.availability,
+          available_from: editedUser.available_from,
+          availability_override_at: editedUser.availability_override_at,
+        },
+        [],
+        israelToday(),
+      )
+    : null
   const emailEditable = Boolean(draft && canEditUserEmail(!draft.id, isSuperAdmin))
   const callsignError =
     draft && users ? userCallsignError(draft.callsign, users, draft.id) : null
@@ -740,6 +756,7 @@ export function AdminUsersPage({ editUserId, onOpenPersonalFile }: AdminUsersPag
           phone,
           volunteer_status: draft.volunteer_status,
           previous_volunteer_status: original?.volunteer_status ?? draft.volunteer_status,
+          volunteer_system_callsign: original?.volunteer_system_callsign ?? null,
           roles: draft.roles,
           vehicles: draft.vehicles.map((vehicle) => ({
             id: vehicle.id,
@@ -1566,6 +1583,8 @@ export function AdminUsersPage({ editUserId, onOpenPersonalFile }: AdminUsersPag
                 required
                 value={draft.volunteer_status}
                 options={volunteerStatusOptionsFor(draft.volunteer_status)}
+                disabled={Boolean(editedUser?.volunteer_system_callsign)}
+                hint={editedUser?.volunteer_system_callsign ? 'מתעדכן ממערכת המתנדבים' : undefined}
                 onChange={(event) =>
                   setDraft({
                     ...draft,
@@ -1573,6 +1592,7 @@ export function AdminUsersPage({ editUserId, onOpenPersonalFile }: AdminUsersPag
                   })
                 }
               />
+              {editedSourceLine ? <p className="t-caption text-muted">{editedSourceLine}</p> : null}
             </section>
 
             <section className="stack-4">

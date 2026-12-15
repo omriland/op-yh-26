@@ -81,4 +81,8 @@ describe('userListDataGap', () => {
       }),
     ).toBeNull()
   })
+
+  it('does not flag temporarily_inactive', () => {
+    expect(userListDataGap({ volunteer_status: 'temporarily_inactive', vehicles: [], addresses: [] })).toBeNull()
+  })
 })

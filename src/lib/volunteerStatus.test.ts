@@ -5,6 +5,7 @@ import {
   MAP_LEGEND_VOLUNTEER,
   VOLUNTEER_STATUS_LABELS,
   VOLUNTEER_STATUS_OPTIONS,
+  isAssignableVolunteerStatus,
   isMapVisibleVolunteerStatus,
   isVolunteerStatus,
   parseVolunteerStatus,
@@ -83,5 +84,17 @@ describe('volunteerStatus', () => {
       'temporarily_inactive',
     )
     expect(volunteerStatusOptionsFor('shifts_only')).toBe(VOLUNTEER_STATUS_OPTIONS)
+  })
+
+  it('does not let temporarily inactive people be assigned to events', () => {
+    expect(isAssignableVolunteerStatus('temporarily_inactive')).toBe(false)
+    expect(isAssignableVolunteerStatus('active_volunteer')).toBe(true)
+    expect(isAssignableVolunteerStatus('basic_training')).toBe(true)
+    expect(isAssignableVolunteerStatus('administration')).toBe(true)
+  })
+
+  it('never offers the sync-only value as an admin choice', () => {
+    const offered = VOLUNTEER_STATUS_OPTIONS.map((option) => option.value)
+    expect(offered).not.toContain('temporarily_inactive')
   })
 })

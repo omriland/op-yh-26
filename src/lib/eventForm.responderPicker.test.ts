@@ -23,6 +23,7 @@ const noCar = person({ id: 'nocar', hasVehicle: false })
 const shiftsOnly = person({ id: 'shifts', volunteerStatus: 'shifts_only' })
 const basic = person({ id: 'basic', volunteerStatus: 'basic_training' })
 const admin = person({ id: 'admin', volunteerStatus: 'administration' })
+const paused = person({ id: 'paused', volunteerStatus: 'temporarily_inactive' })
 const roster = [driver, phoneTrainee, carTrainee, noCar, shiftsOnly, basic, admin]
 
 const ids = (people: AssignableUser[]) => people.map((row) => row.id)
@@ -83,5 +84,17 @@ describe('pickerCandidates', () => {
   it('opens an old event without a car-holder on car-holders only', () => {
     const responders = [assigned('nocar'), assigned('basic', true)]
     expect(ids(pickerCandidates(responders, roster))).toEqual(['driver', 'phone', 'car'])
+  })
+})
+
+describe('the status written by the volunteer sync', () => {
+  it('is not a vehicle responder even with a vehicle', () => {
+    expect(canBeVehicleResponder(paused)).toBe(false)
+  })
+
+  it('is left out of the picker, before and after a vehicle responder joined', () => {
+    const withSyncOnly = [...roster, paused]
+    expect(ids(pickerCandidates([], withSyncOnly))).toEqual(['driver', 'phone', 'car'])
+    expect(ids(pickerCandidates([assigned('driver', true)], withSyncOnly))).not.toContain('paused')
   })
 })

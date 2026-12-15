@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import type { OwnAbsence } from './availabilitySource'
 import {
   buildAvailabilityWrite,
   israelToday,
@@ -33,4 +34,14 @@ export async function saveAvailability(
   }
 
   return { ok: true }
+}
+
+/** One person's absences, picked by callsign: admins and shift leads can read everyone's rows. */
+export async function loadOwnAbsences(callsign: string): Promise<OwnAbsence[]> {
+  const { data, error } = await supabase
+    .from('volunteer_absences')
+    .select('id, starts_on, ends_on')
+    .eq('callsign', callsign)
+  if (error || !data) return []
+  return data as OwnAbsence[]
 }
