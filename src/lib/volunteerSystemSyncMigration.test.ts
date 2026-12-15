@@ -179,11 +179,22 @@ describe('new tables and row level security', () => {
   })
 })
 
+describe('count-drop failure counter', () => {
+  it('is started, counted only for count-drop failures, reset by a good run and reported to the function', () => {
+    expect(syncMigration).toMatch(/consecutive_count_drop_failures integer not null default 0/)
+    expect(functionBody('volunteer_sync_fail')).toMatch(
+      /consecutive_count_drop_failures \+ case when p_count_drop then 1 else 0 end/,
+    )
+    expect(functionBody('volunteer_sync_apply')).toMatch(/consecutive_count_drop_failures = 0/)
+    expect(functionBody('volunteer_sync_begin')).toContain("'consecutive_count_drop_failures'")
+  })
+})
+
 describe('sync RPCs', () => {
   const RPC_SIGNATURES = [
     'volunteer_sync_begin()',
     'volunteer_sync_apply(uuid, jsonb)',
-    'volunteer_sync_fail(uuid, text)',
+    'volunteer_sync_fail(uuid, text, boolean)',
   ]
 
   it.each(RPC_SIGNATURES)('%s is security definer with a fixed search_path', (signature) => {

@@ -14,6 +14,22 @@ const CONSOLE_LEVELS = ["log", "info", "warn", "error", "debug"] as const;
 type ConsoleLevel = (typeof CONSOLE_LEVELS)[number];
 
 const patchedConsoles = new WeakSet<object>();
+const pendingSends = new Set<Promise<unknown>>();
+const FLUSH_TIMEOUT_MS = 5_000;
+
+/**
+ * Wait for log lines still on their way to Datadog. An Edge Function can stop right after
+ * it returns its response, so call this before every return. Gives up after a few seconds.
+ */
+export async function flushDatadogLogs(): Promise<void> {
+  if (pendingSends.size === 0) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const giveUp = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, FLUSH_TIMEOUT_MS);
+  });
+  await Promise.race([Promise.allSettled([...pendingSends]), giveUp]);
+  clearTimeout(timer);
+}
 
 export function logIntakeUrl(site: string): string {
   const trimmed = site.trim() || "datadoghq.com";
@@ -109,12 +125,14 @@ export function installDatadogLogs(
       if (!apiKey) return;
       const body = buildDatadogLog(service, statusFor(level), args);
       if (!body) return;
-      void postDatadogLog({
+      const send = postDatadogLog({
         site: getEnv("DD_SITE")?.trim() || "datadoghq.com",
         apiKey,
         body,
         fetchImpl,
       }).catch(() => {});
+      pendingSends.add(send);
+      void send.finally(() => pendingSends.delete(send));
     }) as Console[ConsoleLevel];
   }
 }

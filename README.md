@@ -68,6 +68,10 @@ Auth URL config:
 
 Edge secrets: `RESEND_API_KEY`, `INVITE_REDIRECT_TO=https://yahpz.com/`
 
+Edge secrets for the `volunteer-sync` function: `VOLUNTEER_SYSTEM_API_KEY` (without it every run fails and is
+counted as a failure) and `VOLUNTEER_SYNC_ALERT_EMAIL` (without it failures write a warning and send no email).
+Set both before the first scheduled run.
+
 Privileged invite/deactivate: Supabase Edge Function `admin-users` (service role stays
 server-side). Admin UI covers `משתמשים` + `הגדרות` (districts / event types / roads /
 vehicle kinds) via RLS.
