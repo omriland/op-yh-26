@@ -61,6 +61,8 @@ export type SaveUserInput = {
   callsign: string
   phone?: string | null
   volunteer_status: VolunteerStatus
+  /** The status the form loaded with. A linked status is locked, so it is sent only when changed. */
+  previous_volunteer_status: VolunteerStatus
   roles: AppRole[]
   vehicles: { id?: string; plate_number: string; model: string; archived?: boolean }[]
   addresses: PersistableAddress[]
@@ -285,7 +287,9 @@ export async function saveAdminUser(input: SaveUserInput): Promise<{ error: stri
       full_name: input.full_name.trim(),
       callsign: input.callsign.trim(),
       phone: input.phone ? phoneDigits(input.phone) || null : null,
-      volunteer_status: input.volunteer_status,
+      ...(input.volunteer_status === input.previous_volunteer_status
+        ? {}
+        : { volunteer_status: input.volunteer_status }),
       updated_at: new Date().toISOString(),
     })
     .eq('id', input.id)
