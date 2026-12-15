@@ -50,6 +50,11 @@ create table if not exists public.volunteer_sync_state (
   alerted_unknown_statuses text[] not null default '{}'
 );
 
+-- The deploy replays this file on a database that already has the table, where
+-- create table if not exists skips the column added after the first deploy.
+alter table public.volunteer_sync_state
+  add column if not exists consecutive_count_drop_failures integer not null default 0;
+
 create table if not exists public.volunteer_sync_runs (
   id uuid primary key default gen_random_uuid(),
   started_at timestamptz not null default now(),
@@ -415,6 +420,8 @@ $$;
 -- p_count_drop is true when the run failed the below-half safety check; only those runs count
 -- toward accepting a lower count as the new normal.
 -- Returns null and changes nothing when this run no longer holds the lock.
+-- The first version took two arguments; drop it so a two-argument call is not ambiguous.
+drop function if exists public.volunteer_sync_fail(uuid, text);
 create or replace function public.volunteer_sync_fail(p_run_id uuid, p_reason text, p_count_drop boolean default false)
 returns integer
 language plpgsql

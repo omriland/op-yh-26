@@ -315,3 +315,20 @@ describe('account deletion', () => {
     expect(deleteMigration).toContain('grant execute on function public.delete_user_account(uuid) to service_role')
   })
 })
+
+describe('replay on a database that already has the sync tables', () => {
+  const sql = syncMigration
+
+  it('adds the count-drop column even when the state table already exists', () => {
+    expect(sql).toMatch(
+      /alter table public\.volunteer_sync_state\s+add column if not exists consecutive_count_drop_failures integer not null default 0/,
+    )
+  })
+
+  it('drops the two-argument fail function before creating the three-argument one', () => {
+    const dropAt = sql.indexOf('drop function if exists public.volunteer_sync_fail(uuid, text);')
+    const createAt = sql.indexOf('create or replace function public.volunteer_sync_fail(')
+    expect(dropAt).toBeGreaterThan(-1)
+    expect(dropAt).toBeLessThan(createAt)
+  })
+})
