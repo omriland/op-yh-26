@@ -232,3 +232,25 @@ describe('datadog edge logs', () => {
     expect(errors).toBe(1)
   })
 })
+
+describe('datadog flush', () => {
+  it('waits for lines still being sent', async () => {
+    const { flushDatadogLogs } = await import('../../supabase/functions/_shared/datadogLog')
+    let finished = false
+    const fakeConsole = { log() {}, info() {}, warn() {}, error() {}, debug() {} } as unknown as Console
+    const slowFetch = (() =>
+      new Promise((resolve) => setTimeout(() => {
+        finished = true
+        resolve(new Response('', { status: 202 }))
+      }, 30))) as unknown as typeof fetch
+    installDatadogLogs('flush-test', {
+      consoleImpl: fakeConsole,
+      getEnv: (name) => (name === 'DD_API_KEY' ? 'key' : undefined),
+      fetchImpl: slowFetch,
+    })
+    fakeConsole.log('hello')
+    expect(finished).toBe(false)
+    await flushDatadogLogs()
+    expect(finished).toBe(true)
+  })
+})

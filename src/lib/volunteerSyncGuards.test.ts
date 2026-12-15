@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   checkRunSafety,
+  failureAlertText,
   shouldAlert,
   unknownStatusesToAlert,
 } from '../../supabase/functions/_shared/volunteerSyncGuards'
@@ -72,16 +73,16 @@ describe('checkRunSafety', () => {
 })
 
 describe('shouldAlert', () => {
-  it('alerts at 6 failures in a row', () => {
-    expect(shouldAlert(alertState({ consecutiveFailures: 6 }), NOW)).toBe('alert')
+  it('fires at 2 failures in a row', () => {
+    expect(shouldAlert(alertState({ consecutiveFailures: 2 }), NOW)).toBe('alert')
   })
 
-  it('does not alert at 5 failures in a row', () => {
-    expect(shouldAlert(alertState({ consecutiveFailures: 5 }), NOW)).toBe('none')
+  it('does not fire at 1 failure', () => {
+    expect(shouldAlert(alertState({ consecutiveFailures: 1 }), NOW)).toBe('none')
   })
 
   it('alerts only once per incident', () => {
-    expect(shouldAlert(alertState({ consecutiveFailures: 6, alertOpen: true }), NOW)).toBe('none')
+    expect(shouldAlert(alertState({ consecutiveFailures: 2, alertOpen: true }), NOW)).toBe('none')
     expect(shouldAlert(alertState({ consecutiveFailures: 40, alertOpen: true }), NOW)).toBe('none')
   })
 
@@ -112,6 +113,27 @@ describe('shouldAlert', () => {
 
   it('sends no recovery while the run failed', () => {
     expect(shouldAlert(alertState({ alertOpen: true, runWasGood: false, consecutiveFailures: 2 }), NOW)).toBe('none')
+  })
+})
+
+describe('failureAlertText', () => {
+  const text = failureAlertText({
+    endpoint: 'absences',
+    reason: 'volunteer system answered HTTP 503',
+    consecutiveFailures: 2,
+    lastGoodAt: minutesBeforeNow(10),
+  })
+
+  it('says what failed, why, how many runs in a row, and the last good run', () => {
+    expect(text).toContain('absences')
+    expect(text).toContain('HTTP 503')
+    expect(text).toContain('2 ריצות ברצף')
+    expect(text).toContain('2026')
+  })
+
+  it('says so when there was never a good run', () => {
+    const never = failureAlertText({ endpoint: 'volunteers', reason: 'x', consecutiveFailures: 2, lastGoodAt: null })
+    expect(never).toContain('עדיין לא הייתה ריצה תקינה')
   })
 })
 

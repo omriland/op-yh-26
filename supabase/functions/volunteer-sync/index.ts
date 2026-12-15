@@ -1,15 +1,17 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
-import { installDatadogLogs } from "../_shared/datadogLog.ts";
+import { flushDatadogLogs, installDatadogLogs } from "../_shared/datadogLog.ts";
 import { sendTransactionalEmail } from "../_shared/email.ts";
 import { constantTimeEqual } from "../_shared/partnerCrypto.ts";
 import { jerusalemToday } from "../_shared/volunteerAvailabilityPlan.ts";
 import {
   checkRunSafety,
+  failureAlertText,
   shouldAlert,
   unknownStatusesToAlert,
   type LastGoodCounts,
 } from "../_shared/volunteerSyncGuards.ts";
+import { apiCallLine, runLine, sanitizeReason, writeLogLine, type CallTarget } from "../_shared/volunteerSyncLog.ts";
 import { buildSyncPlan, type PlanProfile, type SyncPlan } from "../_shared/volunteerSyncPlan.ts";
 import {
   absenceWindow,
@@ -38,6 +40,7 @@ type RunResult = {
   outcome: "skipped_locked" | "reported" | "applied" | "failed";
   counts: Record<string, unknown>;
   unknownStatuses: string[];
+  consecutiveFailures?: number;
 };
 
 type AlertRow = { alert_open: boolean; alerted_unknown_statuses: string[] };
@@ -48,7 +51,11 @@ type AfterRunState = {
   runWasGood: boolean;
 };
 
-class SyncFailure extends Error {}
+class SyncFailure extends Error {
+  constructor(message: string, readonly endpoint = "sync") {
+    super(message);
+  }
+}
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -87,13 +94,54 @@ function readRunStart(raw: Record<string, unknown>): RunStart {
   };
 }
 
+function countsOf(data: unknown): Record<string, unknown> | undefined {
+  if (typeof data === "number") return { value: data };
+  return data && typeof data === "object" ? (data as Record<string, unknown>) : undefined;
+}
+
+/** Calls a database function and logs one api_call line for it. */
+async function loggedRpc(admin: SupabaseClient, name: string, args?: Record<string, unknown>) {
+  const startedAt = Date.now();
+  const { data, error } = await admin.rpc(name, args);
+  writeLogLine(apiCallLine({
+    target: "database",
+    endpoint: name,
+    ok: !error,
+    durationMs: Date.now() - startedAt,
+    counts: countsOf(data),
+    error: error?.message,
+  }));
+  return { data, error };
+}
+
 async function beginRun(admin: SupabaseClient): Promise<RunStart | null> {
-  const { data, error } = await admin.rpc("volunteer_sync_begin");
+  const { data, error } = await loggedRpc(admin, "volunteer_sync_begin");
   if (error) throw new Error("volunteer_sync_begin failed");
   return data ? readRunStart(data as Record<string, unknown>) : null;
 }
 
-async function fetchOutsideData(subPath: string, apiKey: string): Promise<unknown> {
+type OutsideCallLog = {
+  httpStatus: number | null;
+  envelopeOk: boolean | null;
+  recordCount: number | null;
+  timedOut: boolean;
+};
+
+function logOutsideCall(endpoint: string, startedAt: number, seen: OutsideCallLog, error: string | null, apiKey: string) {
+  writeLogLine(apiCallLine({
+    target: "volunteer_system",
+    endpoint,
+    ok: error === null,
+    durationMs: Date.now() - startedAt,
+    ...seen,
+    error,
+    secrets: [apiKey],
+  }));
+}
+
+async function fetchOutsideData(endpoint: string, subPath: string, apiKey: string): Promise<unknown> {
+  const startedAt = Date.now();
+  const seen: OutsideCallLog = { httpStatus: null, envelopeOk: null, recordCount: null, timedOut: false };
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
@@ -101,14 +149,21 @@ async function fetchOutsideData(subPath: string, apiKey: string): Promise<unknow
       headers: { "X-Api-Key": apiKey },
       signal: controller.signal,
     });
-    if (!response.ok) throw new SyncFailure(`volunteer system answered HTTP ${response.status}`);
+    seen.httpStatus = response.status;
+    if (!response.ok) throw new SyncFailure(`volunteer system answered HTTP ${response.status}`, endpoint);
     const envelope = parseEnvelope(await response.json());
-    if (!envelope.ok) throw new SyncFailure(`volunteer system error: ${envelope.error}`);
+    seen.envelopeOk = envelope.ok;
+    if (!envelope.ok) throw new SyncFailure(`volunteer system error: ${envelope.error}`, endpoint);
+    seen.recordCount = Array.isArray(envelope.data) ? envelope.data.length : null;
+    logOutsideCall(endpoint, startedAt, seen, null, apiKey);
     return envelope.data;
   } catch (error) {
-    if (error instanceof SyncFailure) throw error;
-    if (controller.signal.aborted) throw new SyncFailure("volunteer system call timed out");
-    throw new SyncFailure("volunteer system call failed");
+    seen.timedOut = controller.signal.aborted;
+    const failure = error instanceof SyncFailure
+      ? error
+      : new SyncFailure(seen.timedOut ? "volunteer system call timed out" : "volunteer system call failed", endpoint);
+    logOutsideCall(endpoint, startedAt, seen, failure.message, apiKey);
+    throw failure;
   } finally {
     clearTimeout(timer);
   }
@@ -117,17 +172,17 @@ async function fetchOutsideData(subPath: string, apiKey: string): Promise<unknow
 type FetchedVolunteers = { volunteers: OutsideVolunteer[]; skippedCount: number };
 
 async function fetchVolunteers(apiKey: string): Promise<FetchedVolunteers> {
-  const parsed = parseVolunteers(await fetchOutsideData("sub=volunteers", apiKey));
-  if (!parsed.ok) throw new SyncFailure(parsed.error);
+  const parsed = parseVolunteers(await fetchOutsideData("volunteers", "sub=volunteers", apiKey));
+  if (!parsed.ok) throw new SyncFailure(parsed.error, "volunteers");
   return { volunteers: parsed.volunteers, skippedCount: parsed.skippedCount };
 }
 
 /** A snapshot with a dropped absence would replace the stored list and free people who are away. */
 async function fetchAbsences(apiKey: string, today: string): Promise<OutsideAbsence[]> {
   const { from, to } = absenceWindow(today);
-  const parsed = parseAbsences(await fetchOutsideData(`sub=absences&from=${from}&to=${to}`, apiKey));
-  if (!parsed.ok) throw new SyncFailure(parsed.error);
-  if (parsed.skippedCount > 0) throw new SyncFailure(`${parsed.skippedCount} absence records could not be read`);
+  const parsed = parseAbsences(await fetchOutsideData("absences", `sub=absences&from=${from}&to=${to}`, apiKey));
+  if (!parsed.ok) throw new SyncFailure(parsed.error, "absences");
+  if (parsed.skippedCount > 0) throw new SyncFailure(`${parsed.skippedCount} absence records could not be read`, "absences");
   return parsed.absences;
 }
 
@@ -157,24 +212,21 @@ async function readProfiles(admin: SupabaseClient): Promise<PlanProfile[]> {
       )
       .order("id")
       .range(start, start + PROFILE_PAGE_SIZE - 1);
-    if (error) throw new SyncFailure("reading profiles failed");
+    if (error) throw new SyncFailure("reading profiles failed", "database");
     profiles.push(...(data ?? []).map(toPlanProfile));
     if ((data ?? []).length < PROFILE_PAGE_SIZE) return profiles;
   }
 }
 
 async function applyPlan(admin: SupabaseClient, runId: string, plan: SyncPlan): Promise<Record<string, unknown>> {
-  const { data, error } = await admin.rpc("volunteer_sync_apply", { p_run_id: runId, p_plan: plan });
-  if (error) throw new SyncFailure("volunteer_sync_apply failed");
+  const { data, error } = await loggedRpc(admin, "volunteer_sync_apply", { p_run_id: runId, p_plan: plan });
+  if (error) throw new SyncFailure("volunteer_sync_apply failed", "database");
   return (data ?? {}) as Record<string, unknown>;
 }
 
 async function recordFailure(admin: SupabaseClient, runId: string, reason: string): Promise<number | null> {
-  const { data, error } = await admin.rpc("volunteer_sync_fail", { p_run_id: runId, p_reason: reason });
-  if (error) {
-    console.error("volunteer_sync_fail failed");
-    return null;
-  }
+  const { data, error } = await loggedRpc(admin, "volunteer_sync_fail", { p_run_id: runId, p_reason: reason });
+  if (error) return null;
   return typeof data === "number" ? data : null;
 }
 
@@ -190,7 +242,7 @@ async function fetchAndPlan(admin: SupabaseClient, start: RunStart, apiKey: stri
     start.lastGoodCounts,
     start.consecutiveFailures,
   );
-  if (!safety.ok) throw new SyncFailure(safety.reason);
+  if (!safety.ok) throw new SyncFailure(safety.reason, "safety_check");
   if (skippedCount > 0) console.warn(`volunteer sync skipped ${skippedCount} unreadable volunteer records`);
   const profiles = await readProfiles(admin);
   return { plan: buildSyncPlan({ volunteers, profiles, absences, today }), skippedVolunteers: skippedCount };
@@ -208,20 +260,36 @@ function escapeHtml(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
-async function sendDeveloperEmail(subject: string, detail: string): Promise<boolean> {
+function logEmail(kind: string, startedAt: number, ok: boolean, error: string | null) {
+  writeLogLine(apiCallLine({
+    target: "resend" satisfies CallTarget,
+    endpoint: `${kind}_email`,
+    ok,
+    durationMs: Date.now() - startedAt,
+    error,
+  }));
+}
+
+async function sendDeveloperEmail(kind: string, subject: string, detail: string): Promise<boolean> {
+  const startedAt = Date.now();
   const to = Deno.env.get("VOLUNTEER_SYNC_ALERT_EMAIL")?.trim();
   if (!to) {
-    console.warn("VOLUNTEER_SYNC_ALERT_EMAIL is not set, no alert sent");
+    logEmail(kind, startedAt, false, "VOLUNTEER_SYNC_ALERT_EMAIL is not set, no email sent");
     return false;
   }
-  const result = await sendTransactionalEmail({
-    to,
-    subject,
-    htmlInner: `<p>${escapeHtml(detail)}</p>`,
-    textInner: detail,
-  });
-  if (!result.ok) console.error("volunteer sync alert email failed");
-  return result.ok;
+  try {
+    const result = await sendTransactionalEmail({
+      to,
+      subject,
+      htmlInner: `<p>${escapeHtml(detail)}</p>`,
+      textInner: detail,
+    });
+    logEmail(kind, startedAt, result.ok, result.ok ? null : result.error);
+    return result.ok;
+  } catch {
+    logEmail(kind, startedAt, false, "email send threw an error");
+    return false;
+  }
 }
 
 async function setAlertOpen(admin: SupabaseClient, alertOpen: boolean): Promise<void> {
@@ -229,7 +297,9 @@ async function setAlertOpen(admin: SupabaseClient, alertOpen: boolean): Promise<
   if (error) console.error("saving alert_open failed");
 }
 
-async function alertOrRecover(admin: SupabaseClient, state: AfterRunState, reason: string, row: AlertRow) {
+type FailureInfo = { endpoint: string; reason: string };
+
+async function alertOrRecover(admin: SupabaseClient, state: AfterRunState, failure: FailureInfo, row: AlertRow) {
   const decision = shouldAlert(
     {
       consecutiveFailures: state.consecutiveFailures,
@@ -240,11 +310,17 @@ async function alertOrRecover(admin: SupabaseClient, state: AfterRunState, reaso
     new Date(),
   );
   if (decision === "alert") {
-    const sent = await sendDeveloperEmail("סנכרון מערכת המתנדבים נכשל", `הסנכרון נכשל. סיבה אחרונה: ${reason}`);
+    const detail = failureAlertText({
+      endpoint: failure.endpoint,
+      reason: sanitizeReason(failure.reason),
+      consecutiveFailures: state.consecutiveFailures,
+      lastGoodAt: state.lastGoodAt,
+    });
+    const sent = await sendDeveloperEmail("alert", "סנכרון מערכת המתנדבים נכשל", detail);
     if (sent) await setAlertOpen(admin, true);
   }
   if (decision === "recover") {
-    const sent = await sendDeveloperEmail("סנכרון מערכת המתנדבים חזר לפעול", "הריצה האחרונה הצליחה.");
+    const sent = await sendDeveloperEmail("recovery", "סנכרון מערכת המתנדבים חזר לפעול", "הריצה האחרונה הצליחה.");
     if (sent) await setAlertOpen(admin, false);
   }
 }
@@ -253,6 +329,7 @@ async function alertUnknownStatuses(admin: SupabaseClient, found: string[], row:
   const fresh = unknownStatusesToAlert(found, row.alerted_unknown_statuses ?? []);
   if (fresh.length === 0) return;
   const sent = await sendDeveloperEmail(
+    "unknown_status",
     "ערך סטטוס לא מוכר במערכת המתנדבים",
     `ערכי סטטוס חדשים שלא מופו: ${fresh.join(", ")}. הסטטוס הקודם נשמר.`,
   );
@@ -262,27 +339,25 @@ async function alertUnknownStatuses(admin: SupabaseClient, found: string[], row:
   if (error) console.error("saving alerted statuses failed");
 }
 
-async function runAlerts(admin: SupabaseClient, state: AfterRunState, reason: string, unknown: string[]) {
+async function runAlerts(admin: SupabaseClient, state: AfterRunState, failure: FailureInfo, unknown: string[]) {
   const row = await readAlertRow(admin);
   if (!row) return;
-  await alertOrRecover(admin, state, reason, row);
+  await alertOrRecover(admin, state, failure, row);
   await alertUnknownStatuses(admin, unknown, row);
 }
 
 function logRun(result: RunResult, startedAt: number, mode: string | null): void {
-  console.log(
-    JSON.stringify({
-      event: "volunteer_sync_run",
-      outcome: result.outcome,
-      mode,
-      counts: result.counts,
-      durationMs: Date.now() - startedAt,
-    }),
-  );
+  writeLogLine(runLine({
+    outcome: result.outcome,
+    mode,
+    counts: result.counts,
+    durationMs: Date.now() - startedAt,
+    consecutiveFailures: result.consecutiveFailures,
+  }));
 }
 
 async function runGood(admin: SupabaseClient, start: RunStart, apiKey: string | undefined): Promise<RunResult> {
-  if (!apiKey) throw new SyncFailure("VOLUNTEER_SYSTEM_API_KEY is not set");
+  if (!apiKey) throw new SyncFailure("VOLUNTEER_SYSTEM_API_KEY is not set", "config");
   const { plan, skippedVolunteers } = await fetchAndPlan(admin, start, apiKey);
   const applied = await applyPlan(admin, start.runId, plan);
   const outcome = start.mode === "live" ? "applied" : "reported";
@@ -291,10 +366,11 @@ async function runGood(admin: SupabaseClient, start: RunStart, apiKey: string | 
 
 async function runFailed(admin: SupabaseClient, start: RunStart, error: unknown): Promise<RunResult> {
   const reason = error instanceof SyncFailure ? error.message : "unexpected error";
+  const endpoint = error instanceof SyncFailure ? error.endpoint : "sync";
   const failures = (await recordFailure(admin, start.runId, reason)) ?? start.consecutiveFailures + 1;
   const state = { consecutiveFailures: failures, lastGoodAt: start.lastGoodAt, runWasGood: false };
-  await runAlerts(admin, state, reason, []);
-  return { outcome: "failed", counts: { reason }, unknownStatuses: [] };
+  await runAlerts(admin, state, { endpoint, reason }, []);
+  return { outcome: "failed", counts: { reason, endpoint }, unknownStatuses: [], consecutiveFailures: failures };
 }
 
 async function executeRun(admin: SupabaseClient, start: RunStart, apiKey: string | undefined): Promise<RunResult> {
@@ -305,8 +381,8 @@ async function executeRun(admin: SupabaseClient, start: RunStart, apiKey: string
     return await runFailed(admin, start, error);
   }
   const state = { consecutiveFailures: 0, lastGoodAt: new Date().toISOString(), runWasGood: true };
-  await runAlerts(admin, state, "", result.unknownStatuses);
-  return result;
+  await runAlerts(admin, state, { endpoint: "", reason: "" }, result.unknownStatuses);
+  return { ...result, consecutiveFailures: 0 };
 }
 
 async function runSync(admin: SupabaseClient, apiKey: string | undefined): Promise<RunResult> {
@@ -331,7 +407,7 @@ async function readRunAction(req: Request): Promise<boolean> {
   }
 }
 
-async function handle(req: Request): Promise<Response> {
+async function handleRequest(req: Request): Promise<Response> {
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   const apiKey = Deno.env.get("VOLUNTEER_SYSTEM_API_KEY");
@@ -353,6 +429,15 @@ async function handle(req: Request): Promise<Response> {
   } catch (error) {
     console.error("volunteer sync could not start a run", error instanceof Error ? error.message : "");
     return jsonResponse(500, { ok: false, error: "run could not start" });
+  }
+}
+
+/** Every exit path waits for the log lines to reach Datadog before the function can stop. */
+async function handle(req: Request): Promise<Response> {
+  try {
+    return await handleRequest(req);
+  } finally {
+    await flushDatadogLogs();
   }
 }
 

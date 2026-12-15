@@ -11,7 +11,7 @@ export type AlertState = {
 
 const SUSPICIOUS_CAP_COUNTS = [100, 500, 1000];
 const MIN_LAST_GOOD_ABSENCES_FOR_CHECK = 10;
-const FAILURES_BEFORE_ALERT = 6;
+const FAILURES_BEFORE_ALERT = 2;
 // One hour of failed five-minute runs. A real drop in counts is then accepted as the new normal.
 const FAILURES_BEFORE_ACCEPTING_LOWER_COUNTS = 12;
 const STALE_AFTER_MINUTES = 60;
@@ -66,6 +66,27 @@ export function shouldAlert(state: AlertState, now: Date): "alert" | "recover" |
   if (state.consecutiveFailures >= FAILURES_BEFORE_ALERT) return "alert";
   if (isStale(state.lastGoodAt, now)) return "alert";
   return "none";
+}
+
+export type FailureAlertInput = {
+  /** What failed: "volunteers", "absences", "database", "safety_check" and so on. */
+  endpoint: string;
+  reason: string;
+  consecutiveFailures: number;
+  lastGoodAt: string | null;
+};
+
+/** The alert text for the developer: what failed, why, how many runs in a row, last good run. No personal data. */
+export function failureAlertText(input: FailureAlertInput): string {
+  const lastGood = input.lastGoodAt === null
+    ? "עדיין לא הייתה ריצה תקינה"
+    : new Date(input.lastGoodAt).toLocaleString("he-IL", { timeZone: "Asia/Jerusalem" });
+  return [
+    `הסנכרון מול מערכת המתנדבים נכשל ${input.consecutiveFailures} ריצות ברצף.`,
+    `מה נכשל: ${input.endpoint}.`,
+    `סיבה: ${input.reason}.`,
+    `הריצה התקינה האחרונה: ${lastGood}.`,
+  ].join(" ");
 }
 
 export function unknownStatusesToAlert(found: string[], alreadyAlerted: string[]): string[] {
