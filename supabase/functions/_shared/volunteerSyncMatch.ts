@@ -63,23 +63,35 @@ function profilesWithCallsign(
   return profiles.filter((profile) => normalizeCallsign(readCallsign(profile)) === wanted);
 }
 
+function uniqueProfileIds(profiles: MatchProfile[]): string[] {
+  return [...new Set(profiles.map((profile) => profile.id))];
+}
+
+/** Profiles whose link already belongs to a volunteer in the outside list. */
+function withoutProfilesLinkedToListedVolunteers(
+  profiles: MatchProfile[],
+  listedCallsigns: Set<string>,
+): MatchProfile[] {
+  return profiles.filter((profile) => !listedCallsigns.has(normalizeCallsign(profile.volunteerSystemCallsign)));
+}
+
 /** Returns the profile ids a volunteer resolves to, by the first rule that finds any. */
 function resolveVolunteer(
   volunteer: MatchVolunteer,
   profiles: MatchProfile[],
+  listedCallsigns: Set<string>,
 ): { profileIds: string[]; via: MatchVia } {
   const readLink = (profile: MatchProfile) => profile.volunteerSystemCallsign;
   const readCallsign = (profile: MatchProfile) => profile.callsign;
   const byLink = profilesWithCallsign(profiles, volunteer.callsign, readLink);
-  if (byLink.length > 0) return { profileIds: byLink.map((profile) => profile.id), via: "link" };
-  const byCallsign = profilesWithCallsign(profiles, volunteer.callsign, readCallsign);
-  if (byCallsign.length > 0) {
-    return { profileIds: byCallsign.map((profile) => profile.id), via: "callsign" };
-  }
+  if (byLink.length > 0) return { profileIds: uniqueProfileIds(byLink), via: "link" };
+  const unlinkedToOthers = withoutProfilesLinkedToListedVolunteers(profiles, listedCallsigns);
+  const byCallsign = profilesWithCallsign(unlinkedToOthers, volunteer.callsign, readCallsign);
+  if (byCallsign.length > 0) return { profileIds: uniqueProfileIds(byCallsign), via: "callsign" };
   const byOldCallsign = volunteer.oldCallsigns.flatMap((oldCallsign) =>
-    profilesWithCallsign(profiles, oldCallsign, readCallsign),
+    profilesWithCallsign(unlinkedToOthers, oldCallsign, readCallsign),
   );
-  return { profileIds: byOldCallsign.map((profile) => profile.id), via: "old_callsign" };
+  return { profileIds: uniqueProfileIds(byOldCallsign), via: "old_callsign" };
 }
 
 function groupByProfile<V extends MatchVolunteer>(
@@ -97,15 +109,49 @@ function groupByProfile<V extends MatchVolunteer>(
 function collectResolutions<V extends MatchVolunteer>(
   volunteers: V[],
   profiles: MatchProfile[],
+  listedCallsigns: Set<string>,
   ambiguousCallsigns: Set<string>,
 ): Resolution<V>[] {
   const resolutions: Resolution<V>[] = [];
   for (const volunteer of volunteers) {
-    const { profileIds, via } = resolveVolunteer(volunteer, profiles);
+    const { profileIds, via } = resolveVolunteer(volunteer, profiles, listedCallsigns);
     if (profileIds.length > 1) ambiguousCallsigns.add(volunteer.callsign);
     if (profileIds.length === 1) resolutions.push({ volunteer, profileId: profileIds[0], via });
   }
   return resolutions;
+}
+
+function toProfileMatches<V extends MatchVolunteer>(
+  resolutions: Resolution<V>[],
+  matchable: MatchProfile[],
+  ambiguousCallsigns: Set<string>,
+): ProfileMatch<V>[] {
+  const profilesById = new Map(matchable.map((profile) => [profile.id, profile]));
+  const matches: ProfileMatch<V>[] = [];
+  for (const group of groupByProfile(resolutions).values()) {
+    if (group.length > 1) {
+      group.forEach((resolution) => ambiguousCallsigns.add(resolution.volunteer.callsign));
+      continue;
+    }
+    const [{ volunteer, profileId, via }] = group;
+    const profile = profilesById.get(profileId) as MatchProfile;
+    matches.push({ profileId, volunteer, via, phoneMismatch: hasPhoneMismatch(volunteer.phone, profile.phone) });
+  }
+  return matches;
+}
+
+function findMissingLinked<V extends MatchVolunteer>(
+  matchable: MatchProfile[],
+  matches: ProfileMatch<V>[],
+  resolutions: Resolution<V>[],
+  ambiguousCallsigns: Set<string>,
+): { profileId: string; callsign: string }[] {
+  const matchedIds = new Set(matches.map((match) => match.profileId));
+  const ambiguousIds = ambiguousProfileIds(resolutions, ambiguousCallsigns);
+  return matchable
+    .filter((profile) => profile.volunteerSystemCallsign !== null)
+    .filter((profile) => !matchedIds.has(profile.id) && !ambiguousIds.has(profile.id))
+    .map((profile) => ({ profileId: profile.id, callsign: profile.volunteerSystemCallsign as string }));
 }
 
 /** Matches outside volunteers to live Yahpaz profiles. Pure: no writes, no I/O. */
@@ -116,31 +162,17 @@ export function matchProfiles<V extends MatchVolunteer>(
   const matchable = profiles.filter((profile) => profile.deletedAt === null && !profile.isAppReviewDemo);
   const technical = volunteers.filter((volunteer) => mapOutsideStatus(volunteer.status, false).kind === "technical");
   const regular = volunteers.filter((volunteer) => !technical.includes(volunteer));
+  const listedCallsigns = new Set(volunteers.map((volunteer) => normalizeCallsign(volunteer.callsign)));
 
   const ambiguousCallsigns = new Set<string>();
-  const resolutions = collectResolutions(regular, matchable, ambiguousCallsigns);
-  const matches: ProfileMatch<V>[] = [];
-  for (const group of groupByProfile(resolutions).values()) {
-    if (group.length > 1) {
-      group.forEach((resolution) => ambiguousCallsigns.add(resolution.volunteer.callsign));
-      continue;
-    }
-    const [{ volunteer, profileId, via }] = group;
-    const profile = matchable.find((candidate) => candidate.id === profileId) as MatchProfile;
-    matches.push({ profileId, volunteer, via, phoneMismatch: hasPhoneMismatch(volunteer.phone, profile.phone) });
-  }
-
-  const matchedIds = new Set(matches.map((match) => match.profileId));
-  const missingLinked = matchable
-    .filter((profile) => profile.volunteerSystemCallsign !== null && !matchedIds.has(profile.id))
-    .filter((profile) => !ambiguousProfileIds(resolutions, ambiguousCallsigns).has(profile.id))
-    .map((profile) => ({ profileId: profile.id, callsign: profile.volunteerSystemCallsign as string }));
+  const resolutions = collectResolutions(regular, matchable, listedCallsigns, ambiguousCallsigns);
+  const matches = toProfileMatches(resolutions, matchable, ambiguousCallsigns);
 
   return {
     matches,
     ambiguous: [...ambiguousCallsigns].map((callsign) => ({ callsign })),
     technical: technical.map((volunteer) => ({ callsign: volunteer.callsign })),
-    missingLinked,
+    missingLinked: findMissingLinked(matchable, matches, resolutions, ambiguousCallsigns),
   };
 }
 

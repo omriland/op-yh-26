@@ -521,6 +521,7 @@ jobs:
             -f supabase/migrations/20261216090000_volunteer_status_sync_values.sql
       - name: Apply volunteer system sync
         # Tables and functions for the volunteer system sync. It touches none of the six shift functions, so the shift powers step stays the last migration.
+        id: volunteer_sync_tables
         if: ${{ !cancelled() && steps.creds.outputs.present == 'true' }}
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
@@ -536,8 +537,8 @@ jobs:
           supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
             -f supabase/migrations/20261216090110_delete_account_clears_volunteer_link.sql
       - name: Apply volunteer sync schedule
-        # Needs the sync tables and the volunteer-sync function. Runs before the shift powers step, which stays last.
-        if: ${{ !cancelled() && steps.creds.outputs.present == 'true' }}
+        # Needs the sync tables and the volunteer-sync function. Runs before the shift powers step, which stays last. Skipped when the tables step failed, so the job never calls missing database functions.
+        if: ${{ !cancelled() && steps.creds.outputs.present == 'true' && steps.volunteer_sync_tables.outcome == 'success' }}
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |

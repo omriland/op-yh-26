@@ -62,9 +62,16 @@ function bearerToken(req: Request): string {
   return header.startsWith("Bearer ") ? header.slice("Bearer ".length).trim() : "";
 }
 
-function callerIsServiceRole(req: Request, serviceKey: string): boolean {
+/** The cron proves itself with the `volunteer_sync_cron_auth` secret, which both sides read
+ * from the database. The runtime service_role key still works, but rotating it leaves the
+ * Vault copy unequal, so the cron cannot rely on it. */
+async function callerIsAllowed(admin: SupabaseClient, req: Request, serviceKey: string): Promise<boolean> {
   const token = bearerToken(req);
-  return token !== "" && constantTimeEqual(token, serviceKey);
+  if (token === "") return false;
+  if (constantTimeEqual(token, serviceKey)) return true;
+  const { data } = await admin.from("volunteer_sync_cron_auth").select("secret").maybeSingle();
+  const secret = typeof data?.secret === "string" ? data.secret : "";
+  return secret !== "" && constantTimeEqual(token, secret);
 }
 
 function readRunStart(raw: Record<string, unknown>): RunStart {
@@ -107,16 +114,20 @@ async function fetchOutsideData(subPath: string, apiKey: string): Promise<unknow
   }
 }
 
-async function fetchVolunteers(apiKey: string): Promise<OutsideVolunteer[]> {
+type FetchedVolunteers = { volunteers: OutsideVolunteer[]; skippedCount: number };
+
+async function fetchVolunteers(apiKey: string): Promise<FetchedVolunteers> {
   const parsed = parseVolunteers(await fetchOutsideData("sub=volunteers", apiKey));
   if (!parsed.ok) throw new SyncFailure(parsed.error);
-  return parsed.volunteers;
+  return { volunteers: parsed.volunteers, skippedCount: parsed.skippedCount };
 }
 
+/** A snapshot with a dropped absence would replace the stored list and free people who are away. */
 async function fetchAbsences(apiKey: string, today: string): Promise<OutsideAbsence[]> {
   const { from, to } = absenceWindow(today);
   const parsed = parseAbsences(await fetchOutsideData(`sub=absences&from=${from}&to=${to}`, apiKey));
   if (!parsed.ok) throw new SyncFailure(parsed.error);
+  if (parsed.skippedCount > 0) throw new SyncFailure(`${parsed.skippedCount} absence records could not be read`);
   return parsed.absences;
 }
 
@@ -167,17 +178,22 @@ async function recordFailure(admin: SupabaseClient, runId: string, reason: strin
   return typeof data === "number" ? data : null;
 }
 
-async function fetchAndPlan(admin: SupabaseClient, start: RunStart, apiKey: string): Promise<SyncPlan> {
+type PlannedRun = { plan: SyncPlan; skippedVolunteers: number };
+
+async function fetchAndPlan(admin: SupabaseClient, start: RunStart, apiKey: string): Promise<PlannedRun> {
   const today = jerusalemToday(new Date());
-  const volunteers = await fetchVolunteers(apiKey);
+  const { volunteers, skippedCount } = await fetchVolunteers(apiKey);
   const absences = await fetchAbsences(apiKey, today);
+  // The cap check looks at the rows the API sent, before any unreadable one was dropped.
   const safety = checkRunSafety(
-    { volunteerCount: volunteers.length, absenceCount: absences.length },
+    { volunteerCount: volunteers.length + skippedCount, absenceCount: absences.length },
     start.lastGoodCounts,
+    start.consecutiveFailures,
   );
   if (!safety.ok) throw new SyncFailure(safety.reason);
+  if (skippedCount > 0) console.warn(`volunteer sync skipped ${skippedCount} unreadable volunteer records`);
   const profiles = await readProfiles(admin);
-  return buildSyncPlan({ volunteers, profiles, absences, today });
+  return { plan: buildSyncPlan({ volunteers, profiles, absences, today }), skippedVolunteers: skippedCount };
 }
 
 async function readAlertRow(admin: SupabaseClient): Promise<AlertRow | null> {
@@ -265,11 +281,12 @@ function logRun(result: RunResult, startedAt: number, mode: string | null): void
   );
 }
 
-async function runGood(admin: SupabaseClient, start: RunStart, apiKey: string): Promise<RunResult> {
-  const plan = await fetchAndPlan(admin, start, apiKey);
-  const counts = await applyPlan(admin, start.runId, plan);
+async function runGood(admin: SupabaseClient, start: RunStart, apiKey: string | undefined): Promise<RunResult> {
+  if (!apiKey) throw new SyncFailure("VOLUNTEER_SYSTEM_API_KEY is not set");
+  const { plan, skippedVolunteers } = await fetchAndPlan(admin, start, apiKey);
+  const applied = await applyPlan(admin, start.runId, plan);
   const outcome = start.mode === "live" ? "applied" : "reported";
-  return { outcome, counts, unknownStatuses: plan.unknownStatuses };
+  return { outcome, counts: { ...applied, skippedVolunteers }, unknownStatuses: plan.unknownStatuses };
 }
 
 async function runFailed(admin: SupabaseClient, start: RunStart, error: unknown): Promise<RunResult> {
@@ -280,7 +297,7 @@ async function runFailed(admin: SupabaseClient, start: RunStart, error: unknown)
   return { outcome: "failed", counts: { reason }, unknownStatuses: [] };
 }
 
-async function executeRun(admin: SupabaseClient, start: RunStart, apiKey: string): Promise<RunResult> {
+async function executeRun(admin: SupabaseClient, start: RunStart, apiKey: string | undefined): Promise<RunResult> {
   let result: RunResult;
   try {
     result = await runGood(admin, start, apiKey);
@@ -292,7 +309,7 @@ async function executeRun(admin: SupabaseClient, start: RunStart, apiKey: string
   return result;
 }
 
-async function runSync(admin: SupabaseClient, apiKey: string): Promise<RunResult> {
+async function runSync(admin: SupabaseClient, apiKey: string | undefined): Promise<RunResult> {
   const startedAt = Date.now();
   const start = await beginRun(admin);
   if (!start) {
@@ -318,17 +335,23 @@ async function handle(req: Request): Promise<Response> {
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   const apiKey = Deno.env.get("VOLUNTEER_SYSTEM_API_KEY");
-  if (!supabaseUrl || !serviceKey || !apiKey) return jsonResponse(500, { ok: false, error: "missing server settings" });
+  if (!supabaseUrl || !serviceKey) {
+    console.error("volunteer sync cannot run: SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is missing");
+    return jsonResponse(500, { ok: false, error: "missing server settings" });
+  }
   if (req.method !== "POST") return jsonResponse(405, { ok: false, error: "method not allowed" });
-  if (!callerIsServiceRole(req, serviceKey)) return jsonResponse(401, { ok: false, error: "unauthorized" });
+  const admin = createClient(supabaseUrl, serviceKey);
+  if (!(await callerIsAllowed(admin, req, serviceKey))) {
+    console.error("volunteer sync rejected a caller: bad or missing bearer token");
+    return jsonResponse(401, { ok: false, error: "unauthorized" });
+  }
   if (!(await readRunAction(req))) return jsonResponse(400, { ok: false, error: "unknown action" });
 
-  const admin = createClient(supabaseUrl, serviceKey);
   try {
     const result = await runSync(admin, apiKey);
     return jsonResponse(200, { ok: result.outcome !== "failed", outcome: result.outcome, counts: result.counts });
-  } catch {
-    console.error("volunteer sync could not start a run");
+  } catch (error) {
+    console.error("volunteer sync could not start a run", error instanceof Error ? error.message : "");
     return jsonResponse(500, { ok: false, error: "run could not start" });
   }
 }

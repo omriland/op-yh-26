@@ -118,8 +118,14 @@ function planAvailability(
   };
 }
 
-function toAbsenceEntry(absence: OutsideAbsence): AbsenceEntry {
-  return { id: absence.id, callsign: absence.callsign, starts_on: absence.from, ends_on: absence.to };
+/** Maps each callsign, trimmed and lower-cased, to the form the volunteer list uses. */
+function canonicalCallsigns(volunteers: OutsideVolunteer[]): Map<string, string> {
+  return new Map(volunteers.map((volunteer) => [normalizeCallsign(volunteer.callsign), volunteer.callsign]));
+}
+
+function toAbsenceEntry(absence: OutsideAbsence, canonical: Map<string, string>): AbsenceEntry {
+  const callsign = canonical.get(normalizeCallsign(absence.callsign)) ?? absence.callsign;
+  return { id: absence.id, callsign, starts_on: absence.from, ends_on: absence.to };
 }
 
 /** Works out the changes only: links, statuses, availability and the absences to store. */
@@ -127,12 +133,13 @@ export function buildSyncPlan(input: SyncPlanInput): SyncPlan {
   const matched = matchProfiles(input.volunteers, input.profiles);
   const absencesByCallsign = groupAbsencesByCallsign(input.absences);
   const profilesById = new Map(input.profiles.map((profile) => [profile.id, profile]));
+  const canonical = canonicalCallsigns(input.volunteers);
 
   const plan: SyncPlan = {
     links: [],
     statuses: [],
     availability: [],
-    absences: input.absences.map(toAbsenceEntry),
+    absences: input.absences.map((absence) => toAbsenceEntry(absence, canonical)),
     unknownStatuses: [],
     counts: { volunteers: input.volunteers.length, absences: input.absences.length },
     notes: {
