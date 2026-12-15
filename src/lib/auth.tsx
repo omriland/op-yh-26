@@ -100,15 +100,25 @@ export type AuthState = {
 
 export const AuthContext = createContext<AuthState | null>(null)
 
+const PROFILE_COLUMNS_BEFORE_VOLUNTEER_SYNC =
+  'id, full_name, email, callsign, phone, active, must_change_password, otp_login_enabled, otp_users_page_enabled, availability, available_from, lifetime_event_count, lifetime_km, lifetime_stats_updated_at, invite_pending'
+const PROFILE_COLUMNS = `${PROFILE_COLUMNS_BEFORE_VOLUNTEER_SYNC}, volunteer_system_callsign, availability_override_at`
+
+/** Falls back to the older columns when the volunteer-sync migration is not live yet. */
+async function loadProfileRow(userId: string) {
+  const full = await supabase.from('profiles').select(PROFILE_COLUMNS).eq('id', userId).maybeSingle()
+  if (!full.error) return full.data
+  const older = await supabase
+    .from('profiles')
+    .select(PROFILE_COLUMNS_BEFORE_VOLUNTEER_SYNC)
+    .eq('id', userId)
+    .maybeSingle()
+  return older.data
+}
+
 async function loadProfileAndRoles(userId: string) {
-  const [{ data: profile }, { data: roleRows }] = await Promise.all([
-    supabase
-      .from('profiles')
-      .select(
-        'id, full_name, email, callsign, phone, active, must_change_password, otp_login_enabled, otp_users_page_enabled, availability, available_from, volunteer_system_callsign, availability_override_at, lifetime_event_count, lifetime_km, lifetime_stats_updated_at, invite_pending',
-      )
-      .eq('id', userId)
-      .maybeSingle(),
+  const [profile, { data: roleRows }] = await Promise.all([
+    loadProfileRow(userId),
     supabase.from('user_roles').select('role').eq('user_id', userId),
   ])
 

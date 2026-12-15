@@ -283,9 +283,29 @@ async function assertCallsignAvailable(
   return { error: null }
 }
 
+const VOLUNTEER_STATUS_LOCKED_ERROR = 'הסטטוס מתעדכן ממערכת המתנדבים ולא ניתן לשנות אותו כאן.'
+
+/** Reads the link fresh: the sync may have linked the person after the users list loaded. */
+async function isLinkedToVolunteerSystem(userId: string): Promise<boolean> {
+  const { data } = await supabase
+    .from('profiles')
+    .select('volunteer_system_callsign')
+    .eq('id', userId)
+    .maybeSingle()
+  return Boolean(data?.volunteer_system_callsign)
+}
+
+async function shouldSendVolunteerStatus(input: SaveUserInput): Promise<boolean> {
+  if (input.volunteer_status === input.previous_volunteer_status) return false
+  if (input.volunteer_system_callsign) return false
+  return !(await isLinkedToVolunteerSystem(input.id))
+}
+
 export async function saveAdminUser(input: SaveUserInput): Promise<{ error: string | null }> {
   const taken = await assertCallsignAvailable(input.callsign, input.id)
   if (taken.error) return taken
+
+  const sendVolunteerStatus = await shouldSendVolunteerStatus(input)
 
   const { error: profileError } = await supabase
     .from('profiles')
@@ -293,15 +313,15 @@ export async function saveAdminUser(input: SaveUserInput): Promise<{ error: stri
       full_name: input.full_name.trim(),
       callsign: input.callsign.trim(),
       phone: input.phone ? phoneDigits(input.phone) || null : null,
-      ...(input.volunteer_system_callsign ||
-      input.volunteer_status === input.previous_volunteer_status
-        ? {}
-        : { volunteer_status: input.volunteer_status }),
+      ...(sendVolunteerStatus ? { volunteer_status: input.volunteer_status } : {}),
       updated_at: new Date().toISOString(),
     })
     .eq('id', input.id)
 
   if (profileError) {
+    if (profileError.message?.includes(VOLUNTEER_STATUS_LOCKED_ERROR)) {
+      return { error: VOLUNTEER_STATUS_LOCKED_ERROR }
+    }
     return { error: 'שמירת המשתמש נכשלה. בדקו את החיבור ונסו שוב.' }
   }
 

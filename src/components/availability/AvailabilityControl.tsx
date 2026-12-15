@@ -39,13 +39,13 @@ type SourceTexts = { sourceLine: string | null; absenceNote: string | null }
 function useOwnSourceTexts(target: Target, open: boolean): SourceTexts {
   const { profile } = useAuth()
   const [absences, setAbsences] = useState<OwnAbsence[]>([])
-  const isOwnLinkedProfile =
-    profile?.id === target.id && Boolean(profile.volunteer_system_callsign)
+  const ownCallsign = profile?.id === target.id ? profile.volunteer_system_callsign : null
+  const isOwnLinkedProfile = Boolean(ownCallsign)
 
   useEffect(() => {
-    if (!open || !isOwnLinkedProfile) return
-    void loadOwnAbsences().then(setAbsences)
-  }, [open, isOwnLinkedProfile])
+    if (!open || !ownCallsign) return
+    void loadOwnAbsences(ownCallsign).then(setAbsences)
+  }, [open, ownCallsign])
 
   if (!profile || !isOwnLinkedProfile) return { sourceLine: null, absenceNote: null }
   const today = israelToday()

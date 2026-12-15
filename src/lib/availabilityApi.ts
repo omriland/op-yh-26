@@ -36,11 +36,12 @@ export async function saveAvailability(
   return { ok: true }
 }
 
-/** The signed-in person's own absences; row-level security hides everyone else's. */
-export async function loadOwnAbsences(): Promise<OwnAbsence[]> {
+/** One person's absences, picked by callsign: admins and shift leads can read everyone's rows. */
+export async function loadOwnAbsences(callsign: string): Promise<OwnAbsence[]> {
   const { data, error } = await supabase
     .from('volunteer_absences')
     .select('id, starts_on, ends_on')
+    .eq('callsign', callsign)
   if (error || !data) return []
   return data as OwnAbsence[]
 }

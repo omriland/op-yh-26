@@ -1,3 +1,4 @@
+import { effectiveAvailability } from './availability'
 import { formatDate } from './format'
 
 export type SourceProfile = {
@@ -40,13 +41,29 @@ export function absenceCoveringToday(absences: OwnAbsence[], today: string): Own
   return covering ?? null
 }
 
+/** Latest end among the absences that cover today, each taken on its own (not joined). */
+function latestCoveringAbsenceEnd(absences: OwnAbsence[], today: string): string | null {
+  const coveringEnds = absences
+    .filter((absence) => absence.starts_on <= today && today <= absence.ends_on)
+    .map((absence) => absence.ends_on)
+  if (coveringEnds.length === 0) return null
+  return coveringEnds.sort().reverse()[0]
+}
+
+/** The last day the manual change holds: an absence it was set under, or its own return date. */
+function manualChangeEnd(profile: SourceProfile, absences: OwnAbsence[], today: string): string | null {
+  const absenceEnd = latestCoveringAbsenceEnd(absences, today)
+  const hasRunningReturnDate =
+    effectiveAvailability(profile.availability, profile.available_from, today) === 'unavailable' &&
+    profile.available_from !== null
+  const returnDateEnd = hasRunningReturnDate ? addDays(profile.available_from as string, -1) : null
+  if (absenceEnd && returnDateEnd) return absenceEnd > returnDateEnd ? absenceEnd : returnDateEnd
+  return absenceEnd ?? returnDateEnd
+}
+
 function manualChangeLine(profile: SourceProfile, absences: OwnAbsence[], today: string): string {
-  const covering = absenceCoveringToday(absences, today)
-  if (covering) return `שינוי ידני, עד ${formatDate(covering.ends_on)}`
-  if (profile.availability === 'unavailable' && profile.available_from) {
-    return `שינוי ידני, עד ${formatDate(addDays(profile.available_from, -1))}`
-  }
-  return 'שינוי ידני'
+  const end = manualChangeEnd(profile, absences, today)
+  return end ? `שינוי ידני, עד ${formatDate(end)}` : 'שינוי ידני'
 }
 
 export function describeAvailabilitySource(
@@ -56,7 +73,9 @@ export function describeAvailabilitySource(
 ): string | null {
   if (!profile.volunteer_system_callsign) return null
   if (profile.availability_override_at) return manualChangeLine(profile, absences, today)
-  if (profile.availability === 'unavailable' && profile.available_from) {
+  const isUnavailableNow =
+    effectiveAvailability(profile.availability, profile.available_from, today) === 'unavailable'
+  if (isUnavailableNow && profile.available_from) {
     return `לא זמין לפי מערכת המתנדבים עד ${formatDate(addDays(profile.available_from, -1))}`
   }
   return 'לפי מערכת המתנדבים'

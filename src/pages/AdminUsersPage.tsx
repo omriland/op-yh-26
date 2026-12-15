@@ -330,7 +330,7 @@ type AdminUsersPageProps = {
 
 export function AdminUsersPage({ editUserId, onOpenPersonalFile }: AdminUsersPageProps = {}) {
   const isDesktop = useIsDesktop()
-  const { user: authUser, roles, profile: authProfile } = useAuth()
+  const { user: authUser, roles, profile: authProfile, reloadProfile } = useAuth()
   const authUserId = authUser?.id
   const isSuperAdmin = roles.includes('super_admin')
   const viewingAsOther = isImpersonating()
@@ -352,11 +352,13 @@ export function AdminUsersPage({ editUserId, onOpenPersonalFile }: AdminUsersPag
                   ...row,
                   availability: next.availability,
                   available_from: next.available_from,
+                  availability_override_at: new Date().toISOString(),
                 }
               : row,
           )
         : current,
     )
+    if (next.id === authUserId) void reloadProfile()
   }
   const [query, setQuery] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
