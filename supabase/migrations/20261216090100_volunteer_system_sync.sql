@@ -40,6 +40,7 @@ create table if not exists public.volunteer_sync_state (
   id boolean primary key default true check (id),
   mode text not null default 'report' check (mode in ('report', 'live')),
   lock_until timestamptz,
+  lock_run_id uuid,
   last_good_at timestamptz,
   last_good_volunteer_count integer,
   last_good_absence_count integer,
@@ -69,7 +70,8 @@ alter table public.volunteer_sync_runs enable row level security;
 
 revoke all on public.volunteer_sync_state from anon, authenticated;
 revoke all on public.volunteer_sync_runs from anon, authenticated;
-revoke insert, update, delete on public.volunteer_absences from anon, authenticated;
+revoke all on public.volunteer_absences from anon, authenticated;
+grant select on public.volunteer_absences to authenticated;
 
 drop policy if exists volunteer_absences_select on public.volunteer_absences;
 create policy volunteer_absences_select on public.volunteer_absences
@@ -209,6 +211,7 @@ $$;
 -- ---------------------------------------------------------------------------
 
 -- Takes the run lock and opens a run. Returns null while another run holds the lock.
+-- Runs still marked 'running' once the lock is free never finished: they count as failures.
 create or replace function public.volunteer_sync_begin()
 returns jsonb
 language plpgsql
@@ -218,6 +221,7 @@ as $$
 declare
   state_row public.volunteer_sync_state%rowtype;
   new_run_id uuid := gen_random_uuid();
+  timed_out_runs integer;
 begin
   select * into state_row from public.volunteer_sync_state where id for update;
 
@@ -225,9 +229,17 @@ begin
     return null;
   end if;
 
+  update public.volunteer_sync_runs
+  set finished_at = now(), outcome = 'failed', error = 'timed out'
+  where outcome = 'running';
+  get diagnostics timed_out_runs = row_count;
+
   update public.volunteer_sync_state
-  set lock_until = now() + interval '3 minutes'
-  where id;
+  set lock_until = now() + interval '3 minutes',
+      lock_run_id = new_run_id,
+      consecutive_failures = consecutive_failures + timed_out_runs
+  where id
+  returning * into state_row;
 
   delete from public.volunteer_sync_runs where started_at < now() - interval '30 days';
 
@@ -246,7 +258,8 @@ end;
 $$;
 
 -- Applies the plan in live mode, and in both modes logs the run and updates the state.
--- Plan keys: links, statuses, availability, absences, and optionally counts {volunteers, absences}.
+-- Plan keys: links, statuses, availability, absences (required, may be empty), and optionally
+-- counts {volunteers, absences}. The mode is the one recorded when the run began.
 -- Timestamps in expected_override_at must be passed back exactly as they were read.
 create or replace function public.volunteer_sync_apply(p_run_id uuid, p_plan jsonb)
 returns jsonb
@@ -255,24 +268,70 @@ security definer
 set search_path = public
 as $$
 declare
+  state_row public.volunteer_sync_state%rowtype;
   sync_mode text;
+  israel_today date := (timezone('Asia/Jerusalem', now()))::date;
   planned_availability integer := jsonb_array_length(coalesce(p_plan->'availability', '[]'::jsonb));
   applied_links integer := 0;
   applied_statuses integer := 0;
   applied_availability integer := 0;
   stored_absences integer := 0;
   volunteer_count integer;
+  absence_count integer;
   run_counts jsonb;
 begin
-  select mode into sync_mode from public.volunteer_sync_state where id;
+  select * into state_row from public.volunteer_sync_state where id for update;
+
+  if state_row.lock_run_id is distinct from p_run_id or state_row.lock_until is null or state_row.lock_until <= now() then
+    raise exception 'volunteer sync run % does not hold the lock', p_run_id;
+  end if;
+
+  select mode into sync_mode
+  from public.volunteer_sync_runs
+  where id = p_run_id and outcome = 'running';
+
+  if sync_mode is null then
+    raise exception 'volunteer sync run % is not running', p_run_id;
+  end if;
+
+  if jsonb_typeof(p_plan->'absences') is distinct from 'array' then
+    raise exception 'volunteer sync plan has no absences list';
+  end if;
+
+  -- Stored in both modes, so override capture always sees current absences.
+  delete from public.volunteer_absences where true;
+  insert into public.volunteer_absences (id, callsign, starts_on, ends_on, synced_at)
+  select distinct on (e.id) e.id, e.callsign, e.starts_on, e.ends_on, now()
+  from jsonb_to_recordset(p_plan->'absences')
+    as e(id text, callsign text, starts_on date, ends_on date)
+  order by e.id;
+  get diagnostics stored_absences = row_count;
 
   if sync_mode = 'live' then
+    -- A deleted account must not keep a callsign another profile may need.
+    update public.profiles
+    set volunteer_system_callsign = null,
+        volunteer_system_synced_at = null
+    where deleted_at is not null
+      and volunteer_system_callsign is not null;
+
+    -- A callsign planned for two profiles is ambiguous: link neither.
+    with planned as (
+      select e.profile_id, e.callsign
+      from jsonb_to_recordset(coalesce(p_plan->'links', '[]'::jsonb))
+        as e(profile_id uuid, callsign text)
+    ),
+    unambiguous as (
+      select profile_id, callsign
+      from planned
+      where callsign in (select callsign from planned group by callsign having count(*) = 1)
+    )
     update public.profiles as p
     set volunteer_system_callsign = e.callsign,
         volunteer_system_synced_at = now()
-    from jsonb_to_recordset(coalesce(p_plan->'links', '[]'::jsonb))
-      as e(profile_id uuid, callsign text)
+    from unambiguous e
     where p.id = e.profile_id
+      and p.deleted_at is null
       and p.volunteer_system_callsign is distinct from e.callsign
       and not exists (
         select 1 from public.profiles other
@@ -280,27 +339,17 @@ begin
       );
     get diagnostics applied_links = row_count;
 
+    -- A status counts only for the callsign it was read from.
     update public.profiles as p
     set volunteer_status = e.volunteer_status
     from jsonb_to_recordset(coalesce(p_plan->'statuses', '[]'::jsonb))
-      as e(profile_id uuid, volunteer_status public.volunteer_status)
+      as e(profile_id uuid, callsign text, volunteer_status public.volunteer_status)
     where p.id = e.profile_id
-      and p.volunteer_system_callsign is not null
+      and p.volunteer_system_callsign = e.callsign
       and p.volunteer_status is distinct from e.volunteer_status;
     get diagnostics applied_statuses = row_count;
 
-    delete from public.volunteer_absences where true;
-    insert into public.volunteer_absences (id, callsign, starts_on, ends_on, synced_at)
-    select e.id, e.callsign, e.starts_on, e.ends_on, now()
-    from jsonb_to_recordset(coalesce(p_plan->'absences', '[]'::jsonb))
-      as e(id text, callsign text, starts_on date, ends_on date)
-    on conflict (id) do update
-      set callsign = excluded.callsign,
-          starts_on = excluded.starts_on,
-          ends_on = excluded.ends_on,
-          synced_at = excluded.synced_at;
-    get diagnostics stored_absences = row_count;
-
+    -- A date that is not after today would make guard_profile_availability abort the run.
     update public.profiles as p
     set availability = e.availability,
         available_from = e.available_from,
@@ -311,6 +360,7 @@ begin
            expected_availability public.availability_status, expected_available_from date,
            expected_override_at timestamptz, clear_override boolean)
     where p.id = e.profile_id
+      and (e.availability = 'available' or e.available_from is null or e.available_from > israel_today)
       and p.availability is not distinct from e.expected_availability
       and p.available_from is not distinct from e.expected_available_from
       and p.availability_override_at is not distinct from e.expected_override_at;
@@ -318,9 +368,10 @@ begin
   end if;
 
   volunteer_count := coalesce((p_plan->'counts'->>'volunteers')::integer, 0);
+  absence_count := coalesce((p_plan->'counts'->>'absences')::integer, stored_absences);
   run_counts := jsonb_build_object(
     'volunteers', volunteer_count,
-    'absences', coalesce((p_plan->'counts'->>'absences')::integer, jsonb_array_length(coalesce(p_plan->'absences', '[]'::jsonb))),
+    'absences', absence_count,
     'planned_links', jsonb_array_length(coalesce(p_plan->'links', '[]'::jsonb)),
     'planned_statuses', jsonb_array_length(coalesce(p_plan->'statuses', '[]'::jsonb)),
     'planned_availability', planned_availability,
@@ -347,9 +398,10 @@ begin
   update public.volunteer_sync_state
   set last_good_at = now(),
       last_good_volunteer_count = case when volunteer_count > 0 then volunteer_count else last_good_volunteer_count end,
-      last_good_absence_count = (run_counts->>'absences')::integer,
+      last_good_absence_count = case when absence_count > 0 then absence_count else last_good_absence_count end,
       consecutive_failures = 0,
-      lock_until = null
+      lock_until = null,
+      lock_run_id = null
   where id;
 
   return run_counts;
@@ -357,6 +409,7 @@ end;
 $$;
 
 -- Logs a failed run, frees the lock and returns the number of failures in a row.
+-- Returns null and changes nothing when this run no longer holds the lock.
 create or replace function public.volunteer_sync_fail(p_run_id uuid, p_reason text)
 returns integer
 language plpgsql
@@ -364,19 +417,26 @@ security definer
 set search_path = public
 as $$
 declare
-  failures_in_a_row integer;
+  state_row public.volunteer_sync_state%rowtype;
 begin
+  select * into state_row from public.volunteer_sync_state where id for update;
+
+  if state_row.lock_run_id is distinct from p_run_id then
+    return null;
+  end if;
+
   update public.volunteer_sync_state
   set consecutive_failures = consecutive_failures + 1,
-      lock_until = null
+      lock_until = null,
+      lock_run_id = null
   where id
-  returning consecutive_failures into failures_in_a_row;
+  returning consecutive_failures into state_row.consecutive_failures;
 
   update public.volunteer_sync_runs
   set finished_at = now(), outcome = 'failed', error = left(p_reason, 500)
   where id = p_run_id;
 
-  return failures_in_a_row;
+  return state_row.consecutive_failures;
 end;
 $$;
 

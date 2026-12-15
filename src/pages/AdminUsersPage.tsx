@@ -128,8 +128,8 @@ import {
 } from '../lib/userAddresses'
 import {
   DEFAULT_VOLUNTEER_STATUS,
-  VOLUNTEER_STATUS_OPTIONS,
   volunteerStatusLabel,
+  volunteerStatusOptionsFor,
   type VolunteerStatus,
 } from '../lib/volunteerStatus'
 
@@ -739,6 +739,7 @@ export function AdminUsersPage({ editUserId, onOpenPersonalFile }: AdminUsersPag
           callsign: draft.callsign,
           phone,
           volunteer_status: draft.volunteer_status,
+          previous_volunteer_status: original?.volunteer_status ?? draft.volunteer_status,
           roles: draft.roles,
           vehicles: draft.vehicles.map((vehicle) => ({
             id: vehicle.id,
@@ -1564,7 +1565,7 @@ export function AdminUsersPage({ editUserId, onOpenPersonalFile }: AdminUsersPag
                 label="סטטוס"
                 required
                 value={draft.volunteer_status}
-                options={VOLUNTEER_STATUS_OPTIONS}
+                options={volunteerStatusOptionsFor(draft.volunteer_status)}
                 onChange={(event) =>
                   setDraft({
                     ...draft,

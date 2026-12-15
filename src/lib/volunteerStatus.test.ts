@@ -9,6 +9,7 @@ import {
   isVolunteerStatus,
   parseVolunteerStatus,
   volunteerStatusLabel,
+  volunteerStatusOptionsFor,
 } from './volunteerStatus'
 
 describe('volunteerStatus', () => {
@@ -61,5 +62,22 @@ describe('volunteerStatus', () => {
   it('uses the product volunteer-status labels on the map legend', () => {
     expect(MAP_LEGEND_VOLUNTEER).toBe('מתנדב פעיל / חניכה ברכב פרטי')
     expect(MAP_LEGEND_PHONE).toBe('חניכה טלפונית')
+  })
+
+  it('recognises the two statuses only the sync writes', () => {
+    expect(parseVolunteerStatus('temporarily_inactive')).toBe('temporarily_inactive')
+    expect(parseVolunteerStatus('left')).toBe('left')
+    expect(volunteerStatusLabel('temporarily_inactive')).toBe('לא פעיל זמנית')
+    expect(volunteerStatusLabel('left')).toBe('עזב')
+  })
+
+  it('hides people who left or are temporarily inactive from maps', () => {
+    expect(isMapVisibleVolunteerStatus('temporarily_inactive')).toBe(false)
+    expect(isMapVisibleVolunteerStatus('left')).toBe(false)
+  })
+
+  it('keeps a sync-only status selectable for the person who has it', () => {
+    expect(volunteerStatusOptionsFor('left').map((option) => option.value)).toContain('left')
+    expect(volunteerStatusOptionsFor('shifts_only')).toBe(VOLUNTEER_STATUS_OPTIONS)
   })
 })

@@ -5,6 +5,8 @@ export type VolunteerStatus =
   | 'personal_vehicle_training'
   | 'shifts_only'
   | 'active_volunteer'
+  | 'temporarily_inactive'
+  | 'left'
 
 export const DEFAULT_VOLUNTEER_STATUS: VolunteerStatus = 'active_volunteer'
 
@@ -15,6 +17,8 @@ export const VOLUNTEER_STATUS_LABELS: Record<VolunteerStatus, string> = {
   personal_vehicle_training: 'חניכה ברכב פרטי',
   shifts_only: 'משמרות בלבד',
   active_volunteer: 'מתנדב פעיל',
+  temporarily_inactive: 'לא פעיל זמנית',
+  left: 'עזב',
 }
 
 export const VOLUNTEER_STATUS_OPTIONS: { value: VolunteerStatus; label: string }[] = [
@@ -26,9 +30,21 @@ export const VOLUNTEER_STATUS_OPTIONS: { value: VolunteerStatus; label: string }
   { value: 'active_volunteer', label: VOLUNTEER_STATUS_LABELS.active_volunteer },
 ]
 
-const VOLUNTEER_STATUS_VALUES = new Set<string>(
-  VOLUNTEER_STATUS_OPTIONS.map((option) => option.value),
-)
+/** Written only by the volunteer-system sync; an admin cannot pick them. */
+const SYNC_ONLY_VOLUNTEER_STATUSES: VolunteerStatus[] = ['temporarily_inactive', 'left']
+
+const VOLUNTEER_STATUS_VALUES = new Set<string>([
+  ...VOLUNTEER_STATUS_OPTIONS.map((option) => option.value),
+  ...SYNC_ONLY_VOLUNTEER_STATUSES,
+])
+
+/** The admin choices, plus the person's current status when only the sync can set it. */
+export function volunteerStatusOptionsFor(
+  current: VolunteerStatus,
+): { value: VolunteerStatus; label: string }[] {
+  if (!SYNC_ONLY_VOLUNTEER_STATUSES.includes(current)) return VOLUNTEER_STATUS_OPTIONS
+  return [...VOLUNTEER_STATUS_OPTIONS, { value: current, label: VOLUNTEER_STATUS_LABELS[current] }]
+}
 
 export function isVolunteerStatus(value: unknown): value is VolunteerStatus {
   return typeof value === 'string' && VOLUNTEER_STATUS_VALUES.has(value)
@@ -46,9 +62,11 @@ const MAP_HIDDEN_VOLUNTEER_STATUSES = new Set<VolunteerStatus>([
   'administration',
   'basic_training',
   'shifts_only',
+  'temporarily_inactive',
+  'left',
 ])
 
-/** Hidden on unit/cockpit maps: מנהלה, חניכה בסיסית, משמרות בלבד. */
+/** Hidden on unit/cockpit maps: מנהלה, חניכה בסיסית, משמרות בלבד, לא פעיל זמנית, עזב. */
 export function isMapVisibleVolunteerStatus(value: unknown): boolean {
   return !MAP_HIDDEN_VOLUNTEER_STATUSES.has(parseVolunteerStatus(value))
 }
