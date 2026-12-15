@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest'
 const repoRoot = resolve(import.meta.dirname, '../..')
 const VALUES_FILE = '20261216090000_volunteer_status_sync_values.sql'
 const SYNC_FILE = '20261216090100_volunteer_system_sync.sql'
+const DELETE_FILE = '20261216090110_delete_account_clears_volunteer_link.sql'
+const DELETE_BASE_FILE = '20261109120000_feedback_card_title.sql'
 const POWERS_FILE = '20261211090100_shift_manager_shift_powers.sql'
 
 function readRepoFile(relativePath: string): string {
@@ -13,6 +15,7 @@ function readRepoFile(relativePath: string): string {
 
 const valuesMigration = readRepoFile(`supabase/migrations/${VALUES_FILE}`).toLowerCase()
 const syncMigration = readRepoFile(`supabase/migrations/${SYNC_FILE}`).toLowerCase()
+const deleteMigration = readRepoFile(`supabase/migrations/${DELETE_FILE}`).toLowerCase()
 const workflow = readRepoFile('.github/workflows/deploy-edge-functions.yml')
 
 function functionBody(name: string): string {
@@ -259,12 +262,12 @@ describe('deploy workflow', () => {
     return workflow.lastIndexOf(file)
   }
 
-  it.each([VALUES_FILE, SYNC_FILE])('lists %s in the path triggers and the apply step', (file) => {
+  it.each([VALUES_FILE, SYNC_FILE, DELETE_FILE])('lists %s in the path triggers and the apply step', (file) => {
     expect(firstIndex(file)).toBeGreaterThanOrEqual(0)
     expect(firstIndex(file)).not.toBe(lastIndex(file))
   })
 
-  it.each([VALUES_FILE, SYNC_FILE])('lists %s before the shift manager powers file in both places', (file) => {
+  it.each([VALUES_FILE, SYNC_FILE, DELETE_FILE])('lists %s before the shift manager powers file in both places', (file) => {
     expect(firstIndex(file)).toBeLessThan(firstIndex(POWERS_FILE))
     expect(lastIndex(file)).toBeLessThan(lastIndex(POWERS_FILE))
   })
@@ -272,5 +275,32 @@ describe('deploy workflow', () => {
   it('applies the status values before the sync migration', () => {
     expect(firstIndex(VALUES_FILE)).toBeLessThan(firstIndex(SYNC_FILE))
     expect(lastIndex(VALUES_FILE)).toBeLessThan(lastIndex(SYNC_FILE))
+  })
+
+  it('applies the account deletion fix after the sync migration and the older deletion file', () => {
+    expect(firstIndex(DELETE_FILE)).toBeGreaterThan(firstIndex(SYNC_FILE))
+    expect(lastIndex(DELETE_FILE)).toBeGreaterThan(lastIndex(SYNC_FILE))
+    expect(firstIndex(DELETE_FILE)).toBeGreaterThan(firstIndex(DELETE_BASE_FILE))
+    expect(lastIndex(DELETE_FILE)).toBeGreaterThan(lastIndex(DELETE_BASE_FILE))
+  })
+})
+
+describe('account deletion', () => {
+  const anonymise = deleteMigration.slice(
+    deleteMigration.indexOf('update public.profiles set'),
+    deleteMigration.indexOf('where id = p_user_id;', deleteMigration.indexOf('update public.profiles set')),
+  )
+
+  it.each([
+    'volunteer_system_callsign',
+    'volunteer_system_synced_at',
+    'availability_override_at',
+    'availability_override_absence_ids',
+  ])('clears %s on the anonymised profile', (column) => {
+    expect(anonymise).toMatch(new RegExp(`${column}\\s*=\\s*null`))
+  })
+
+  it('stays service role only', () => {
+    expect(deleteMigration).toContain('grant execute on function public.delete_user_account(uuid) to service_role')
   })
 })
