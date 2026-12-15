@@ -29,16 +29,20 @@ function statementContaining(marker: string): string {
 }
 
 describe('status values migration', () => {
-  it.each(['temporarily_inactive', 'left'])('adds %s only if missing', (value) => {
-    expect(valuesMigration).toContain(`add value if not exists '${value}'`)
+  it('adds temporarily_inactive only if missing', () => {
+    expect(valuesMigration).toContain("add value if not exists 'temporarily_inactive'")
   })
 
-  it('does not use the new values or create tables in the same file', () => {
+  it('does not add a left status', () => {
+    expect(valuesMigration).not.toMatch(/'left'/)
+  })
+
+  it('does not use the new value or create tables in the same file', () => {
     expect(valuesMigration).not.toContain('create table')
     expect(valuesMigration).not.toContain('create or replace function')
     const linesUsingNewValues = valuesMigration
       .split('\n')
-      .filter((line) => /'(temporarily_inactive|left)'/.test(line))
+      .filter((line) => /'temporarily_inactive'/.test(line))
     for (const line of linesUsingNewValues) {
       expect(line).toContain('add value if not exists')
     }

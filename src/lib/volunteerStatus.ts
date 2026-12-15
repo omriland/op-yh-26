@@ -6,7 +6,6 @@ export type VolunteerStatus =
   | 'shifts_only'
   | 'active_volunteer'
   | 'temporarily_inactive'
-  | 'left'
 
 export const DEFAULT_VOLUNTEER_STATUS: VolunteerStatus = 'active_volunteer'
 
@@ -18,7 +17,6 @@ export const VOLUNTEER_STATUS_LABELS: Record<VolunteerStatus, string> = {
   shifts_only: 'משמרות בלבד',
   active_volunteer: 'מתנדב פעיל',
   temporarily_inactive: 'לא פעיל זמנית',
-  left: 'עזב',
 }
 
 export const VOLUNTEER_STATUS_OPTIONS: { value: VolunteerStatus; label: string }[] = [
@@ -31,7 +29,7 @@ export const VOLUNTEER_STATUS_OPTIONS: { value: VolunteerStatus; label: string }
 ]
 
 /** Written only by the volunteer-system sync; an admin cannot pick them. */
-const SYNC_ONLY_VOLUNTEER_STATUSES: VolunteerStatus[] = ['temporarily_inactive', 'left']
+const SYNC_ONLY_VOLUNTEER_STATUSES: VolunteerStatus[] = ['temporarily_inactive']
 
 const VOLUNTEER_STATUS_VALUES = new Set<string>([
   ...VOLUNTEER_STATUS_OPTIONS.map((option) => option.value),
@@ -63,10 +61,9 @@ const MAP_HIDDEN_VOLUNTEER_STATUSES = new Set<VolunteerStatus>([
   'basic_training',
   'shifts_only',
   'temporarily_inactive',
-  'left',
 ])
 
-/** Hidden on unit/cockpit maps: מנהלה, חניכה בסיסית, משמרות בלבד, לא פעיל זמנית, עזב. */
+/** Hidden on unit/cockpit maps: מנהלה, חניכה בסיסית, משמרות בלבד, לא פעיל זמנית. */
 export function isMapVisibleVolunteerStatus(value: unknown): boolean {
   return !MAP_HIDDEN_VOLUNTEER_STATUSES.has(parseVolunteerStatus(value))
 }
