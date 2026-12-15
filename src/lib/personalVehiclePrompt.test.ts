@@ -19,7 +19,6 @@ describe('needsPersonalVehiclePrompt', () => {
     expect(needsPersonalVehiclePrompt('phone_training', 0)).toBe(false)
     expect(needsPersonalVehiclePrompt('basic_training', 0)).toBe(false)
     expect(needsPersonalVehiclePrompt('temporarily_inactive', 0)).toBe(false)
-    expect(needsPersonalVehiclePrompt('left', 0)).toBe(false)
     expect(needsPersonalVehiclePrompt(null, 0)).toBe(false)
   })
 })

@@ -24,7 +24,6 @@ const shiftsOnly = person({ id: 'shifts', volunteerStatus: 'shifts_only' })
 const basic = person({ id: 'basic', volunteerStatus: 'basic_training' })
 const admin = person({ id: 'admin', volunteerStatus: 'administration' })
 const paused = person({ id: 'paused', volunteerStatus: 'temporarily_inactive' })
-const gone = person({ id: 'gone', volunteerStatus: 'left' })
 const roster = [driver, phoneTrainee, carTrainee, noCar, shiftsOnly, basic, admin]
 
 const ids = (people: AssignableUser[]) => people.map((row) => row.id)
@@ -88,16 +87,14 @@ describe('pickerCandidates', () => {
   })
 })
 
-describe('statuses written by the volunteer sync', () => {
-  it('are not vehicle responders even with a vehicle', () => {
+describe('the status written by the volunteer sync', () => {
+  it('is not a vehicle responder even with a vehicle', () => {
     expect(canBeVehicleResponder(paused)).toBe(false)
-    expect(canBeVehicleResponder(gone)).toBe(false)
   })
 
-  it('are left out of the picker, before and after a vehicle responder joined', () => {
-    const withSyncOnly = [...roster, paused, gone]
+  it('is left out of the picker, before and after a vehicle responder joined', () => {
+    const withSyncOnly = [...roster, paused]
     expect(ids(pickerCandidates([], withSyncOnly))).toEqual(['driver', 'phone', 'car'])
     expect(ids(pickerCandidates([assigned('driver', true)], withSyncOnly))).not.toContain('paused')
-    expect(ids(pickerCandidates([assigned('driver', true)], withSyncOnly))).not.toContain('gone')
   })
 })

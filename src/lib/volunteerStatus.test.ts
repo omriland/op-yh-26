@@ -86,17 +86,15 @@ describe('volunteerStatus', () => {
     expect(volunteerStatusOptionsFor('shifts_only')).toBe(VOLUNTEER_STATUS_OPTIONS)
   })
 
-  it('does not let people who left or are temporarily inactive be assigned to events', () => {
+  it('does not let temporarily inactive people be assigned to events', () => {
     expect(isAssignableVolunteerStatus('temporarily_inactive')).toBe(false)
-    expect(isAssignableVolunteerStatus('left')).toBe(false)
     expect(isAssignableVolunteerStatus('active_volunteer')).toBe(true)
     expect(isAssignableVolunteerStatus('basic_training')).toBe(true)
     expect(isAssignableVolunteerStatus('administration')).toBe(true)
   })
 
-  it('never offers the two sync-only values as an admin choice', () => {
+  it('never offers the sync-only value as an admin choice', () => {
     const offered = VOLUNTEER_STATUS_OPTIONS.map((option) => option.value)
     expect(offered).not.toContain('temporarily_inactive')
-    expect(offered).not.toContain('left')
   })
 })
