@@ -62,6 +62,7 @@ on:
       - "supabase/migrations/20261216090000_volunteer_status_sync_values.sql"
       - "supabase/migrations/20261216090100_volunteer_system_sync.sql"
       - "supabase/migrations/20261216090110_delete_account_clears_volunteer_link.sql"
+      - "supabase/migrations/20261216090200_volunteer_sync_cron.sql"
       - "supabase/migrations/20261211090100_shift_manager_shift_powers.sql"
       - "supabase/migrations/20261214120000_lead_self_assign_responder.sql"
       - "supabase/migrations/20261202150000_delete_empty_shift_event_on_shift.sql"
@@ -534,6 +535,14 @@ jobs:
         run: |
           supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
             -f supabase/migrations/20261216090110_delete_account_clears_volunteer_link.sql
+      - name: Apply volunteer sync schedule
+        # Needs the sync tables and the volunteer-sync function. Runs before the shift powers step, which stays last.
+        if: ${{ !cancelled() && steps.creds.outputs.present == 'true' }}
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
+            -f supabase/migrations/20261216090200_volunteer_sync_cron.sql
       - name: Apply shift manager shift powers
         # Must stay the LAST migration step. It recreates six functions with the
         # shift-manager gate, and the replays above put older bodies of three of them
@@ -558,7 +567,7 @@ jobs:
           # responder-fill load/save use the fill token, not a user JWT. Gateway
           # verify_jwt turns a stale "remember me" session into a fake expired link.
           # plate-lookup is called from the browser without a user JWT.
-          for fn in partner-auth responder-api responder-track ios-enroll plate-lookup responder-fill; do
+          for fn in partner-auth responder-api responder-track ios-enroll plate-lookup responder-fill volunteer-sync; do
             echo "Deploying $fn (--no-verify-jwt)"
             supabase functions deploy "$fn" --project-ref rtvizpsfvtjowbimugns --no-verify-jwt
           done
