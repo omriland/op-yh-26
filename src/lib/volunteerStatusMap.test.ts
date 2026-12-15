@@ -8,13 +8,13 @@ describe('mapOutsideStatus', () => {
     ['חניכה טלפונית', 'phone_training'],
     ['חניכה ברכב פרטי', 'personal_vehicle_training'],
     ['לא פעיל זמנית', 'temporarily_inactive'],
-    ['עזב/פרש', 'left'],
   ])('maps %s to %s', (outside, expected) => {
     expect(mapOutsideStatus(outside, false)).toEqual({ kind: 'set', status: expected })
   })
 
-  it('marks טכני as technical, never set', () => {
-    expect(mapOutsideStatus('טכני', false)).toEqual({ kind: 'technical' })
+  it.each(['טכני', 'עזב/פרש'])('marks %s as ignored, never set', (outside) => {
+    expect(mapOutsideStatus(outside, false)).toEqual({ kind: 'ignored' })
+    expect(mapOutsideStatus(outside, true)).toEqual({ kind: 'ignored' })
   })
 
   it('gives shifts_only for עצמאי with the shifts_only flag', () => {
@@ -29,9 +29,8 @@ describe('mapOutsideStatus', () => {
     expect(mapOutsideStatus(outside, true)).toEqual({ kind: 'set', status: expected })
   })
 
-  it('does not apply shifts_only to inactive or left', () => {
+  it('does not apply shifts_only to inactive', () => {
     expect(mapOutsideStatus('לא פעיל זמנית', true)).toEqual({ kind: 'set', status: 'temporarily_inactive' })
-    expect(mapOutsideStatus('עזב/פרש', true)).toEqual({ kind: 'set', status: 'left' })
   })
 
   it('returns keep and the value for an unknown status, not active_volunteer', () => {

@@ -1,9 +1,10 @@
 export type OutsideStatusResult =
   | { kind: "set"; status: string }
-  | { kind: "technical" }
+  | { kind: "ignored" }
   | { kind: "keep"; unknownValue: string };
 
-const TECHNICAL_STATUS = "טכני";
+/** Records the sync skips: not linked, no status change, no availability change. */
+const IGNORED_STATUSES = new Set(["טכני", "עזב/פרש"]);
 const INDEPENDENT_STATUS = "עצמאי";
 
 const FIXED_STATUS_MAP: Record<string, string> = {
@@ -11,7 +12,6 @@ const FIXED_STATUS_MAP: Record<string, string> = {
   "חניכה טלפונית": "phone_training",
   "חניכה ברכב פרטי": "personal_vehicle_training",
   "לא פעיל זמנית": "temporarily_inactive",
-  "עזב/פרש": "left",
 };
 
 /**
@@ -20,7 +20,7 @@ const FIXED_STATUS_MAP: Record<string, string> = {
  */
 export function mapOutsideStatus(outsideStatus: string, shiftsOnly: boolean): OutsideStatusResult {
   const status = outsideStatus.trim();
-  if (status === TECHNICAL_STATUS) return { kind: "technical" };
+  if (IGNORED_STATUSES.has(status)) return { kind: "ignored" };
   if (status === INDEPENDENT_STATUS) {
     return { kind: "set", status: shiftsOnly ? "shifts_only" : "active_volunteer" };
   }

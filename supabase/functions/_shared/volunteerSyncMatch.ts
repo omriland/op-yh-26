@@ -30,7 +30,7 @@ export type ProfileMatch<V extends MatchVolunteer> = {
 export type MatchResult<V extends MatchVolunteer> = {
   matches: ProfileMatch<V>[];
   ambiguous: { callsign: string }[];
-  technical: { callsign: string }[];
+  ignored: { callsign: string }[];
   missingLinked: { profileId: string; callsign: string }[];
 };
 
@@ -160,8 +160,8 @@ export function matchProfiles<V extends MatchVolunteer>(
   profiles: MatchProfile[],
 ): MatchResult<V> {
   const matchable = profiles.filter((profile) => profile.deletedAt === null && !profile.isAppReviewDemo);
-  const technical = volunteers.filter((volunteer) => mapOutsideStatus(volunteer.status, false).kind === "technical");
-  const regular = volunteers.filter((volunteer) => !technical.includes(volunteer));
+  const ignored = volunteers.filter((volunteer) => mapOutsideStatus(volunteer.status, false).kind === "ignored");
+  const regular = volunteers.filter((volunteer) => !ignored.includes(volunteer));
   const listedCallsigns = new Set(volunteers.map((volunteer) => normalizeCallsign(volunteer.callsign)));
 
   const ambiguousCallsigns = new Set<string>();
@@ -171,7 +171,7 @@ export function matchProfiles<V extends MatchVolunteer>(
   return {
     matches,
     ambiguous: [...ambiguousCallsigns].map((callsign) => ({ callsign })),
-    technical: technical.map((volunteer) => ({ callsign: volunteer.callsign })),
+    ignored: ignored.map((volunteer) => ({ callsign: volunteer.callsign })),
     missingLinked: findMissingLinked(matchable, matches, resolutions, ambiguousCallsigns),
   };
 }

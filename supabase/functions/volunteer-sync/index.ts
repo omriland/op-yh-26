@@ -286,7 +286,7 @@ async function runGood(admin: SupabaseClient, start: RunStart, apiKey: string | 
   const { plan, skippedVolunteers } = await fetchAndPlan(admin, start, apiKey);
   const applied = await applyPlan(admin, start.runId, plan);
   const outcome = start.mode === "live" ? "applied" : "reported";
-  return { outcome, counts: { ...applied, skippedVolunteers }, unknownStatuses: plan.unknownStatuses };
+  return { outcome, counts: { ...applied, skippedVolunteers, ignoredVolunteers: plan.notes.ignored.length }, unknownStatuses: plan.unknownStatuses };
 }
 
 async function runFailed(admin: SupabaseClient, start: RunStart, error: unknown): Promise<RunResult> {

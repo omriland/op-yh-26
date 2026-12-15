@@ -112,11 +112,18 @@ describe('matchProfiles', () => {
     expect(result.matches[0].phoneMismatch).toBe(false)
   })
 
-  it('never matches a טכני record', () => {
-    const technical = fakeVolunteer({ callsign: '998', status: 'טכני' })
-    const result = matchProfiles([technical], [fakeProfile({ callsign: '998' })])
+  it.each(['טכני', 'עזב/פרש'])('never matches a %s record', (status) => {
+    const ignored = fakeVolunteer({ callsign: '998', status })
+    const result = matchProfiles([ignored], [fakeProfile({ callsign: '998' })])
     expect(result.matches).toEqual([])
-    expect(result.technical.map((entry) => entry.callsign)).toEqual(['998'])
+    expect(result.ignored.map((entry) => entry.callsign)).toEqual(['998'])
+  })
+
+  it('lists a linked profile whose record is now עזב/פרש as missing, with no match', () => {
+    const linked = fakeProfile({ id: 'p1', callsign: '489', volunteerSystemCallsign: '489' })
+    const result = matchProfiles([fakeVolunteer({ callsign: '489', status: 'עזב/פרש' })], [linked])
+    expect(result.matches).toEqual([])
+    expect(result.missingLinked).toEqual([{ profileId: 'p1', callsign: '489' }])
   })
 
   it('lists a link whose outside record disappeared, and keeps no match for it', () => {

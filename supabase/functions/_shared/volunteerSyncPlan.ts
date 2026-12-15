@@ -45,7 +45,7 @@ export type SyncPlan = {
   counts: { volunteers: number; absences: number };
   notes: {
     ambiguous: string[];
-    technical: string[];
+    ignored: string[];
     missingLinked: string[];
     phoneMismatch: string[];
   };
@@ -77,7 +77,7 @@ function planStatus(
 ): { entry: StatusEntry | null; unknownValue: string | null } {
   const mapped = mapOutsideStatus(match.volunteer.status, match.volunteer.shiftsOnly);
   if (mapped.kind === "keep") return { entry: null, unknownValue: mapped.unknownValue };
-  if (mapped.kind === "technical" || mapped.status === profile.volunteerStatus) {
+  if (mapped.kind === "ignored" || mapped.status === profile.volunteerStatus) {
     return { entry: null, unknownValue: null };
   }
   const entry = {
@@ -144,7 +144,7 @@ export function buildSyncPlan(input: SyncPlanInput): SyncPlan {
     counts: { volunteers: input.volunteers.length, absences: input.absences.length },
     notes: {
       ambiguous: matched.ambiguous.map((entry) => entry.callsign),
-      technical: matched.technical.map((entry) => entry.callsign),
+      ignored: matched.ignored.map((entry) => entry.callsign),
       missingLinked: matched.missingLinked.map((entry) => entry.callsign),
       phoneMismatch: matched.matches.filter((match) => match.phoneMismatch).map((match) => match.volunteer.callsign),
     },

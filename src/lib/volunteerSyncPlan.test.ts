@@ -92,7 +92,7 @@ describe('buildSyncPlan: links and statuses', () => {
 
   it('carries status entries only for linked or newly linked profiles', () => {
     const plan = planFor({
-      volunteers: [fakeVolunteer('A1', { status: 'עזב/פרש' })],
+      volunteers: [fakeVolunteer('A1', { status: 'חניכה בסיסית' })],
       profiles: [
         fakeProfile('p1', 'A1'),
         fakeProfile('stranger', 'Q9', { volunteerSystemCallsign: null, volunteerStatus: 'basic_training' }),
@@ -112,13 +112,29 @@ describe('buildSyncPlan: links and statuses', () => {
     expect(after.links).toEqual([{ profile_id: 'new', callsign: 'A77' }])
   })
 
-  it('does not link a profile for a technical record', () => {
+  it.each(['טכני', 'עזב/פרש'])('does not link a profile for a %s record', (status) => {
     const plan = planFor({
-      volunteers: [fakeVolunteer('998', { status: 'טכני' })],
+      volunteers: [fakeVolunteer('998', { status })],
       profiles: [fakeProfile('p1', '998', { volunteerSystemCallsign: null })],
+      absences: [fakeAbsence('1', '998', '2026-12-10', '2026-12-20')],
     })
     expect(plan.links).toEqual([])
     expect(plan.statuses).toEqual([])
+    expect(plan.availability).toEqual([])
+    expect(plan.notes.ignored).toEqual(['998'])
+  })
+
+  it('leaves a linked profile alone once its outside status becomes עזב/פרש', () => {
+    const plan = planFor({
+      volunteers: [fakeVolunteer('489', { status: 'עזב/פרש' })],
+      profiles: [fakeProfile('p1', '489', { volunteerStatus: 'basic_training' })],
+      absences: [fakeAbsence('1', '489', '2026-12-10', '2026-12-20')],
+    })
+    expect(plan.links).toEqual([])
+    expect(plan.statuses).toEqual([])
+    expect(plan.availability).toEqual([])
+    expect(plan.notes.ignored).toEqual(['489'])
+    expect(plan.notes.missingLinked).toEqual(['489'])
   })
 
   it('links neither profile when two outside records resolve to one profile', () => {
