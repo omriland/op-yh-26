@@ -34,7 +34,7 @@ Before declaring any screen done, verify:
 - [ ] **RTL audit** — rendered with `dir="rtl"`; no physical left/right properties; directional icons mirrored per `05-rtl-language.md`
 - [ ] **Both-themes audit** — components used render correctly in the theme context this screen declares (see its `screens/*.md` file)
 - [ ] **Contrast audit** — all text/UI meets the minimums in `08-accessibility.md`; `node scripts/contrast-check.mjs` passes if any color was touched
-- [ ] **Font audit** — all three families verified loaded via `document.fonts.check(...)` per `03-typography.md`; full fallback stacks used, never bare family names
+- [ ] **Font audit** — all three families verified loaded via `document.fonts.check(...)` per `03-typography.md` (plus `document.fonts.check('16px "Yahpaz Digits"', '0')`: digits render in JetBrains Mono); full fallback stacks used, never bare family names
 - [ ] **States audit** — loading, empty, and error states implemented with the exact Hebrew copy pattern from the screen blueprint
 - [ ] **Touch audit** — every tap target ≥ 44×44 px on mobile
 - [ ] **Numeric audit** — plates, odometers, kilometers, IDs use the mono numeric style from `03-typography.md`

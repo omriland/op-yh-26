@@ -21,15 +21,17 @@
 
 ```css
 :root {
-  --font-display: "IBM Plex Sans Hebrew", "Heebo", "Segoe UI", "Arial Hebrew", "Noto Sans Hebrew", sans-serif;
-  --font-ui: "IBM Plex Sans Hebrew", "Heebo", "Segoe UI", "Arial Hebrew", "Noto Sans Hebrew", sans-serif;
+  --font-display: "Yahpaz Digits", "IBM Plex Sans Hebrew", "Heebo", "Segoe UI", "Arial Hebrew", "Noto Sans Hebrew", sans-serif;
+  --font-ui: "Yahpaz Digits", "IBM Plex Sans Hebrew", "Heebo", "Segoe UI", "Arial Hebrew", "Noto Sans Hebrew", sans-serif;
   --font-brand: "Suez One", "Frank Ruhl Libre", "Times New Roman", "Noto Serif Hebrew", serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --font-mono: "Yahpaz Digits", "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
 }
 ```
 
 **Verification is mandatory before declaring a screen done:** in the browser console run
 `document.fonts.check('16px "IBM Plex Sans Hebrew"')`, `document.fonts.check('16px "IBM Plex Mono"')`, and `document.fonts.check('16px "Suez One"')` — all must return `true` with Hebrew content rendered on screen. If the app must work without network access to Google Fonts (CSP, offline), self-host the same families/weights instead of the `<link>`.
+
+**Digits everywhere render in JetBrains Mono** (decided by Omri on 18 Dec 2026). The `'Yahpaz Digits'` face is JetBrains Mono, self-hosted at `/fonts/jetbrains-mono-latin-variable.woff2` and limited to the digits 0-9 by `unicode-range: U+0030-0039`. It comes first in `--font-display`, `--font-ui` and `--font-mono`, so every digit uses it and all other characters (Hebrew, Latin letters, punctuation) stay in the families below. `--font-brand` (Suez One) is unchanged. Check it with `document.fonts.check('16px "Yahpaz Digits"', '0')`. The stacks above must match `src/styles/tokens.css`. Separators inside numbers (`:` `.` `,` `/` `-` `%`) deliberately stay in the text font, because widening the range would also change the punctuation of every Hebrew sentence. Monospace digits are wider than Plex digits, so check number-dense chips, badges and counters at 360 px when changing them.
 
 **IBM Plex Mono contains no Hebrew glyphs.** It is used ONLY for digits, Latin, and punctuation (plates, odometers, IDs, timestamps). Never set Hebrew text in `--font-mono` — it would fall back mid-word and look broken.
 
