@@ -47,3 +47,14 @@
   font-weight: 500;
   src: url('/fonts/ibm-plex-mono-latin-500-normal.woff2') format('woff2');
 }
+
+/* Digits 0-9 only, in JetBrains Mono (OFL 1.1, https://github.com/JetBrains/JetBrainsMono).
+   Every other character falls through to the next family in the stack. */
+@font-face {
+  font-family: 'Yahpaz Digits';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  src: url('/fonts/jetbrains-mono-latin-variable.woff2') format('woff2');
+  unicode-range: U+0030-0039;
+}
