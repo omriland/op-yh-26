@@ -1,11 +1,14 @@
 import {
   EVENT_MEDIA_BAD_TYPE,
   EVENT_MEDIA_COMPRESS_FAIL,
+  EVENT_MEDIA_DECODE_FAIL,
   EVENT_MEDIA_HEIC_FAIL,
-  EVENT_MEDIA_TOO_LARGE,
+  EVENT_MEDIA_ORIGINAL_TOO_LARGE,
 } from './eventMedia'
+import { isHeicFile } from './heicImage'
+import { type JpegInfo, orientedSize, readJpegInfoFromBlob } from './jpegHeader'
 
-export const EVENT_MEDIA_MAX_ORIGINAL_BYTES = 20 * 1024 * 1024
+export const EVENT_MEDIA_MAX_ORIGINAL_BYTES = 30 * 1024 * 1024
 export const EVENT_MEDIA_MAX_OUTPUT_BYTES = Math.floor(1.5 * 1024 * 1024)
 export const EVENT_MEDIA_MAX_LONG_EDGE = 1600
 export const EVENT_MEDIA_TARGET_BYTES = 700 * 1024
@@ -13,12 +16,13 @@ export const EVENT_MEDIA_QUALITY_STEPS = [0.72, 0.6, 0.5] as const
 
 export type CompressOk = { ok: true; blob: Blob; width: number; height: number }
 export type CompressFail = { ok: false; error: string }
-export type ImageBitmapLike = { width: number; height: number }
+export type ImageBitmapLike = { width: number; height: number; close?: () => void }
+export type DecodeSize = { width: number; height: number }
 
 export function rejectOriginalFile(file: Pick<File, 'type' | 'size'>): string | null {
   if (!file.size) return EVENT_MEDIA_BAD_TYPE
   if (!file.type.startsWith('image/')) return EVENT_MEDIA_BAD_TYPE
-  if (file.size > EVENT_MEDIA_MAX_ORIGINAL_BYTES) return EVENT_MEDIA_TOO_LARGE
+  if (file.size > EVENT_MEDIA_MAX_ORIGINAL_BYTES) return EVENT_MEDIA_ORIGINAL_TOO_LARGE
   return null
 }
 
@@ -41,8 +45,47 @@ export function nextJpegQuality(byteSize: number, qualityIndex: number): number 
   return EVENT_MEDIA_QUALITY_STEPS[qualityIndex + 1] ?? null
 }
 
-async function defaultDecode(blob: Blob): Promise<ImageBitmapLike> {
-  return createImageBitmap(blob)
+/** With `scaleTo` the browser opens the photo already small, never holding the full picture. */
+async function defaultDecode(blob: Blob, scaleTo?: DecodeSize): Promise<ImageBitmapLike> {
+  if (!scaleTo) return createImageBitmap(blob)
+  return createImageBitmap(blob, {
+    resizeWidth: scaleTo.width,
+    resizeHeight: scaleTo.height,
+    resizeQuality: 'medium',
+  })
+}
+
+async function readSizeSafely(
+  blob: Blob,
+  readSize: (blob: Blob) => Promise<JpegInfo | null>,
+): Promise<JpegInfo | null> {
+  try {
+    return await readSize(blob)
+  } catch {
+    return null
+  }
+}
+
+/** The size to open at, or undefined when the photo is unknown or already small enough. */
+function shrunkOpenSize(info: JpegInfo | null): DecodeSize | undefined {
+  if (!info) return undefined
+  const shown = orientedSize(info)
+  const target = targetDimensions(shown.width, shown.height)
+  const smaller = target.width < shown.width || target.height < shown.height
+  return smaller ? target : undefined
+}
+
+async function openPhoto(
+  file: Blob,
+  decode: (blob: Blob, scaleTo?: DecodeSize) => Promise<ImageBitmapLike>,
+  scaleTo: DecodeSize | undefined,
+): Promise<ImageBitmapLike> {
+  if (!scaleTo) return decode(file)
+  try {
+    return await decode(file, scaleTo)
+  } catch {
+    return decode(file)
+  }
 }
 
 async function defaultEncode(
@@ -70,7 +113,10 @@ async function defaultEncode(
 export async function compressEventImage(
   file: File,
   deps: {
-    decode?: (blob: Blob) => Promise<ImageBitmapLike>
+    decode?: (blob: Blob, scaleTo?: DecodeSize) => Promise<ImageBitmapLike>
+    readSize?: (blob: Blob) => Promise<JpegInfo | null>
+    /** Size of the photo as the person picked it, when `file` is a converted copy of it. */
+    pickedBytes?: number
     encode?: (
       image: ImageBitmapLike,
       width: number,
@@ -79,17 +125,21 @@ export async function compressEventImage(
     ) => Promise<Blob>
   } = {},
 ): Promise<CompressOk | CompressFail> {
-  const rejected = rejectOriginalFile(file)
+  const rejected = rejectOriginalFile({
+    type: file.type,
+    size: deps.pickedBytes ?? file.size,
+  })
   if (rejected) return { ok: false, error: rejected }
 
   const decode = deps.decode ?? defaultDecode
   const encode = deps.encode ?? defaultEncode
 
+  const info = await readSizeSafely(file, deps.readSize ?? readJpegInfoFromBlob)
   let image: ImageBitmapLike
   try {
-    image = await decode(file)
+    image = await openPhoto(file, decode, shrunkOpenSize(info))
   } catch {
-    return { ok: false, error: EVENT_MEDIA_HEIC_FAIL }
+    return { ok: false, error: isHeicFile(file) ? EVENT_MEDIA_HEIC_FAIL : EVENT_MEDIA_DECODE_FAIL }
   }
 
   const size = targetDimensions(image.width, image.height)
@@ -106,6 +156,8 @@ export async function compressEventImage(
     }
   } catch {
     return { ok: false, error: EVENT_MEDIA_COMPRESS_FAIL }
+  } finally {
+    image.close?.()
   }
 
   if (!blob || blob.size > EVENT_MEDIA_MAX_OUTPUT_BYTES) {

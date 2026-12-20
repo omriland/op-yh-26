@@ -232,7 +232,7 @@ describe('prepareEnrichmentImage', () => {
     const compress = vi.fn().mockResolvedValue({ ok: true, blob: out, width: 1, height: 1 })
     const result = await prepareEnrichmentImage(heic, { convertHeic, compress })
     expect(convertHeic).toHaveBeenCalledWith(heic)
-    expect(compress).toHaveBeenCalledWith(converted)
+    expect(compress).toHaveBeenCalledWith(converted, { pickedBytes: heic.size })
     expect(result).toEqual({ ok: true, blob: out })
   })
 

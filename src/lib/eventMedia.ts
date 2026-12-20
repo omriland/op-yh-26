@@ -9,6 +9,9 @@ export const EVENT_MEDIA_CAP_ERROR = 'ניתן לצרף עד 20 תמונות ו�
 export const EVENT_MEDIA_CAPTION_ERROR = 'התיאור קצר עד 200 תווים.'
 export const EVENT_MEDIA_BAD_TYPE = 'לא ניתן להעלות קובץ זה. בחרו תמונה או סרטון.'
 export const EVENT_MEDIA_TOO_LARGE = 'הקובץ גדול מדי. בחרו תמונה אחרת.'
+export const EVENT_MEDIA_ORIGINAL_TOO_LARGE = 'הקובץ גדול מדי. ניתן לצרף תמונה עד 30MB.'
+export const EVENT_MEDIA_DECODE_FAIL =
+  'התמונה גדולה מדי לפתיחה במכשיר הזה. בחרו תמונה קטנה יותר או צלמו ברזולוציה נמוכה יותר.'
 export const EVENT_MEDIA_COMPRESS_FAIL = 'לא הצלחנו לדחוס את התמונה. נסו תמונה אחרת.'
 export const EVENT_MEDIA_HEIC_FAIL =
   'לא הצלחנו לקרוא את התמונה. שמרו כ-JPEG או PNG ונסו שוב.'

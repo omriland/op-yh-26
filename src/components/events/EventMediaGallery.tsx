@@ -124,6 +124,8 @@ type MediaDraft = {
   uploading: boolean
   /** HEIC photo still being converted to JPEG; no preview yet. */
   preparing?: boolean
+  /** Size of the HEIC file as picked; `file` becomes a larger JPEG copy after conversion. */
+  pickedBytes?: number
   error?: string
 }
 
@@ -461,7 +463,7 @@ export function EventMediaGallery({
       }
       payload = { blob: draft.file, mimeType: draft.file.type, width: null, height: null }
     } else {
-      const compressed = await compressEventImage(draft.file)
+      const compressed = await compressEventImage(draft.file, { pickedBytes: draft.pickedBytes })
       if (!compressed.ok) {
         patchDraft(key, { uploading: false, error: compressed.error })
         return
@@ -570,6 +572,7 @@ export function EventMediaGallery({
         caption: '',
         uploading: false,
         preparing: heic,
+        pickedBytes: heic ? file.size : undefined,
       }
     })
     setDrafts((current) => [...current, ...next])
