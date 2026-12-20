@@ -4,6 +4,7 @@ import {
   EVENT_MEDIA_MAX_ORIGINAL_PIXELS,
   canPreviewOriginal,
   compressEventImage,
+  rejectOriginalFile,
 } from '../../lib/compressEventImage'
 import { heicHasTooManyPixels, heicToJpegFile, isHeicFile } from '../../lib/heicImage'
 import { readJpegInfoFromBlob, type JpegInfo } from '../../lib/jpegHeader'
@@ -299,6 +300,7 @@ export function EventMediaGallery({
   const draftsRef = useRef(drafts)
   draftsRef.current = drafts
   const [heavyWork] = useState(createOneAtATime)
+  const mountedRef = useRef(true)
   const [linkTarget, setLinkTarget] = useState<EventMedia | null>(null)
   const [linkSubject, setLinkSubject] = useState<PhotoSubject>(PHOTO_UNASSIGNED)
   const [linkError, setLinkError] = useState<string | undefined>()
@@ -438,7 +440,9 @@ export function EventMediaGallery({
   }, [dropUnfinishedTick])
 
   useEffect(() => {
+    mountedRef.current = true
     return () => {
+      mountedRef.current = false
       drafts.forEach((draft) => URL.revokeObjectURL(draft.previewUrl))
     }
     // Only on unmount.
@@ -607,7 +611,7 @@ export function EventMediaGallery({
     } catch {
       info = null
     }
-    if (!draftsRef.current.some((row) => row.key === key)) return
+    if (!mountedRef.current || !draftsRef.current.some((row) => row.key === key)) return
     if (canPreviewOriginal(info)) {
       patchDraft(key, { ...patch, preparing: false, previewUrl: URL.createObjectURL(file) })
       return
@@ -618,6 +622,11 @@ export function EventMediaGallery({
   /** One HEIC at a time: the converter holds the whole picture in memory. */
   function prepareHeicDraft(key: string, file: File): Promise<void> {
     return heavyWork(async () => {
+      const refused = rejectOriginalFile({ type: file.type, size: file.size, name: file.name })
+      if (refused) {
+        patchDraft(key, { preparing: false, error: refused })
+        return
+      }
       if (await heicHasTooManyPixels(file, EVENT_MEDIA_MAX_ORIGINAL_PIXELS)) {
         patchDraft(key, { preparing: false, error: EVENT_MEDIA_DECODE_FAIL })
         return
