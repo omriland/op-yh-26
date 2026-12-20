@@ -66,7 +66,7 @@ export function ShiftReopenPanel({ shift, reopenedUntil, onChanged }: ShiftReope
     born_events: bornEvents,
   })
   const open = reopenWindowOpen(reopenedUntil, now)
-  const offer = canOfferShiftReopen(roles, logStatus)
+  const offer = canOfferShiftReopen(roles, logStatus, open)
   const mayEnd = canEndShiftReopen(roles, reopenedUntil, now)
   const dialogEvents = reopenDialogEvents(bornEvents)
   const dayCount = Number(days)

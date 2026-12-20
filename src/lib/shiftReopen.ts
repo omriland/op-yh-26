@@ -31,9 +31,17 @@ export function shiftReopenLine(reopenedUntil: string): string {
   return `המשמרת נפתחה לתיעוד עד ${formatDateTime(reopenedUntil)}`
 }
 
-/** Only the super admin, and only on a shift whose stamp is נסגרה (finished). */
-export function canOfferShiftReopen(roles: readonly AppRole[], logStatus: ShiftStatus): boolean {
-  return roles.includes('super_admin') && logStatus === 'closed'
+/**
+ * Only the super admin, and only on a shift whose stamp is נסגרה (finished). While a window is
+ * still open the button stays, so a second press can change the days: reopening an event moves
+ * the stamp off נסגרה, and the database accepts that second press.
+ */
+export function canOfferShiftReopen(
+  roles: readonly AppRole[],
+  logStatus: ShiftStatus,
+  windowOpen = false,
+): boolean {
+  return roles.includes('super_admin') && (logStatus === 'closed' || windowOpen)
 }
 
 /** Ending a window early is offered to the super admin while it is open. */

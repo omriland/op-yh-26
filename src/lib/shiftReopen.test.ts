@@ -257,6 +257,12 @@ describe('canOfferShiftReopen and canEndShiftReopen', () => {
     expect(canOfferShiftReopen(['super_admin'], 'in_progress')).toBe(false)
   })
 
+  it('keeps it for a second press while the window is open, after an event was reopened', () => {
+    expect(canOfferShiftReopen(['super_admin'], 'draft', true)).toBe(true)
+    expect(canOfferShiftReopen(['admin'], 'draft', true)).toBe(false)
+    expect(canOfferShiftReopen(['super_admin'], 'draft', false)).toBe(false)
+  })
+
   it('does not offer it to a מנהל, a מנהל משמרות, an אחמ״ש or a volunteer', () => {
     for (const roles of [['admin'], ['shift_manager', 'shift_lead', 'responder'], ['shift_lead'], ['responder']] as const) {
       expect(canOfferShiftReopen(roles, 'closed')).toBe(false)
