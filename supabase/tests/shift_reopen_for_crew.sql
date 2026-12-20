@@ -20,6 +20,10 @@ create or replace function auth.uid() returns uuid language sql stable as $$
   select nullif(current_setting('test.uid', true), '')::uuid
 $$;
 
+create or replace function auth.role() returns text language sql stable as $$
+  select nullif(current_setting('test.role', true), '')
+$$;
+
 create type public.app_role as enum ('admin', 'shift_manager', 'shift_lead', 'responder', 'super_admin');
 create type public.event_status as enum ('draft', 'in_progress', 'partial', 'done');
 create type public.participation_status as enum ('pending', 'in_progress', 'done');
@@ -84,6 +88,29 @@ create table public.event_treated_plates (
   logo_slug text,
   sort_order int
 );
+
+-- Stand-in for the status trigger: closed while every event is done, draft otherwise.
+create function public.refresh_status_stub() returns trigger language plpgsql as $$
+begin
+  update public.shifts s
+  set status = case when exists (
+    select 1 from public.events e where e.shift_id = s.id and e.status is distinct from 'done'
+  ) then 'draft'::public.shift_status else 'closed'::public.shift_status end
+  where s.id = coalesce(new.shift_id, old.shift_id);
+  return null;
+end $$;
+create trigger refresh_status_stub after update of status on public.events
+  for each row execute function public.refresh_status_stub();
+
+-- Stand-in for the auto-secondary trigger: records when it would have fired.
+create table public.secondary_probe (event_id uuid, skipped boolean);
+create function public.secondary_probe_stub() returns trigger language plpgsql as $$
+begin
+  insert into public.secondary_probe values (new.id, current_setting('yahpaz.skip_auto_secondary', true) = '1');
+  return null;
+end $$;
+create trigger secondary_probe_stub after update of status on public.events
+  for each row execute function public.secondary_probe_stub();
 
 create function public.has_role(uid uuid, r public.app_role) returns boolean
   language sql stable as $$ select exists (select 1 from public.user_roles where user_id = uid and role = r) $$;
@@ -192,6 +219,11 @@ begin
   perform pg_temp.act_as(null);
   assert pg_temp.fails_with(format('select public.reopen_shift_for_crew(%L)', hours_old), 'אין הרשאה'),
     'no signed-in user must not reopen a shift';
+  perform set_config('test.role', 'anon', false);
+  assert pg_temp.fails_with(
+    format('update public.shifts set crew_reopened_until = now() + interval ''3 days'' where id = %L', hours_old),
+    'אין הרשאה'), 'the anonymous role must not write the window';
+  perform set_config('test.role', '', false);
   raise notice 'check 2 ok';
 
   -- 3. The crew cannot write the reopen columns, the super admin cannot bypass the functions.
@@ -237,9 +269,12 @@ begin
   until_ts := public.reopen_shift_for_crew(hours_old, 7, array[ev_done]);
   assert until_ts between now() + interval '6 days 23 hours' and now() + interval '7 days 1 hour', 'seven days';
   select * into stored from public.shifts where id = hours_old;
+  assert stored.status = 'draft', 'reopening an event moves the stamp off closed (the status trigger ran)';
+  assert (select skipped from public.secondary_probe where event_id = ev_done), 'reopened events skip the auto-secondary lock';
+  assert current_setting('yahpaz.shift_reopen_rpc', true) = '', 'the bypass setting is reset';
   assert stored.crew_reopened_by = boss and stored.crew_reopened_at is not null, 'who and when are recorded';
-  assert stored.odometer_start = 100 and stored.odometer_end = 150 and stored.notes = 'kept' and stored.status = 'closed',
-    'odometers, notes and the stored stamp stay';
+  assert stored.odometer_start = 100 and stored.odometer_end = 150 and stored.notes = 'kept',
+    'odometers and notes stay';
   assert (select status from public.events where id = ev_done) = 'in_progress', 'the ticked event is open again';
   assert (select status from public.event_responders where event_id = ev_done) = 'pending', 'its crew row is pending';
   assert (select status from public.events where id = ev_other) = 'done', 'an unticked event stays done';
@@ -252,7 +287,7 @@ begin
   assert not public.shift_open_for_crew(hours_old), 'someone off the crew stays out';
   raise notice 'check 5 ok';
 
-  -- 6. A second press replaces the date, and close ends the window.
+  -- 6. A second press (the stamp is draft by now) replaces the date, and close ends the window.
   perform pg_temp.act_as(boss);
   until_ts := public.reopen_shift_for_crew(hours_old, 2);
   assert until_ts < now() + interval '2 days 1 hour', 'second press replaces the date';

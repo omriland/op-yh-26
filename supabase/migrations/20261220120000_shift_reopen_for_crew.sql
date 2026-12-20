@@ -23,7 +23,10 @@
 -- through save_shift_born_event_fill does. Nothing else on the shift or the events is
 -- changed: odometers, notes, hours, crew and every other event stay as they are.
 -- The crew can update their own shift row, so a trigger refuses any change of the three
--- columns that does not come from these two functions.
+-- columns that does not come from these two functions (the service role and migrations
+-- pass; the anonymous role never does).
+-- close_shift_reopen only ends the window: it does not record who closed it, and events
+-- that were put back to in progress stay in progress.
 --
 -- Recreates, from their latest bodies, shift_open_for_crew and shift_event_window_open
 -- (20261210120000_shift_event_window.sql), can_edit_shift_as_assigned and
@@ -79,7 +82,8 @@ begin
     return new;
   end if;
 
-  if current_setting('yahpaz.shift_reopen_rpc', true) = '1' or auth.uid() is null then
+  if current_setting('yahpaz.shift_reopen_rpc', true) = '1'
+     or (auth.uid() is null and coalesce(auth.role(), '') <> 'anon') then
     return new;
   end if;
 
@@ -432,23 +436,33 @@ begin
     raise exception 'אין הרשאה';
   end if;
 
+  if p_days is null or p_days < 1 or p_days > 30 then
+    raise exception 'מספר הימים חייב להיות בין 1 ל־30.';
+  end if;
+
+  -- Events first, then the shift: a crew save locks an event and its status trigger then
+  -- updates the shift, so this is the same order and two calls cannot wait on each other.
+  perform e.id
+  from public.events e
+  where e.id = any (coalesce(p_event_ids, '{}'::uuid[]))
+  order by e.id
+  for update;
+
   select * into v_shift from public.shifts where id = p_shift_id for update;
   if not found or v_shift.is_demo is distinct from public.is_app_review_demo_caller() then
     raise exception 'המשמרת אינה קיימת.';
   end if;
 
-  if v_shift.status is distinct from 'closed' then
+  -- Reopening events makes the status trigger move the stamp off closed, so a shift whose
+  -- window is still open can be reopened again (a second press replaces the date).
+  if v_shift.status is distinct from 'closed' and not public.shift_reopen_active(p_shift_id) then
     raise exception 'ניתן לפתוח לתיעוד רק משמרת שנסגרה.';
-  end if;
-
-  if p_days is null or p_days < 1 or p_days > 30 then
-    raise exception 'מספר הימים חייב להיות בין 1 ל־30.';
   end if;
 
   for v_event_id in
     select distinct e from unnest(coalesce(p_event_ids, '{}'::uuid[])) as e
   loop
-    select * into v_event from public.events where id = v_event_id for update;
+    select * into v_event from public.events where id = v_event_id;
     if not found
        or v_event.origin is distinct from 'shift'
        or v_event.shift_id is distinct from p_shift_id then
@@ -470,8 +484,12 @@ begin
       crew_reopened_by = auth.uid(),
       crew_reopened_at = now()
   where id = p_shift_id;
+  perform set_config('yahpaz.shift_reopen_rpc', '', true);
 
   if coalesce(array_length(p_event_ids, 1), 0) > 0 then
+    -- Putting an event back to in progress is not an אחמ״ש edit: without this a super admin
+    -- who is also a shift lead would be locked in as אחמ״ש משני on every reopened event.
+    perform set_config('yahpaz.skip_auto_secondary', '1', true);
     update public.events
     set status = 'in_progress',
         last_saved_by = auth.uid(),
@@ -514,6 +532,7 @@ begin
   where id = p_shift_id
     and crew_reopened_until is not null
     and crew_reopened_until > now();
+  perform set_config('yahpaz.shift_reopen_rpc', '', true);
 end;
 $$;
 

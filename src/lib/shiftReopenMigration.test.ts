@@ -44,7 +44,7 @@ describe('the guard trigger', () => {
 
   it('lets a change through only from the two functions or with no signed-in user', () => {
     expect(body()).toContain("current_setting('yahpaz.shift_reopen_rpc', true) = '1'")
-    expect(body()).toContain('auth.uid() is null')
+    expect(body()).toContain("auth.uid() is null and coalesce(auth.role(), '') <> 'anon'")
     expect(body()).toContain("raise exception 'אין הרשאה'")
   })
 
@@ -145,9 +145,27 @@ describe('reopen_shift_for_crew', () => {
     )
   })
 
-  it('refuses a shift that is not closed and a window outside 1 to 30 days', () => {
-    expect(body()).toContain("v_shift.status is distinct from 'closed'")
+  it('refuses a shift that is not closed, unless its window is still open, and days outside 1 to 30', () => {
+    expect(body()).toContain(
+      "v_shift.status is distinct from 'closed' and not public.shift_reopen_active(p_shift_id)",
+    )
     expect(body()).toContain('p_days < 1 or p_days > 30')
+    expect(body().indexOf('p_days < 1')).toBeLessThan(body().indexOf('from public.shifts where id = p_shift_id'))
+  })
+
+  it('locks the listed events before the shift', () => {
+    const text = body()
+    expect(text.indexOf('order by e.id')).toBeGreaterThan(0)
+    expect(text.indexOf('order by e.id')).toBeLessThan(text.indexOf('from public.shifts where id = p_shift_id'))
+  })
+
+  it('does not lock the reopened events in as אחמ״ש משני, and resets the bypass setting', () => {
+    const text = body()
+    expect(text.indexOf("set_config('yahpaz.skip_auto_secondary', '1', true)")).toBeGreaterThan(0)
+    expect(text.indexOf("set_config('yahpaz.skip_auto_secondary', '1', true)")).toBeLessThan(
+      text.indexOf('update public.events'),
+    )
+    expect(text).toContain("set_config('yahpaz.shift_reopen_rpc', '', true)")
   })
 
   it('checks every listed event before it writes anything', () => {
@@ -181,6 +199,7 @@ describe('close_shift_reopen', () => {
     expect(body).toContain("auth.uid() is null or not public.has_role(auth.uid(), 'super_admin')")
     expect(body).toContain('crew_reopened_until = now()')
     expect(body).toContain('crew_reopened_until > now()')
+    expect(body).toContain("set_config('yahpaz.shift_reopen_rpc', '', true)")
     expect(migration).toContain('revoke all on function public.close_shift_reopen(uuid) from public, anon;')
   })
 })
