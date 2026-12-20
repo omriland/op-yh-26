@@ -5,12 +5,15 @@ import {
   EVENT_MEDIA_DECODE_FAIL,
   EVENT_MEDIA_HEIC_FAIL,
   EVENT_MEDIA_ORIGINAL_TOO_LARGE,
+  EVENT_MEDIA_RAW_UNSUPPORTED,
 } from './eventMedia'
 import {
   EVENT_MEDIA_MAX_LONG_EDGE,
+  EVENT_MEDIA_MAX_ORIGINAL_PIXELS,
   EVENT_MEDIA_MAX_PLAIN_OPEN_PIXELS,
   EVENT_MEDIA_MAX_ORIGINAL_BYTES,
   EVENT_MEDIA_MAX_OUTPUT_BYTES,
+  canPreviewOriginal,
   compressEventImage,
   nextJpegQuality,
   rejectOriginalFile,
@@ -27,18 +30,44 @@ describe('rejectOriginalFile', () => {
     ).toBe(EVENT_MEDIA_ORIGINAL_TOO_LARGE)
   })
 
-  it('allows photos up to 30 MB and refuses one byte more', () => {
-    expect(EVENT_MEDIA_MAX_ORIGINAL_BYTES).toBe(30 * 1024 * 1024)
+  it('allows photos up to 50 MB and refuses one byte more', () => {
+    expect(EVENT_MEDIA_MAX_ORIGINAL_BYTES).toBe(50 * 1024 * 1024)
     expect(
-      rejectOriginalFile({ type: 'image/jpeg', size: 30 * 1024 * 1024 }),
+      rejectOriginalFile({ type: 'image/jpeg', size: 50 * 1024 * 1024 }),
     ).toBeNull()
     expect(
-      rejectOriginalFile({ type: 'image/jpeg', size: 30 * 1024 * 1024 + 1 }),
+      rejectOriginalFile({ type: 'image/jpeg', size: 50 * 1024 * 1024 + 1 }),
     ).toBe(EVENT_MEDIA_ORIGINAL_TOO_LARGE)
   })
 
-  it('names the 30 MB limit in the refusal', () => {
-    expect(EVENT_MEDIA_ORIGINAL_TOO_LARGE).toContain('30MB')
+  it('takes a 40 MB photo, the size of a 200 MP Galaxy S26 Ultra JPEG', () => {
+    expect(rejectOriginalFile({ type: 'image/jpeg', size: 40 * 1024 * 1024 })).toBeNull()
+  })
+
+  it('names the 50 MB limit in the refusal', () => {
+    expect(EVENT_MEDIA_ORIGINAL_TOO_LARGE).toContain('50MB')
+    expect(EVENT_MEDIA_ORIGINAL_TOO_LARGE).not.toContain('30MB')
+  })
+
+  it('refuses a RAW file with its own copy, whatever its size', () => {
+    expect(
+      rejectOriginalFile({ type: 'image/x-adobe-dng', size: 28 * 1024 * 1024, name: 'a.dng' }),
+    ).toBe(EVENT_MEDIA_RAW_UNSUPPORTED)
+    expect(rejectOriginalFile({ type: 'image/x-adobe-dng', size: 1000 })).toBe(
+      EVENT_MEDIA_RAW_UNSUPPORTED,
+    )
+    expect(
+      rejectOriginalFile({ type: 'image/x-adobe-dng', size: 120 * 1024 * 1024, name: 'a.dng' }),
+    ).toBe(EVENT_MEDIA_RAW_UNSUPPORTED)
+    expect(rejectOriginalFile({ type: '', size: 28 * 1024 * 1024, name: 'IMG_1.DNG' })).toBe(
+      EVENT_MEDIA_RAW_UNSUPPORTED,
+    )
+  })
+
+  it('still checks an empty file first', () => {
+    expect(rejectOriginalFile({ type: 'image/x-adobe-dng', size: 0, name: 'a.dng' })).toBe(
+      EVENT_MEDIA_BAD_TYPE,
+    )
   })
 
   it('allows jpeg/png/webp/heic under the original cap', () => {
@@ -143,7 +172,7 @@ describe('compressEventImage', () => {
 
   it('checks the size the person picked, not a converted copy', async () => {
     const converted = new File([new Uint8Array(10)], 'shot.jpg', { type: 'image/jpeg' })
-    Object.defineProperty(converted, 'size', { value: 35 * 1024 * 1024 })
+    Object.defineProperty(converted, 'size', { value: 55 * 1024 * 1024 })
     const decode = async () => ({ width: 800, height: 600 })
     const encode = async () => new Blob([new Uint8Array(100)], { type: 'image/jpeg' })
     const refused = await compressEventImage(converted, { decode, encode, readSize: async () => null })
@@ -158,7 +187,7 @@ describe('compressEventImage', () => {
     const stillTooBig = await compressEventImage(converted, {
       decode,
       encode,
-      pickedBytes: 31 * 1024 * 1024,
+      pickedBytes: 51 * 1024 * 1024,
     })
     expect(stillTooBig).toEqual({ ok: false, error: EVENT_MEDIA_ORIGINAL_TOO_LARGE })
   })
@@ -285,5 +314,89 @@ describe('compressEventImage opens big photos already shrunk', () => {
       encode,
     })
     expect(closed).toBe(1)
+  })
+})
+
+describe('compressEventImage refuses what no phone browser should open', () => {
+  const encode = async () => new Blob([new Uint8Array(100)], { type: 'image/jpeg' })
+
+  it('refuses a RAW file before opening it', async () => {
+    const dng = new File([new Uint8Array(10)], 'shot.dng', { type: 'image/x-adobe-dng' })
+    let opened = 0
+    const result = await compressEventImage(dng, {
+      readSize: async () => null,
+      decode: async () => {
+        opened += 1
+        return { width: 800, height: 600 }
+      },
+      encode,
+    })
+    expect(result).toEqual({ ok: false, error: EVENT_MEDIA_RAW_UNSUPPORTED })
+    expect(opened).toBe(0)
+  })
+
+  it('takes a 200 MP photo and opens it already shrunk', async () => {
+    const file = new File([new Uint8Array(10)], 's26.jpg', { type: 'image/jpeg' })
+    expect(12240 * 16320).toBeLessThanOrEqual(EVENT_MEDIA_MAX_ORIGINAL_PIXELS)
+    expect(16320 * 12288).toBeLessThanOrEqual(EVENT_MEDIA_MAX_ORIGINAL_PIXELS)
+    const asked: unknown[] = []
+    const result = await compressEventImage(file, {
+      readSize: async () => ({ width: 12240, height: 16320, orientation: 1 }),
+      decode: async (_blob, scaleTo) => {
+        asked.push(scaleTo)
+        return { width: scaleTo?.width ?? 0, height: scaleTo?.height ?? 0 }
+      },
+      encode,
+    })
+    expect(asked).toEqual([{ width: 1200, height: 1600 }])
+    expect(result.ok).toBe(true)
+  })
+
+  it('refuses a picture with more pixels than the limit without opening it', async () => {
+    const file = new File([new Uint8Array(10)], 'huge.jpg', { type: 'image/jpeg' })
+    let opened = 0
+    const result = await compressEventImage(file, {
+      readSize: async () => ({
+        width: 16384,
+        height: Math.floor(EVENT_MEDIA_MAX_ORIGINAL_PIXELS / 16384) + 1,
+        orientation: 1,
+      }),
+      decode: async () => {
+        opened += 1
+        return { width: 800, height: 600 }
+      },
+      encode,
+    })
+    expect(result).toEqual({ ok: false, error: EVENT_MEDIA_DECODE_FAIL })
+    expect(opened).toBe(0)
+  })
+
+  it('refuses a rotated picture by its pixel count too', async () => {
+    const file = new File([new Uint8Array(10)], 'huge.jpg', { type: 'image/jpeg' })
+    const result = await compressEventImage(file, {
+      readSize: async () => ({ width: 20000, height: 12000, orientation: 6 }),
+      decode: async () => ({ width: 800, height: 600 }),
+      encode,
+    })
+    expect(result).toEqual({ ok: false, error: EVENT_MEDIA_DECODE_FAIL })
+  })
+})
+
+describe('canPreviewOriginal', () => {
+  it('shows the picked photo when it is small or its size is unknown', () => {
+    expect(canPreviewOriginal(null)).toBe(true)
+    expect(canPreviewOriginal({ width: 4000, height: 3000, orientation: 1 })).toBe(true)
+    expect(
+      canPreviewOriginal({
+        width: 8000,
+        height: EVENT_MEDIA_MAX_PLAIN_OPEN_PIXELS / 8000,
+        orientation: 1,
+      }),
+    ).toBe(true)
+  })
+
+  it('skips the preview of a photo too big to draw safely', () => {
+    expect(canPreviewOriginal({ width: 12240, height: 16320, orientation: 1 })).toBe(false)
+    expect(canPreviewOriginal({ width: 8001, height: 6001, orientation: 6 })).toBe(false)
   })
 })

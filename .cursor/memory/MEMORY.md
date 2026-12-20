@@ -1,6 +1,13 @@
 # Yahpaz (יחפ״צ) — Project Memory
 
-Last updated: 2026-12-20 (reopen a finished shift; personal-file notes; role מנהל משמרות)
+Last updated: 2026-12-20 (event photo limit 50 MB; reopen a finished shift; personal-file notes; role מנהל משמרות)
+
+## Event photo limit 50 MB (2026-12-20, branch `feat/bigger-phone-photos`)
+
+- Omri approved: web accepts a picked photo up to **50 MB** (was 30 MB). Reason: a Galaxy S26 Ultra 200 MP JPEG is about 39 to 40 MB. HEIC and every other JPEG found are 40 MB or less. Stored result is unchanged (1600 px, at most 1.5 MB, shrunk on the phone before upload). Server, database and phone apps unchanged. Plan and sources: `bigger-phone-photos-plan.md` in the project docs.
+- RAW/DNG is refused up front with its own message (`isRawPhotoFile` in `src/lib/rawImage.ts`): full-resolution RAW is 57 to 150 MB and no browser shrinks it; Samsung Pro mode and Expert RAW save a JPEG beside it.
+- Crash guards, because pixels not bytes are what run a phone out of memory (200 MP is about 800 MB open): refuse above `EVENT_MEDIA_MAX_ORIGINAL_PIXELS` (220 MP, read from the JPEG header or the HEIC `ispe` box before opening); HEIC conversions and shrinks run one at a time (`createOneAtATime`); no `<img>` preview of a photo above 48 MP; output canvas set to zero size after use. The shrink-on-pick preview (preview from the small copy) was left out as the larger change.
+- Not tested on a real phone. The real S26 Ultra 200 MP test is still open: if a tab crashes, lower the pixel cap or add a small-JPEG-decoder fallback.
 
 ## Reopen a finished shift (2026-12-20, two stacked PRs, not merged)
 

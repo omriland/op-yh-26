@@ -4,15 +4,22 @@ import {
   EVENT_MEDIA_DECODE_FAIL,
   EVENT_MEDIA_HEIC_FAIL,
   EVENT_MEDIA_ORIGINAL_TOO_LARGE,
+  EVENT_MEDIA_RAW_UNSUPPORTED,
 } from './eventMedia'
 import { isHeicFile } from './heicImage'
 import { type JpegInfo, orientedSize, readJpegInfoFromBlob } from './jpegHeader'
+import { isRawPhotoFile } from './rawImage'
 
-export const EVENT_MEDIA_MAX_ORIGINAL_BYTES = 30 * 1024 * 1024
+export const EVENT_MEDIA_MAX_ORIGINAL_BYTES = 50 * 1024 * 1024
 export const EVENT_MEDIA_MAX_OUTPUT_BYTES = Math.floor(1.5 * 1024 * 1024)
 export const EVENT_MEDIA_MAX_LONG_EDGE = 1600
 /** Above this a failed shrunk open is not retried in full: it would likely crash the tab. */
 export const EVENT_MEDIA_MAX_PLAIN_OPEN_PIXELS = 8000 * 6000
+/**
+ * Most pixels a picked photo may have. A 200 MP phone photo (about 200 million) must
+ * pass; anything past this is unknown ground and is refused before it is opened.
+ */
+export const EVENT_MEDIA_MAX_ORIGINAL_PIXELS = 220_000_000
 export const EVENT_MEDIA_TARGET_BYTES = 700 * 1024
 export const EVENT_MEDIA_QUALITY_STEPS = [0.72, 0.6, 0.5] as const
 
@@ -21,8 +28,9 @@ export type CompressFail = { ok: false; error: string }
 export type ImageBitmapLike = { width: number; height: number; close?: () => void }
 export type DecodeSize = { width: number; height: number }
 
-export function rejectOriginalFile(file: Pick<File, 'type' | 'size'>): string | null {
+export function rejectOriginalFile(file: Pick<File, 'type' | 'size'> & { name?: string }): string | null {
   if (!file.size) return EVENT_MEDIA_BAD_TYPE
+  if (isRawPhotoFile(file)) return EVENT_MEDIA_RAW_UNSUPPORTED
   if (!file.type.startsWith('image/')) return EVENT_MEDIA_BAD_TYPE
   if (file.size > EVENT_MEDIA_MAX_ORIGINAL_BYTES) return EVENT_MEDIA_ORIGINAL_TOO_LARGE
   return null
@@ -81,6 +89,15 @@ function isTooBigToOpenInFull(info: JpegInfo | null): boolean {
   return info !== null && info.width * info.height > EVENT_MEDIA_MAX_PLAIN_OPEN_PIXELS
 }
 
+function hasTooManyPixels(info: JpegInfo | null): boolean {
+  return info !== null && info.width * info.height > EVENT_MEDIA_MAX_ORIGINAL_PIXELS
+}
+
+/** False for a photo too big to draw in an image tag: its preview would be a second full open. */
+export function canPreviewOriginal(info: JpegInfo | null): boolean {
+  return !isTooBigToOpenInFull(info)
+}
+
 async function openPhoto(
   file: Blob,
   decode: (blob: Blob, scaleTo?: DecodeSize) => Promise<ImageBitmapLike>,
@@ -114,6 +131,9 @@ async function defaultEncode(
   const blob = await new Promise<Blob | null>((resolve) => {
     canvas.toBlob((next) => resolve(next), 'image/jpeg', quality)
   })
+  // Safari keeps a canvas alive for a while; a zero size frees its memory now.
+  canvas.width = 0
+  canvas.height = 0
   if (!blob) throw new Error('toBlob')
   return blob
 }
@@ -136,6 +156,7 @@ export async function compressEventImage(
   const rejected = rejectOriginalFile({
     type: file.type,
     size: deps.pickedBytes ?? file.size,
+    name: file.name,
   })
   if (rejected) return { ok: false, error: rejected }
 
@@ -143,6 +164,7 @@ export async function compressEventImage(
   const encode = deps.encode ?? defaultEncode
 
   const info = await readSizeSafely(file, deps.readSize ?? readJpegInfoFromBlob)
+  if (hasTooManyPixels(info)) return { ok: false, error: EVENT_MEDIA_DECODE_FAIL }
   let image: ImageBitmapLike
   try {
     image = await openPhoto(file, decode, info)
