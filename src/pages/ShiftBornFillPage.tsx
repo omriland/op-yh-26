@@ -7,6 +7,7 @@ import { canManageShifts } from '../lib/shiftEditAccess'
 import { canChangeShiftEventType, canDeleteFilledShiftEvent } from '../lib/shiftManagerAccess'
 import { deleteEvent, eventDeleteConfirmBody, eventDeleteConfirmTitle } from '../lib/events'
 import { crewEditExpired, SHIFT_CREW_EDIT_EXPIRED_MESSAGE } from '../lib/shiftCrewEditLimit'
+import { fetchShiftReopenedUntil, reopenWindowOpen } from '../lib/shiftReopen'
 import {
   fetchShiftBornFillContext,
   resolveShiftBornStash,
@@ -103,17 +104,26 @@ function eventShiftPhase(
 }
 function eventWindowOpenNow(
   shift: { starts_at?: string | null; ends_at?: string | null } | null,
+  reopenedUntil: string | null,
 ): boolean {
   return isShiftEventWindowOpen(
-    { starts_at: shift?.starts_at ?? null, ends_at: shift?.ends_at ?? null },
+    {
+      starts_at: shift?.starts_at ?? null,
+      ends_at: shift?.ends_at ?? null,
+      crew_reopened_until: reopenedUntil,
+    },
     new Date(),
   )
 }
 function eventCrewEditExpired(
   shift: { shift_date: string; ends_at?: string | null } | null,
+  reopenedUntil: string | null,
 ): boolean {
   if (!shift) return false
-  return crewEditExpired({ shift_date: shift.shift_date, ends_at: shift.ends_at ?? null }, new Date())
+  return crewEditExpired(
+    { shift_date: shift.shift_date, ends_at: shift.ends_at ?? null, crew_reopened_until: reopenedUntil },
+    new Date(),
+  )
 }
 const SHIFT_BORN_STASH_DEBOUNCE_MS = 600
 
@@ -132,6 +142,7 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [ctx, setCtx] = useState<ShiftBornFillContext | null>(null)
+  const [reopenedUntil, setReopenedUntil] = useState<string | null>(null)
   const [draft, setDraft] = useState<ShiftBornFillDraft | null>(null)
   const [expectedAt, setExpectedAt] = useState<string | null>(null)
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'denied' | 'error'>('loading')
@@ -210,12 +221,15 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
     setPlatePending('')
     setPlateError(undefined)
     fetchShiftBornFillContext(eventId)
-      .then((next) => {
+      .then(async (next) => {
         if (!active) return
         if (!next) {
           setLoadState('denied')
           return
         }
+        const reopened = await fetchShiftReopenedUntil(next.event.shift_id)
+        if (!active) return
+        setReopenedUntil(reopened)
         setCtx(next)
         setEventTypeId(next.event.event_type_id ?? '')
         savedDraftRef.current = next.draft
@@ -232,8 +246,9 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
           beforeShiftDate: shiftBornBeforeShiftDate(next.event, jerusalemToday()),
           done: next.event.status === 'done',
           phase: eventShiftPhase(next.event.shift),
-          crewEditExpired: eventCrewEditExpired(next.event.shift),
-          eventWindowOpen: eventWindowOpenNow(next.event.shift),
+          crewEditExpired: eventCrewEditExpired(next.event.shift, reopened),
+          eventWindowOpen: eventWindowOpenNow(next.event.shift, reopened),
+          reopenWindowOpen: reopenWindowOpen(reopened, new Date()),
         }).readOnly
         const resolved = resolveShiftBornStash(next, nextReadOnly ? null : (stashed?.draft ?? null))
         setDraft(resolved.draft)
@@ -276,7 +291,8 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
     user && ctx?.event.responders.some((row) => row.responder_id === user.id),
   )
   const beforeShiftDate = ctx ? shiftBornBeforeShiftDate(ctx.event, jerusalemToday()) : false
-  const crewWindowClosed = ctx ? eventCrewEditExpired(ctx.event.shift) : false
+  const crewWindowClosed = ctx ? eventCrewEditExpired(ctx.event.shift, reopenedUntil) : false
+  const reopenOpen = reopenWindowOpen(reopenedUntil, new Date())
   const { readOnly, note: accessNote } = shiftBornFillAccess({
     canManage,
     onCrew: assigned,
@@ -284,7 +300,8 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
     done: ctx?.event.status === 'done',
     phase: ctx ? eventShiftPhase(ctx.event.shift) : undefined,
     crewEditExpired: crewWindowClosed,
-    eventWindowOpen: ctx ? eventWindowOpenNow(ctx.event.shift) : false,
+    eventWindowOpen: ctx ? eventWindowOpenNow(ctx.event.shift, reopenedUntil) : false,
+    reopenWindowOpen: reopenOpen,
   })
   const readOnlyNote =
     accessNote ?? (assigned && !canManage && crewWindowClosed ? SHIFT_CREW_EDIT_EXPIRED_MESSAGE : null)
@@ -293,9 +310,10 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
     onCrew: assigned,
     phase: ctx ? eventShiftPhase(ctx.event.shift) : 'legacy',
     done: ctx?.event.status === 'done',
-    crewEditExpired: ctx ? eventCrewEditExpired(ctx.event.shift) : false,
-    eventWindowOpen: ctx ? eventWindowOpenNow(ctx.event.shift) : false,
+    crewEditExpired: crewWindowClosed,
+    eventWindowOpen: ctx ? eventWindowOpenNow(ctx.event.shift, reopenedUntil) : false,
     cancelled: Boolean(ctx?.event.is_cancelled),
+    reopenWindowOpen: reopenOpen,
   })
   const canWriteMedia = shiftBornMediaWritable({
     assigned,
@@ -303,7 +321,7 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
     canManage,
     crewEditExpired: crewWindowClosed,
     hasHours: Boolean(ctx?.event.shift?.starts_at && ctx.event.shift.ends_at),
-    eventWindowOpen: ctx ? eventWindowOpenNow(ctx.event.shift) : false,
+    eventWindowOpen: ctx ? eventWindowOpenNow(ctx.event.shift, reopenedUntil) : false,
     beforeShiftDate,
   })
 

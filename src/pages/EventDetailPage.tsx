@@ -52,6 +52,7 @@ import {
 } from '../lib/eventIncomplete'
 import { eventReleasedFromEvent } from '../lib/eventResponderRelease'
 import { crewEditExpired } from '../lib/shiftCrewEditLimit'
+import { useShiftReopenedUntil } from '../components/shifts/useShiftReopenedUntil'
 import { shiftBornFillStamp } from '../lib/shiftBornEvents'
 import { StampChip } from '../components/ui/StampChip'
 import { StampWithNote } from '../components/ui/StampWithNote'
@@ -129,6 +130,7 @@ export function EventDetailPage({
   const isAdmin = roles.includes('admin') || roles.includes('super_admin')
   const canSeeLeadKm = isAdmin || roles.includes('shift_lead')
   const [event, setEvent] = useState<EventDetail | null>(null)
+  const reopenedUntil = useShiftReopenedUntil(event?.shift_id)
   const [state, setState] = useState<'loading' | 'ready' | 'unavailable'>('loading')
   const [menuOpen, setMenuOpen] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -304,7 +306,11 @@ export function EventDetailPage({
   })
   const crewWindowClosed = event.shift
     ? crewEditExpired(
-        { shift_date: event.shift.shift_date, ends_at: event.shift.ends_at ?? null },
+        {
+          shift_date: event.shift.shift_date,
+          ends_at: event.shift.ends_at ?? null,
+          crew_reopened_until: reopenedUntil,
+        },
         new Date(),
       )
     : false

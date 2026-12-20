@@ -116,6 +116,8 @@ export function shiftBornFillAccess(input: {
   crewEditExpired: boolean
   /** The shift's new-event window is open now: crew may fill in the 30 minutes before the start. */
   eventWindowOpen?: boolean
+  /** A super admin reopened the shift for the crew and the window is still open. */
+  reopenWindowOpen?: boolean
 }): { readOnly: boolean; note: string | null } {
   if (input.canManage) return { readOnly: false, note: null }
   if (!input.onCrew) return { readOnly: true, note: null }
@@ -124,12 +126,12 @@ export function shiftBornFillAccess(input: {
     return { readOnly: tooEarly || input.crewEditExpired, note: null }
   }
   if (input.crewEditExpired) return { readOnly: true, note: null }
-  if (input.done) return { readOnly: true, note: null }
+  if (input.done && !input.reopenWindowOpen) return { readOnly: true, note: null }
   if (input.beforeShiftDate) return { readOnly: true, note: SHIFT_BORN_TOO_EARLY }
   return { readOnly: false, note: null }
 }
 
-/** The 'פתיחה מחדש' action: a done event on a shift with hours, for a lead or admin, or crew until 30 days after the shift ends. */
+/** The 'פתיחה מחדש' action: a done event on a shift with hours (or any shift during a super admin's reopen), for a lead or admin, or crew until 30 days after the shift ends. */
 export function canReopenShiftBornEvent(input: {
   canManage: boolean
   onCrew: boolean
@@ -140,9 +142,11 @@ export function canReopenShiftBornEvent(input: {
   eventWindowOpen?: boolean
   /** A cancelled event stays cancelled: the database refuses to reopen it. */
   cancelled?: boolean
+  /** A super admin reopened the shift: a shift without hours then allows it too. */
+  reopenWindowOpen?: boolean
 }): boolean {
   if (!input.done || input.cancelled) return false
-  if (input.phase === 'legacy') return false
+  if (input.phase === 'legacy' && !input.reopenWindowOpen) return false
   if (input.canManage) return true
   const tooEarly = input.phase === 'planned' && !input.eventWindowOpen
   return input.onCrew && !tooEarly && !input.crewEditExpired

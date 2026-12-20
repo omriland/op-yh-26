@@ -1,6 +1,13 @@
 # Yahpaz (יחפ״צ) — Project Memory
 
-Last updated: 2026-12-11 (personal-file note checkboxes and free text; role מנהל משמרות)
+Last updated: 2026-12-20 (reopen a finished shift; personal-file notes; role מנהל משמרות)
+
+## Reopen a finished shift (2026-12-20, two stacked PRs, not merged)
+
+- Omri: a super admin reopens a shift stamped `נסגרה` so the volunteer can log again, the same day or after the 30 days. The stamp is derived (odometers + every shift event done), so the reopen is a crew window on the shift, not a status write. Plan: `reopen-finished-shift-plan.md` in the project docs.
+- Database (PR 1, `20261220120000_shift_reopen_for_crew.sql`): `shifts.crew_reopened_until/by/at`; `reopen_shift_for_crew(shift, days 1-30, event_ids)` and `close_shift_reopen(shift)`, super_admin only, refuse a shift that is not `closed`; ticked done events (not cancelled) go back to in progress with crew rows pending. Trigger `guard_shift_crew_reopen` stops crew and leads from writing the three columns. The window functions `shift_open_for_crew`, `shift_event_window_open`, `can_edit_shift_as_assigned`, `crew_may_write_event` and `save_shift_born_event_fill` take the later of the normal end and the window; on a shift without hours the save function lets crew edit and reopen a done event during the window. Own deploy step "Apply shift reopen for crew" after "Apply cancel shift event", before the shift manager powers step (which stays the last migration step; this file recreates none of its six functions). The next change to those five functions must start from this file. Local check: `supabase/tests/shift_reopen_for_crew.sql` on a scratch Postgres.
+- Web (PR 2): `src/lib/shiftReopen.ts`, `shiftReopenWindow.ts`, `ShiftReopenPanel`, `useShiftReopenedUntil`. The column is read on its own (`fetchShiftReopenedUntil`, missing column reads as never reopened), not added to the big selects. `crewEditExpired`, `isShiftEventWindowOpen`, `shiftEditButtonVisible`, `shiftBornFillAccess`, `canReopenShiftBornEvent` take the window. Dev harness `/shift-reopen-dev.html`. Not applied to production by the PRs' authors: the migration goes live through the deploy workflow on merge.
+- Finding behind it: before this, crew on a web shift with hours could already add, edit and reopen events until 30 days after the end, but had no `עריכה` button in the first 48 hours; on a shift without hours a done event was locked for crew and nobody could reopen it.
 
 ## Personal file note topics (2026-12-11, branch `feat/personal-file-notes`)
 

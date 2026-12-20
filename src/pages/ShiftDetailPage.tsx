@@ -34,6 +34,8 @@ import { canDeleteShiftEvent } from '../lib/currentShift'
 import { isShiftBornEventEmpty } from '../lib/shiftBornEvents'
 import { supabase } from '../lib/supabase'
 import { NewShiftEventSheet } from '../components/shifts/NewShiftEventSheet'
+import { ShiftReopenPanel } from '../components/shifts/ShiftReopenPanel'
+import { useShiftReopenedUntil } from '../components/shifts/useShiftReopenedUntil'
 import { shiftStamp } from '../lib/status'
 import {
   CANCEL_BLOCKED_TREATED_REASON,
@@ -121,6 +123,8 @@ type LiveShiftScreenProps = {
   canManage: boolean
   canCreateEvent: boolean
   showEdit: boolean
+  reopenedUntil: string | null
+  onReopenChanged: () => void
   freezeViewer: ReturnType<typeof useFreezeViewer>
   onEdit: () => void
   onNewEvent: () => void
@@ -136,6 +140,8 @@ function LiveShiftScreen({
   canManage,
   canCreateEvent,
   showEdit,
+  reopenedUntil,
+  onReopenChanged,
   freezeViewer,
   onEdit,
   onNewEvent,
@@ -144,7 +150,7 @@ function LiveShiftScreen({
   onAskCancel,
 }: LiveShiftScreenProps) {
   const now = new Date()
-  const eventWindowOpen = isShiftEventWindowOpen(shift, now)
+  const eventWindowOpen = isShiftEventWindowOpen({ ...shift, crew_reopened_until: reopenedUntil }, now)
   const kindLabel = SHIFT_KIND_LABELS[shift.shift_kind]
   const hours = `${israelTime(shift.starts_at!)}–${israelTime(shift.ends_at!)}`
   const newestFirst = [...bornEvents].sort((a, b) =>
@@ -177,6 +183,8 @@ function LiveShiftScreen({
           </Button>
         </div>
       ) : null}
+
+      <ShiftReopenPanel shift={shift} reopenedUntil={reopenedUntil} onChanged={onReopenChanged} />
 
       {canCreateEvent ? (
         <Button block onClick={onNewEvent}>
@@ -322,6 +330,8 @@ export function ShiftDetailPage({
     }
   }, [shiftId, reloadCount])
 
+  const reopenedUntil = useShiftReopenedUntil(shiftId, reloadCount)
+
   const backButton = (
     <div className="detail__back">
       <Button variant="ghost" onClick={onBack} icon={<ChevronRight size={20} strokeWidth={1.75} />}>
@@ -398,6 +408,7 @@ export function ShiftDetailPage({
     shiftDate: shift.shift_date,
     phase,
     endsAt: shift.ends_at,
+    reopenedUntil,
     now,
   })
   const editLockedMessage = shiftEditLockedMessage({
@@ -405,16 +416,18 @@ export function ShiftDetailPage({
     viewerAssigned,
     shiftDate: shift.shift_date,
     endsAt: shift.ends_at,
+    reopenedUntil,
     now,
   })
+  const windowShift = { ...shift, crew_reopened_until: reopenedUntil }
   const canCreateEvent = canCreateShiftEvent({
     canManage,
     isAdmin,
     viewerAssigned,
-    shift,
+    shift: windowShift,
     now,
   })
-  const eventWindowOpen = isShiftEventWindowOpen(shift, now)
+  const eventWindowOpen = isShiftEventWindowOpen(windowShift, now)
 
   function askDeleteShiftEvent(eventId: string) {
     setEventDeleteError(null)
@@ -560,6 +573,8 @@ export function ShiftDetailPage({
           canManage={canManage || isAdmin}
           canCreateEvent={canCreateEvent}
           showEdit={canEdit}
+          reopenedUntil={reopenedUntil}
+          onReopenChanged={() => setReloadCount((count) => count + 1)}
           freezeViewer={freezeViewer}
           onEdit={onEdit}
           onNewEvent={() => setNewEventOpen(true)}
@@ -635,6 +650,12 @@ export function ShiftDetailPage({
           ) : null}
         </div>
       ) : null}
+
+      <ShiftReopenPanel
+        shift={shift}
+        reopenedUntil={reopenedUntil}
+        onChanged={() => setReloadCount((count) => count + 1)}
+      />
 
       {canCreateEvent ? (
         <Button block onClick={() => setNewEventOpen(true)}>
