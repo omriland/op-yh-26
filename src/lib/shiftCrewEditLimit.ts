@@ -1,3 +1,5 @@
+import { reopenWindowOpen } from './shiftReopenWindow'
+
 export const CREW_EDIT_LIMIT_DAYS = 30
 
 export const SHIFT_CREW_EDIT_EXPIRED_MESSAGE = 'לא ניתן לערוך משמרת זו היות ובוצעה לפני למעלה מ-30 יום'
@@ -15,11 +17,15 @@ function addLimitDaysToDate(dateText: string): string {
   return new Date(limitMs).toISOString().slice(0, 10)
 }
 
-/** True once the crew can no longer edit: 30 days after the end, or after shift_date + 30 days without hours. */
+/**
+ * True once the crew can no longer edit: 30 days after the end, or after shift_date + 30 days
+ * without hours. A reopen by a super admin (crew_reopened_until) keeps the crew in until it ends.
+ */
 export function crewEditExpired(
-  shift: { shift_date: string; ends_at: string | null },
+  shift: { shift_date: string; ends_at: string | null; crew_reopened_until?: string | null },
   now: Date,
 ): boolean {
+  if (reopenWindowOpen(shift.crew_reopened_until, now)) return false
   if (shift.ends_at) {
     const limitMs = new Date(shift.ends_at).getTime() + CREW_EDIT_LIMIT_DAYS * DAY_MS
     return now.getTime() >= limitMs

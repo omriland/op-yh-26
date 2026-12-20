@@ -27,6 +27,7 @@ import {
 } from '../lib/shiftForm'
 import { lastSavedByLabel } from '../lib/shiftBornEvents'
 import { crewEditExpired, SHIFT_CREW_EDIT_EXPIRED_MESSAGE } from '../lib/shiftCrewEditLimit'
+import { fetchShiftReopenedUntil } from '../lib/shiftReopen'
 import { canCreateShift, canManageShifts } from '../lib/shiftEditAccess'
 import {
   canEditShiftOdometer,
@@ -273,7 +274,9 @@ export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) 
             setLoadState('too_early')
             return
           }
-          if (crewEditExpired(existing, new Date())) {
+          const reopenedUntil = await fetchShiftReopenedUntil(existing.id)
+          if (!active) return
+          if (crewEditExpired({ ...existing, crew_reopened_until: reopenedUntil }, new Date())) {
             setLoadState('too_late')
             return
           }

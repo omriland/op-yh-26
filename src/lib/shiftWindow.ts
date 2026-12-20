@@ -1,3 +1,5 @@
+import { reopenWindowOpen } from './shiftReopenWindow'
+
 export type ShiftPhase = 'legacy' | 'planned' | 'active' | 'finishing' | 'closed'
 
 export const CREW_GRACE_HOURS = 48
@@ -40,25 +42,26 @@ export function rangesOverlap(a: TimeRange, b: TimeRange): boolean {
 
 /**
  * Whether a new event may be opened inside the shift: from 30 minutes before it
- * starts until 30 days after it ends (start inclusive, end exclusive). A shift
- * without hours never opens.
+ * starts until 30 days after it ends (start inclusive, end exclusive), or until a
+ * super admin's reopen ends, whichever is later. A shift without hours never opens.
  */
 export function isShiftEventWindowOpen(
-  shift: { starts_at: string | null; ends_at: string | null },
+  shift: { starts_at: string | null; ends_at: string | null; crew_reopened_until?: string | null },
   now: Date,
 ): boolean {
   if (!shift.starts_at || !shift.ends_at) return false
   const opensMs = new Date(shift.starts_at).getTime() - SHIFT_EVENT_OPENS_BEFORE_MINUTES * MINUTE_MS
   const closesMs = new Date(shift.ends_at).getTime() + SHIFT_EVENT_CLOSES_AFTER_DAYS * DAY_MS
   const nowMs = now.getTime()
-  return opensMs <= nowMs && nowMs < closesMs
+  if (opensMs > nowMs) return false
+  return nowMs < closesMs || reopenWindowOpen(shift.crew_reopened_until, now)
 }
 
 export function canCreateShiftEvent(input: {
   canManage: boolean
   isAdmin: boolean
   viewerAssigned: boolean
-  shift: { starts_at: string | null; ends_at: string | null }
+  shift: { starts_at: string | null; ends_at: string | null; crew_reopened_until?: string | null }
   now: Date
 }): boolean {
   const mayCreate = input.canManage || input.isAdmin || input.viewerAssigned
