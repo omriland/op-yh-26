@@ -1,17 +1,25 @@
 import { useEffect, useId, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { Check, ImagePlus, Play } from 'lucide-react'
-import { compressEventImage } from '../../lib/compressEventImage'
-import { heicToJpegFile, isHeicFile } from '../../lib/heicImage'
+import {
+  EVENT_MEDIA_MAX_ORIGINAL_PIXELS,
+  canPreviewOriginal,
+  compressEventImage,
+} from '../../lib/compressEventImage'
+import { heicHasTooManyPixels, heicToJpegFile, isHeicFile } from '../../lib/heicImage'
+import { readJpegInfoFromBlob, type JpegInfo } from '../../lib/jpegHeader'
+import { createOneAtATime } from '../../lib/oneAtATime'
 import { eventMediaFileInputAttributes } from '../../lib/eventMediaFileInput'
 import {
   EVENT_MEDIA_ADDED,
   EVENT_MEDIA_BAD_TYPE,
   EVENT_MEDIA_CAP,
   EVENT_MEDIA_CAP_ERROR,
+  EVENT_MEDIA_DECODE_FAIL,
   EVENT_MEDIA_DELETED,
   EVENT_MEDIA_EMPTY_DETAIL,
   EVENT_MEDIA_HEIC_FAIL,
   EVENT_MEDIA_NETWORK,
+  EVENT_MEDIA_RAW_UNSUPPORTED,
   EVENT_MEDIA_TAKEN_WHEN_LABEL,
   EVENT_MEDIA_TITLE,
   EVENT_MEDIA_UPDATED,
@@ -122,8 +130,10 @@ type MediaDraft = {
   subject: PhotoSubject
   caption: string
   uploading: boolean
-  /** HEIC photo still being converted to JPEG; no preview yet. */
+  /** Photo still being checked or converted; no preview yet. */
   preparing?: boolean
+  /** The photo is too big to draw safely, so it is shown as a note instead of a picture. */
+  previewSkipped?: boolean
   /** Size of the HEIC file as picked; `file` becomes a larger JPEG copy after conversion. */
   pickedBytes?: number
   error?: string
@@ -288,6 +298,7 @@ export function EventMediaGallery({
   } | null>(null)
   const draftsRef = useRef(drafts)
   draftsRef.current = drafts
+  const [heavyWork] = useState(createOneAtATime)
   const [linkTarget, setLinkTarget] = useState<EventMedia | null>(null)
   const [linkSubject, setLinkSubject] = useState<PhotoSubject>(PHOTO_UNASSIGNED)
   const [linkError, setLinkError] = useState<string | undefined>()
@@ -463,7 +474,9 @@ export function EventMediaGallery({
       }
       payload = { blob: draft.file, mimeType: draft.file.type, width: null, height: null }
     } else {
-      const compressed = await compressEventImage(draft.file, { pickedBytes: draft.pickedBytes })
+      const compressed = await heavyWork(() =>
+        compressEventImage(draft.file, { pickedBytes: draft.pickedBytes }),
+      )
       if (!compressed.ok) {
         patchDraft(key, { uploading: false, error: compressed.error })
         return
@@ -556,39 +569,66 @@ export function EventMediaGallery({
     }
     // Every draft holds a slot, not only the ones already uploading.
     const remaining = slotsRemaining(items.length, drafts.length)
-    const { accepted, unsupported, overCap } = pickEventMediaFiles(files, remaining)
-    if (unsupported > 0) show(EVENT_MEDIA_BAD_TYPE, 'alert')
+    const { accepted, unsupported, raw, overCap } = pickEventMediaFiles(files, remaining)
+    if (raw > 0) show(EVENT_MEDIA_RAW_UNSUPPORTED, 'alert')
+    else if (unsupported > 0) show(EVENT_MEDIA_BAD_TYPE, 'alert')
     else if (overCap > 0) show(EVENT_MEDIA_CAP_ERROR, 'alert')
     if (accepted.length === 0) return
     const next: MediaDraft[] = accepted.map((file) => {
       const heic = isHeicFile(file)
+      const kind = eventMediaKind(file) ?? 'image'
       return {
         key: crypto.randomUUID(),
-        kind: eventMediaKind(file) ?? 'image',
+        kind,
         file,
-        previewUrl: heic ? '' : URL.createObjectURL(file),
+        previewUrl: kind === 'video' ? URL.createObjectURL(file) : '',
         takenWhen: '',
         subject: defaultPhotoSubject(vehicleDigits),
         caption: '',
         uploading: false,
-        preparing: heic,
+        preparing: kind === 'image',
         pickedBytes: heic ? file.size : undefined,
       }
     })
     setDrafts((current) => [...current, ...next])
     void refreshPlates()
     for (const draft of next) {
-      if (draft.preparing) void prepareHeicDraft(draft.key, draft.file)
+      if (draft.kind !== 'image') continue
+      if (isHeicFile(draft.file)) void prepareHeicDraft(draft.key, draft.file)
+      else void showPreview(draft.key, draft.file)
     }
   }
 
-  async function prepareHeicDraft(key: string, file: File) {
-    const jpeg = await heicToJpegFile(file)
-    if (!jpeg) {
-      patchDraft(key, { preparing: false, error: EVENT_MEDIA_HEIC_FAIL })
+  /** Shows the photo, unless it is so big that drawing it would open it in full a second time. */
+  async function showPreview(key: string, file: File, patch: Partial<MediaDraft> = {}) {
+    let info: JpegInfo | null = null
+    try {
+      info = await readJpegInfoFromBlob(file)
+    } catch {
+      info = null
+    }
+    if (!draftsRef.current.some((row) => row.key === key)) return
+    if (canPreviewOriginal(info)) {
+      patchDraft(key, { ...patch, preparing: false, previewUrl: URL.createObjectURL(file) })
       return
     }
-    patchDraft(key, { preparing: false, file: jpeg, previewUrl: URL.createObjectURL(jpeg) })
+    patchDraft(key, { ...patch, preparing: false, previewSkipped: true })
+  }
+
+  /** One HEIC at a time: the converter holds the whole picture in memory. */
+  function prepareHeicDraft(key: string, file: File): Promise<void> {
+    return heavyWork(async () => {
+      if (await heicHasTooManyPixels(file, EVENT_MEDIA_MAX_ORIGINAL_PIXELS)) {
+        patchDraft(key, { preparing: false, error: EVENT_MEDIA_DECODE_FAIL })
+        return
+      }
+      const jpeg = await heicToJpegFile(file)
+      if (!jpeg) {
+        patchDraft(key, { preparing: false, error: EVENT_MEDIA_HEIC_FAIL })
+        return
+      }
+      await showPreview(key, jpeg, { file: jpeg })
+    })
   }
 
   function onPick(fileList: FileList | null, input: HTMLInputElement | null) {
@@ -885,6 +925,10 @@ export function EventMediaGallery({
                 </div>
               ) : stepDraft.previewUrl ? (
                 <img src={stepDraft.previewUrl} alt="" className="event-media__draft-thumb" />
+              ) : stepDraft.previewSkipped ? (
+                <div className="event-media__draft-thumb event-media__draft-thumb--preparing">
+                  <span className="t-caption text-muted">תמונה גדולה, ללא תצוגה מקדימה</span>
+                </div>
               ) : (
                 <div className="event-media__draft-thumb event-media__draft-thumb--preparing" />
               )}
@@ -921,7 +965,11 @@ export function EventMediaGallery({
                   required
                   placeholder="בחירה"
                   value={stepDraft.takenWhen}
-                  disabled={stepDraft.uploading || stepDraft.preparing || !stepDraft.previewUrl}
+                  disabled={
+                    stepDraft.uploading ||
+                    stepDraft.preparing ||
+                    (!stepDraft.previewUrl && !stepDraft.previewSkipped)
+                  }
                   options={TAKEN_WHEN_OPTIONS}
                   onChange={(event) => {
                     const value = event.target.value as EventMediaTakenWhen

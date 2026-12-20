@@ -1,5 +1,6 @@
 import { plateDigits } from './format'
 import { isHeicFile } from './heicImage'
+import { isRawPhotoFile } from './rawImage'
 import { supabase } from './supabase'
 
 export const EVENT_MEDIA_CAP = 20
@@ -9,7 +10,9 @@ export const EVENT_MEDIA_CAP_ERROR = 'ניתן לצרף עד 20 תמונות ו�
 export const EVENT_MEDIA_CAPTION_ERROR = 'התיאור קצר עד 200 תווים.'
 export const EVENT_MEDIA_BAD_TYPE = 'לא ניתן להעלות קובץ זה. בחרו תמונה או סרטון.'
 export const EVENT_MEDIA_TOO_LARGE = 'הקובץ גדול מדי. בחרו תמונה אחרת.'
-export const EVENT_MEDIA_ORIGINAL_TOO_LARGE = 'הקובץ גדול מדי. ניתן לצרף תמונה עד 30MB.'
+export const EVENT_MEDIA_ORIGINAL_TOO_LARGE = 'הקובץ גדול מדי. ניתן לצרף תמונה עד 50MB.'
+export const EVENT_MEDIA_RAW_UNSUPPORTED =
+  'קובץ RAW אינו נתמך. בחרו את תמונת ה-JPEG שנשמרה לצידו.'
 export const EVENT_MEDIA_DECODE_FAIL =
   'התמונה גדולה מדי לפתיחה במכשיר הזה. בחרו תמונה קטנה יותר או צלמו ברזולוציה נמוכה יותר.'
 export const EVENT_MEDIA_COMPRESS_FAIL = 'לא הצלחנו לדחוס את התמונה. נסו תמונה אחרת.'
@@ -51,16 +54,21 @@ export function rejectVideoFile(file: Pick<File, 'size'>): string | null {
   return null
 }
 
-/** Splits picked or dropped files into what fits the event and what was left out. */
+/**
+ * Splits picked or dropped files into what fits the event and what was left out.
+ * RAW photos are counted apart: they get their own message, and never take a slot.
+ */
 export function pickEventMediaFiles<T extends { type: string; name?: string }>(
   files: readonly T[],
   remaining: number,
-): { accepted: T[]; unsupported: number; overCap: number } {
-  const supported = files.filter((file) => eventMediaKind(file) !== null)
+): { accepted: T[]; unsupported: number; raw: number; overCap: number } {
+  const raw = files.filter((file) => isRawPhotoFile(file)).length
+  const supported = files.filter((file) => !isRawPhotoFile(file) && eventMediaKind(file) !== null)
   const slots = Math.max(0, remaining)
   return {
     accepted: supported.slice(0, slots),
-    unsupported: files.length - supported.length,
+    unsupported: files.length - raw - supported.length,
+    raw,
     overCap: Math.max(0, supported.length - slots),
   }
 }

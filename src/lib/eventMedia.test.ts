@@ -256,6 +256,7 @@ describe('pickEventMediaFiles', () => {
     expect(pickEventMediaFiles([photo, pdf, video], 20)).toEqual({
       accepted: [photo, video],
       unsupported: 1,
+      raw: 0,
       overCap: 0,
     })
   })
@@ -264,9 +265,36 @@ describe('pickEventMediaFiles', () => {
     expect(pickEventMediaFiles([photo, video, photo], 2)).toEqual({
       accepted: [photo, video],
       unsupported: 0,
+      raw: 0,
       overCap: 1,
     })
-    expect(pickEventMediaFiles([photo], 0)).toEqual({ accepted: [], unsupported: 0, overCap: 1 })
+    expect(pickEventMediaFiles([photo], 0)).toEqual({
+      accepted: [],
+      unsupported: 0,
+      raw: 0,
+      overCap: 1,
+    })
+  })
+
+  it('leaves RAW files out and counts them apart from other unsupported files', () => {
+    const dng = { type: 'image/x-adobe-dng', name: 'a.dng' }
+    const dngNoType = { type: '', name: 'b.dng' }
+    expect(pickEventMediaFiles([photo, dng, pdf, dngNoType], 20)).toEqual({
+      accepted: [photo],
+      unsupported: 1,
+      raw: 2,
+      overCap: 0,
+    })
+  })
+
+  it('does not let a RAW file take a slot', () => {
+    const dng = { type: 'image/x-adobe-dng', name: 'a.dng' }
+    expect(pickEventMediaFiles([dng, photo], 1)).toEqual({
+      accepted: [photo],
+      unsupported: 0,
+      raw: 1,
+      overCap: 0,
+    })
   })
 })
 
