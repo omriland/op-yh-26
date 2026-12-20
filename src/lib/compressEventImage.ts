@@ -11,6 +11,8 @@ import { type JpegInfo, orientedSize, readJpegInfoFromBlob } from './jpegHeader'
 export const EVENT_MEDIA_MAX_ORIGINAL_BYTES = 30 * 1024 * 1024
 export const EVENT_MEDIA_MAX_OUTPUT_BYTES = Math.floor(1.5 * 1024 * 1024)
 export const EVENT_MEDIA_MAX_LONG_EDGE = 1600
+/** Above this a failed shrunk open is not retried in full: it would likely crash the tab. */
+export const EVENT_MEDIA_MAX_PLAIN_OPEN_PIXELS = 8000 * 6000
 export const EVENT_MEDIA_TARGET_BYTES = 700 * 1024
 export const EVENT_MEDIA_QUALITY_STEPS = [0.72, 0.6, 0.5] as const
 
@@ -75,15 +77,21 @@ function shrunkOpenSize(info: JpegInfo | null): DecodeSize | undefined {
   return smaller ? target : undefined
 }
 
+function isTooBigToOpenInFull(info: JpegInfo | null): boolean {
+  return info !== null && info.width * info.height > EVENT_MEDIA_MAX_PLAIN_OPEN_PIXELS
+}
+
 async function openPhoto(
   file: Blob,
   decode: (blob: Blob, scaleTo?: DecodeSize) => Promise<ImageBitmapLike>,
-  scaleTo: DecodeSize | undefined,
+  info: JpegInfo | null,
 ): Promise<ImageBitmapLike> {
+  const scaleTo = shrunkOpenSize(info)
   if (!scaleTo) return decode(file)
   try {
     return await decode(file, scaleTo)
-  } catch {
+  } catch (error) {
+    if (isTooBigToOpenInFull(info)) throw error
     return decode(file)
   }
 }
@@ -137,7 +145,7 @@ export async function compressEventImage(
   const info = await readSizeSafely(file, deps.readSize ?? readJpegInfoFromBlob)
   let image: ImageBitmapLike
   try {
-    image = await openPhoto(file, decode, shrunkOpenSize(info))
+    image = await openPhoto(file, decode, info)
   } catch {
     return { ok: false, error: isHeicFile(file) ? EVENT_MEDIA_HEIC_FAIL : EVENT_MEDIA_DECODE_FAIL }
   }

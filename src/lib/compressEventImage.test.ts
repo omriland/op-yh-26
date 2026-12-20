@@ -8,6 +8,7 @@ import {
 } from './eventMedia'
 import {
   EVENT_MEDIA_MAX_LONG_EDGE,
+  EVENT_MEDIA_MAX_PLAIN_OPEN_PIXELS,
   EVENT_MEDIA_MAX_ORIGINAL_BYTES,
   EVENT_MEDIA_MAX_OUTPUT_BYTES,
   compressEventImage,
@@ -226,6 +227,39 @@ describe('compressEventImage opens big photos already shrunk', () => {
     })
     expect(asked).toEqual([{ width: 1600, height: 1200 }, undefined])
     expect(result).toMatchObject({ ok: true, width: 1600, height: 1200 })
+  })
+
+  it('does not open a huge photo in full when the shrunk open fails', async () => {
+    const asked: unknown[] = []
+    const result = await compressEventImage(file, {
+      readSize: async () => ({ width: 16320, height: 12240, orientation: 1 }),
+      decode: async (_blob, scaleTo) => {
+        asked.push(scaleTo)
+        throw new Error('out of memory')
+      },
+      encode,
+    })
+    expect(asked).toEqual([{ width: 1600, height: 1200 }])
+    expect(result).toEqual({ ok: false, error: EVENT_MEDIA_DECODE_FAIL })
+  })
+
+  it('still opens a 48 MP photo in full when the shrunk open fails', async () => {
+    const asked: unknown[] = []
+    const result = await compressEventImage(file, {
+      readSize: async () => ({
+        width: 8000,
+        height: EVENT_MEDIA_MAX_PLAIN_OPEN_PIXELS / 8000,
+        orientation: 1,
+      }),
+      decode: async (_blob, scaleTo) => {
+        asked.push(scaleTo)
+        if (scaleTo) throw new Error('resize not supported')
+        return { width: 8000, height: 6000 }
+      },
+      encode,
+    })
+    expect(asked).toEqual([{ width: 1600, height: 1200 }, undefined])
+    expect(result.ok).toBe(true)
   })
 
   it('opens plainly when the header cannot be read', async () => {
