@@ -104,6 +104,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 |---|---|---|---|---|---|
 | Event detail with responders and status | all | ✅ | ✅ | ✅ | |
 | Photo and video gallery | all | ✅ | ✅ | ✅ | Phones: inside fill and event view |
+| Photo size picked on the phone or computer | all | ✅ up to 30 MB | not checked | not checked | Web 2026-12-20; shrunk to 1600 px, at most 1.5 MB before upload; videos stay 25 MB |
 | Link a photo to a treated vehicle | responder | ✅ | ✅ | ✅ | Web 2026-11-03 |
 | Personal-vehicle prompt for photo with no vehicle | responder | ✅ | ✅ | ❌ | Android 0.3.62; no prompt code in build 19 |
 | Map pin on highway events | all | ✅ | ✅ | ✅ | |
@@ -252,6 +253,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 - 2026-11-27: web: my KM by month and quarter on the profile, shown to every user; lifetime KM and the handled-events count include frozen events.
 - 2026-11-27: web: event preview on hover in the KM exceptions and duplicate events reports.
 - 2026-11-25: web: save a contact to the phone from the contacts page.
+- 2026-12-20: web: photos up to 30 MB when logging an event (was 20 MB); Android and iPhone limits not checked.
 - 2026-11-25: first full sweep of all three apps.
 - 2026-11-24: web: trip next to end odometer, activity summary and inactive volunteers reports.
 - 2026-11-22: web: shift hours and live shift screen.

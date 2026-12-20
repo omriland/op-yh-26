@@ -65,12 +65,15 @@ export async function prepareEnrichmentImage(
   deps: PrepareDeps = defaultPrepareDeps,
 ): Promise<PreparedEnrichmentImage> {
   let source = file
+  let pickedBytes: number | undefined
   if (isHeicFile(file)) {
     const converted = await deps.convertHeic(file)
     if (!converted) return { ok: false, error: EVENT_MEDIA_HEIC_FAIL }
     source = converted
+    pickedBytes = file.size
   }
-  const compressed = await deps.compress(source)
+  const compressed =
+    pickedBytes === undefined ? await deps.compress(source) : await deps.compress(source, { pickedBytes })
   if (!compressed.ok) return { ok: false, error: compressed.error }
   return { ok: true, blob: compressed.blob }
 }
