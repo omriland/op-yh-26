@@ -180,20 +180,32 @@ export class ReportCanvas {
   }
 
   /**
-   * The fonts cover Hebrew, Latin and Russian. A letter of another script becomes a
-   * question mark, so a gap in the record is visible. Emoji and the like are dropped.
+   * The fonts cover Hebrew, Latin and Russian. Any other letter, digit or sign becomes a
+   * question mark, so a gap in the record is visible. Emoji and invisible marks are dropped.
    */
   private printable(text: string, font: FontName): string {
     const known = this.characters[font]
-    return [...text.replace(/\r\n?/g, '\n').replace(/[\t\u00a0]/g, ' ')]
+    return [...plainSpacing(text)]
       .map((character) => {
         if (character === '\n' || known.has(character.codePointAt(0)!)) return character
-        if (!/\p{L}/u.test(character)) return ''
+        if (LEAVES_NO_GAP.test(character)) return ''
         this.replacedLetters = true
         return '?'
       })
       .join('')
   }
+}
+
+/** Emoji and their parts, control and direction marks, and marks that sit on another letter. */
+const LEAVES_NO_GAP =
+  /[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\p{Cc}\p{Cf}\p{M}]/u
+
+/** Pasted text brings many kinds of spaces, hyphens and line breaks. */
+function plainSpacing(text: string): string {
+  return text
+    .replace(/\r\n?|[\u2028\u2029]/g, '\n')
+    .replace(/[\t\p{Zs}]/gu, ' ')
+    .replace(/[\u2010-\u2012\u2212]/g, '-')
 }
 
 function mapFonts<T>(fonts: Record<FontName, PDFFont>, read: (font: PDFFont) => T): Record<FontName, T> {

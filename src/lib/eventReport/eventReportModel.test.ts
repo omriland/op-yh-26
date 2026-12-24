@@ -289,6 +289,18 @@ describe('regular event report', () => {
     ])
   })
 
+  it('keeps what each volunteer wrote about the same vehicle', () => {
+    const records = [
+      treatedPlate({ left_where: null, color: 'לבן' }),
+      treatedPlate({ left_where: 'תחנת דלק', color: 'לבן' }),
+      treatedPlate({ left_where: 'חניון גרר', color: null }),
+    ]
+    const result = report(eventDetail({ responders: [responder({ treated_plates: records })] }))
+    expect(section(result, 'רכבים שטופלו', 'table').rows).toEqual([
+      ['11-111-11', 'מאזדה 3', 'לבן', 'תחנת דלק / חניון גרר'],
+    ])
+  })
+
   it('joins the manufacturer and the model without repeating it', () => {
     const plates = [
       treatedPlate({ plate_number: '1111111', manufacturer: 'טויוטה', model: 'קורולה' }),

@@ -84,6 +84,8 @@ describe('renderEventReportPdf', () => {
     ['פינוי 🚗\tסוף\u200f\r\nהרכב (BMW i3)', false],
     ['הנהג Иван', false],
     ['הנהג محمد', true],
+    ['10\u201120 רכבים,\u2009ק״מ\u2028סוף', false],
+    ['٤ רכבים', true],
   ])('tells when letters could not be printed: %s', async (text, replacedLetters) => {
     expect((await renderEventReportPdf(report([notes(text)]), assets)).replacedLetters).toBe(replacedLetters)
   })

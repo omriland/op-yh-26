@@ -5,7 +5,8 @@ import { supabase } from '../supabase'
 import { buildEventReport, eventReportFileName, type EventReportPhoto } from './eventReportModel'
 import type { EventReportAssets } from './renderEventReportPdf'
 
-export const EVENT_REPORT_FAILED = 'הפקת הדוח נכשלה. בדקו את החיבור ונסו שוב.'
+/** Asks for a refresh too: a tab opened before a new version cannot load the PDF code. */
+export const EVENT_REPORT_FAILED = 'הפקת הדוח נכשלה. בדקו את החיבור, רעננו את הדף ונסו שוב.'
 export const EVENT_REPORT_REPLACED_LETTERS =
   'חלק מהטקסט כתוב בשפה שהדוח לא תומך בה, והאותיות הוחלפו בסימני שאלה.'
 

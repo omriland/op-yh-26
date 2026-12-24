@@ -9,11 +9,11 @@ import {
   type LeadPerson,
 } from '../eventShiftLeads'
 import type { EventDetail, EventResponderDetail } from '../events'
-import { formatDate, formatEndTime, formatNumber, formatPlate, formatTime } from '../format'
+import { formatDate, formatEndTime, formatNumber, formatPlate, formatTime, plateDigits } from '../format'
 import { ON_SITE_PATROL_LABEL } from '../onSitePatrol'
 import { formatPatrolCallsign, resolvePatrolCallsign } from '../patrolCallsign'
 import { SHIFT_KIND_LABELS, VEHICLE_TYPE_LABELS } from '../shifts'
-import { mergeTreatedPlates, type TreatedPlate } from '../treatedPlates'
+import type { TreatedPlate } from '../treatedPlates'
 
 /** What the PDF says, with no drawing in it. The event status is left out on purpose. */
 export type EventReport = {
@@ -111,11 +111,10 @@ export function buildEventReport(input: EventReportInput): EventReport {
 }
 
 function regularEventSections(event: EventDetail): ReportSection[] {
-  const treatedPlates = mergeTreatedPlates(...event.responders.map((row) => row.treated_plates))
   const sections: ReportSection[] = [
     { kind: 'ledger', heading: 'פרטי האירוע', rows: regularEventRows(event) },
     respondersSection(event),
-    treatedVehiclesSection(treatedPlates),
+    treatedVehiclesSection(event.responders.flatMap((responder) => responder.treated_plates)),
     {
       kind: 'entries',
       heading: TREATMENT_HEADING,
@@ -195,10 +194,10 @@ function responderTreatmentEntry(responder: EventResponderDetail): ReportEntry {
 }
 
 function shiftEventSections({ event, sharedTreated }: EventReportInput): ReportSection[] {
-  const treatedPlates = mergeTreatedPlates(
-    event.treated_plates,
-    ...event.responders.map((responder) => responder.treated_plates),
-  )
+  const treatedPlates = [
+    ...event.treated_plates,
+    ...event.responders.flatMap((responder) => responder.treated_plates),
+  ]
   return [
     {
       kind: 'ledger',
@@ -287,19 +286,34 @@ function treatedVehiclesSection(plates: readonly TreatedPlate[]): ReportSection 
       { label: 'צבע', width: 16 },
       { label: 'היכן הושאר', width: 36 },
     ],
-    rows: plates.map((plate) => [
-      formatPlate(plate.plate_number),
-      vehicleName(plate),
-      orMissing(plate.color),
-      orMissing(plate.left_where),
+    rows: recordsByVehicle(plates).map((records) => [
+      formatPlate(records[0].plate_number),
+      everyValue(records.map(vehicleName)),
+      everyValue(records.map((record) => record.color)),
+      everyValue(records.map((record) => record.left_where)),
     ]),
   }
+}
+
+/** Two volunteers can log the same vehicle: one row, with what each of them wrote. */
+function recordsByVehicle(plates: readonly TreatedPlate[]): TreatedPlate[][] {
+  const byDigits = new Map<string, TreatedPlate[]>()
+  for (const plate of plates) {
+    const digits = plateDigits(plate.plate_number)
+    byDigits.set(digits, [...(byDigits.get(digits) ?? []), plate])
+  }
+  return [...byDigits.values()]
+}
+
+function everyValue(values: readonly (string | null)[]): string {
+  const written = values.map((value) => value?.trim()).filter(Boolean)
+  return orMissing([...new Set(written)].join(' / '))
 }
 
 function vehicleName({ manufacturer, model }: TreatedPlate): string {
   const maker = manufacturer?.trim() ?? ''
   const modelName = model?.trim() ?? ''
-  if (modelName.includes(maker)) return orMissing(modelName)
+  if (modelName.includes(maker)) return modelName
   return `${maker} ${modelName}`.trim()
 }
 
