@@ -47,6 +47,8 @@ const LIVE_HOST = 'rtvizpsfvtjowbimugns.supabase.co'
 /** Migrations that only load real members' records. The copy holds invented data, so they are left out. */
 const REAL_DATA_MIGRATIONS = ['20261207140000_fuel_legacy_balances_data.sql']
 const LOCK_WAIT_MS = 20 * 60_000
+const FUNCTIONS_LOAD_LIMIT_MS = 5 * 60_000
+const FUNCTIONS_STOP_LIMIT_MS = 10_000
 
 /** Local only: the accounts exist in this copy and nowhere else. */
 const TEST_PASSWORD = 'LocalQa!2026-copy'
@@ -324,12 +326,27 @@ async function servingPid() {
   return command.includes(WORK_DIR) ? pid : null
 }
 
+async function functionsServerExits() {
+  const deadline = Date.now() + FUNCTIONS_STOP_LIMIT_MS
+  while (await servingPid()) {
+    if (Date.now() > deadline) return false
+    await sleep(200)
+  }
+  return true
+}
+
+/** `pid` leads the process group this script started, so the signals reach all of it. */
+async function endFunctionsServer(pid) {
+  process.kill(-pid, 'SIGTERM')
+  if (await functionsServerExits()) return
+  process.kill(-pid, 'SIGKILL')
+  if (await functionsServerExits()) return
+  throw new Error(`The edge functions server (process ${pid}) did not stop, even after SIGKILL.`)
+}
+
 async function stopFunctions() {
   const pid = await servingPid()
-  if (pid) {
-    process.kill(-pid, 'SIGTERM')
-    while (await servingPid()) await sleep(200)
-  }
+  if (pid) await endFunctionsServer(pid)
   rmSync(SERVE_STATE_FILE, { force: true })
 }
 
@@ -349,9 +366,11 @@ async function loadEveryFunction(apiUrl) {
   const names = readdirSync(FUNCTIONS_DIR, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && !entry.name.startsWith('_'))
     .map((entry) => entry.name)
+  const deadline = Date.now() + FUNCTIONS_LOAD_LIMIT_MS
   for (const name of names) {
-    if (!(await functionAnswers(apiUrl, name))) {
-      throw new Error(`The edge function ${name} did not start. See ${SERVE_LOG_FILE}`)
+    while (!(await functionAnswers(apiUrl, name))) {
+      if (Date.now() > deadline) throw new Error(`The edge function ${name} did not start. See ${SERVE_LOG_FILE}`)
+      await sleep(500)
     }
   }
 }
@@ -364,6 +383,9 @@ async function serveFunctions(apiUrl) {
   try {
     await startFunctionsServer(apiUrl)
     await loadEveryFunction(apiUrl)
+  } catch (error) {
+    await stopFunctions()
+    throw error
   } finally {
     await blockOutsideTraffic()
   }

@@ -47,6 +47,7 @@
  *           "status": "recorded" | "passed" | "rejected" | "failed",
  *           "reason": "<why rejected or failed, else empty>",
  *           "video": "<absolute path, empty when failed>",
+ *           "videoSha256": "<hash of that file, empty when failed>",
  *           "sha": "<commit this flow was recorded on>", "time": "",
  *           "seen": "<the checker's words, when passed>",
  *           "userName": "", "device": "", "startsFrom": "", "steps": [], "expected": "",
@@ -56,12 +57,16 @@
  *       }
  *     }
  *   }
+ * Videos are kept per task and flow id, records per branch. So `confirm` and `page`
+ * refuse a video that is missing or differs from its "videoSha256": another branch
+ * of the folder recorded over it.
  * Only `confirm --seen` makes a flow "passed". A run replaces the entries of the flows
  * it records and keeps the others, so a reader must compare each flow's own "sha".
  * A run of every flow also drops the entries that no longer have a flow file.
  */
 
 import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
@@ -420,6 +425,7 @@ function flowResult(task, flow, status, details) {
     status,
     reason: '',
     video: '',
+    videoSha256: '',
     sha: task.sha,
     time: new Date().toISOString(),
     seen: '',
@@ -440,6 +446,19 @@ function forgetEarlierRun(task, flow) {
   const files = videoFiles(task, flow.id)
   for (const path of Object.values(files)) rmSync(path, { recursive: true, force: true })
   saveFlowResult(task, flow.id, flowResult(task, flow, 'failed', { reason: 'the recording did not finish' }), task.sha)
+}
+
+function sha256Of(file) {
+  return createHash('sha256').update(readFileSync(file)).digest('hex')
+}
+
+/** A file saved during the run reaches the recorded app, so its video would match no commit. */
+async function assertSameCommit(task, flow) {
+  const sha = await output('git', ['rev-parse', 'HEAD'], task.folder)
+  const changes = await output('git', ['status', '--porcelain'], task.folder)
+  if (sha === task.sha && !changes) return
+  forgetEarlierRun(task, flow)
+  throw new Error('The task folder changed during the recording. Commit and run again.')
 }
 
 async function recordFlow(task, browser, copy, flow) {
@@ -463,7 +482,10 @@ async function recordFlow(task, browser, copy, flow) {
     const lastSeen = failureShot ?? frames.at(-1)?.data
     if (lastSeen) writeFileSync(join(files.frames, 'failure.jpg'), lastSeen)
   }
-  const details = failure ? { reason: failure, network } : { video: files.video, network }
+  if (!failure) await assertSameCommit(task, flow)
+  const details = failure
+    ? { reason: failure, network }
+    : { video: files.video, videoSha256: sha256Of(files.video), network }
   const status = failure ? 'failed' : 'recorded'
   saveFlowResult(task, flow.id, flowResult(task, flow, status, details), task.sha)
   const seconds = ((Date.now() - started) / 1000).toFixed(1)
@@ -490,15 +512,6 @@ async function recordAll(task, flows) {
   }
 }
 
-/** A file saved during the run would reach the recorded app, so the videos would match no commit. */
-async function assertSameCommit(task, flows) {
-  const sha = await output('git', ['rev-parse', 'HEAD'], task.folder)
-  const changes = await output('git', ['status', '--porcelain'], task.folder)
-  if (sha === task.sha && !changes) return
-  for (const flow of flows) forgetEarlierRun(task, flow)
-  throw new Error('The task folder changed during the recording. Commit and run again.')
-}
-
 async function run(task, wantedIds) {
   await assertCommitted(task)
   const flows = await loadFlows(task, wantedIds)
@@ -508,11 +521,16 @@ async function run(task, wantedIds) {
     for (const flow of flows) forgetEarlierRun(task, flow)
     return recordAll(task, flows)
   })
-  await assertSameCommit(task, flows)
   return statuses.includes('failed') ? 1 : 0
 }
 
 // confirm and status -----------------------------------------------------------------------
+
+function assertOwnVideo(task, flowId, result) {
+  if (existsSync(result.video) && sha256Of(result.video) === result.videoSha256) return
+  throw new Error(`The video of ${flowId} is missing or is not the one recorded on ${task.branch}. `
+    + 'Record it again on this branch.')
+}
 
 function confirm(task, flowId, { seen, reject }) {
   if (Boolean(seen?.trim()) === Boolean(reject?.trim())) {
@@ -522,6 +540,7 @@ function confirm(task, flowId, { seen, reject }) {
   if (!result) throw new Error(`No recording of ${flowId} on ${task.branch}.`)
   const allowed = reject ? ['recorded', 'passed'] : ['recorded']
   if (!allowed.includes(result.status)) throw new Error(`${flowId} is ${result.status}: record it again first.`)
+  assertOwnVideo(task, flowId, result)
   if (reject) {
     const { rejected } = videoFiles(task, flowId)
     renameSync(result.video, rejected)
@@ -605,6 +624,7 @@ function buildPage(task) {
   const passed = flows.filter(([, result]) => result.status === 'passed')
   rmSync(task.publishDir, { recursive: true, force: true })
   if (!passed.length) throw new Error(`No passed flow on ${task.branch}, so there is no page.`)
+  for (const [id, result] of passed) assertOwnVideo(task, id, result)
   mkdirSync(task.publishDir, { recursive: true })
   for (const [id, result] of passed) copyFileSync(result.video, join(task.publishDir, `${id}.mp4`))
   writeFileSync(join(task.publishDir, 'index.html'), pageHtml(task, passed))
