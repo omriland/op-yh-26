@@ -107,7 +107,12 @@ export function forgetImpersonationOnAuthEvent(event: string): void {
   if (event === 'SIGNED_OUT' && isRememberLoginEnabled()) clearImpersonationStash()
 }
 
-/** A switch that was cut off leaves a stash behind while the own account is signed in. */
+/**
+ * On load, a stash counts only while the viewed user is the one signed in. Anything
+ * else is a leftover: a switch that was cut off, or someone else's emailed sign-in
+ * link, and that person must not be offered the Super Admin's account.
+ */
 export function dropLeftoverImpersonation(signedInUserId: string): void {
-  if (readImpersonationStash()?.actorUserId === signedInUserId) clearImpersonationStash()
+  const stash = readImpersonationStash()
+  if (stash && stash.targetUserId !== signedInUserId) clearImpersonationStash()
 }

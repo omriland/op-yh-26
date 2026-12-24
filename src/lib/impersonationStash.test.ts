@@ -151,11 +151,15 @@ describe('forgetImpersonationOnAuthEvent', () => {
 })
 
 describe('dropLeftoverImpersonation', () => {
-  it('drops the stash only when the own account is the one signed in', () => {
+  it('keeps the stash while the viewed user is signed in', () => {
     writeImpersonationStash(STASH)
     dropLeftoverImpersonation('target')
     expect(readImpersonationStash()).toEqual(STASH)
-    dropLeftoverImpersonation('actor')
+  })
+
+  it.each(['actor', 'someone-else'])('drops it when %s is signed in', (userId) => {
+    writeImpersonationStash(STASH)
+    dropLeftoverImpersonation(userId)
     expect(isImpersonating()).toBe(false)
   })
 })
