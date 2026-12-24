@@ -7,6 +7,7 @@ import {
   isRememberSessionExpired,
   readBrowserPassword,
   readRememberLogin,
+  restartRememberSession,
   storeBrowserPassword,
   writeRememberLogin,
 } from './rememberLogin'
@@ -67,6 +68,24 @@ describe('rememberLogin', () => {
     expect(readRememberLogin(storage)).toEqual({ remember: false, email: null })
     expect(isRememberLoginEnabled(storage)).toBe(false)
     expect(isRememberSessionExpired(storage, 20 + REMEMBER_LOGIN_TTL_MS + 1)).toBe(false)
+  })
+
+  it('gives a login from an emailed link a new 30 days after the old ones ran out', () => {
+    const storage = memoryStorage()
+    writeRememberLogin({ remember: true, email: 'a@b.com' }, storage, 0)
+    const now = REMEMBER_LOGIN_TTL_MS + 5
+    expect(isRememberSessionExpired(storage, now)).toBe(true)
+    restartRememberSession(storage, now)
+    expect(isRememberSessionExpired(storage, now)).toBe(false)
+    expect(isRememberSessionExpired(storage, now + REMEMBER_LOGIN_TTL_MS)).toBe(true)
+    expect(readRememberLogin(storage).email).toBe('a@b.com')
+  })
+
+  it('does not turn remember on for a member who switched it off', () => {
+    const storage = memoryStorage()
+    writeRememberLogin({ remember: false, email: '' }, storage, 1)
+    restartRememberSession(storage, 2)
+    expect(isRememberLoginEnabled(storage)).toBe(false)
   })
 
   it('stamps a 30-day cap on a remembered session that has no until', () => {

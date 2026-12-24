@@ -122,6 +122,22 @@ export function ensureRememberSessionUntil(
   storage.setItem(REMEMBER_LOGIN_STORAGE_KEY, JSON.stringify(next))
 }
 
+/**
+ * A reset or invite link is a fresh login, so its session gets a full 30 days.
+ * Without this, a cap left over from an earlier login signs the new session out.
+ */
+export function restartRememberSession(
+  storage: StorageLike | null = defaultRememberLoginStorage(),
+  now: number = Date.now(),
+): void {
+  const record = readRememberLoginRecord(storage)
+  if (!storage || !record?.remember) return
+  storage.setItem(
+    REMEMBER_LOGIN_STORAGE_KEY,
+    JSON.stringify({ ...record, until: now + REMEMBER_LOGIN_TTL_MS } satisfies RememberLoginRecord),
+  )
+}
+
 type PasswordCredentialLike = {
   id: string
   password?: string

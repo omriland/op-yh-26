@@ -19,6 +19,7 @@ import {
   clearPasswordSetupIntent,
   getPasswordSetupReason,
   inviteLinkForOtherAccount,
+  isSessionFromLink,
   markPasswordSetupRequired,
   reasonForRecoveryEvent,
   stripInviteLinkFromUrl,
@@ -43,9 +44,15 @@ import { identifyDatadogUser, resetDatadogUser } from './datadog'
 import { shouldClearInviteOnPasswordSignIn } from './adminUserStatus'
 import { passwordStrengthError } from './passwordRules'
 import {
+  describePasswordUpdate,
+  isPasswordAlreadySet,
+  type PasswordUpdateResult,
+} from './passwordUpdateResult'
+import {
   ensureRememberSessionUntil,
   isRememberLoginEnabled,
   isRememberSessionExpired,
+  restartRememberSession,
 } from './rememberLogin'
 import { clearPersonalVehiclePromptDismissed } from './personalVehiclePrompt'
 import { supabase } from './supabase'
@@ -86,7 +93,7 @@ export type AuthState = {
   reloadProfile: () => Promise<void>
   signIn: (email: string, password: string) => Promise<{ error: string | null }>
   requestPasswordReset: (email: string) => Promise<{ error: string | null }>
-  updatePassword: (password: string) => Promise<{ error: string | null }>
+  updatePassword: (password: string) => Promise<PasswordUpdateResult>
   /** User-initiated invite/recovery OTP redeem (anti-prefetch). */
   redeemInviteToken: () => Promise<{ error: string | null }>
   /** Leave the set-password gate after the success confirmation. */
@@ -238,6 +245,22 @@ async function prepareSession(
   }
 }
 
+/**
+ * Does an admin's password still have to be replaced? Read from the database: a
+ * reset link hides the reason, and another tab may have finished already. When
+ * the answer cannot be read, the current password is not accepted.
+ */
+async function mustReplacePassword(): Promise<boolean> {
+  const userId = (await supabase.auth.getSession()).data.session?.user?.id
+  if (!userId) return true
+  const { data } = await supabase
+    .from('profiles')
+    .select('must_change_password')
+    .eq('id', userId)
+    .maybeSingle()
+  return data?.must_change_password !== false
+}
+
 /** Drop the invite marker once registration is done. Returns false if the row did not change. */
 async function clearInviteRegistration(userId: string): Promise<boolean> {
   const { data, error } = await supabase
@@ -354,6 +377,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return
       }
 
+      // A cap left from an earlier login must not end the link's new session.
+      if (isSessionFromLink(next)) restartRememberSession()
+
       if (
         event !== 'PASSWORD_RECOVERY' &&
         isRememberLoginEnabled() &&
@@ -465,18 +491,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const updatePassword = useCallback(async (password: string) => {
     const strengthError = passwordStrengthError(password)
-    if (strengthError) return { error: strengthError }
+    if (strengthError) return { error: strengthError, alreadySet: false }
 
     const { data: updated, error } = await supabase.auth.updateUser({ password })
-    if (error) {
-      if (/weak|least|characters|short/i.test(error.message)) {
-        return {
-          error:
-            'הסיסמה אינה עומדת בדרישות. יש לכלול: 8 תווים לפחות, אות גדולה ותו מיוחד (למשל !).',
-        }
-      }
-      return { error: 'שמירת הסיסמה נכשלה. נסו שוב.' }
-    }
+    const mustReplaceCurrent = isPasswordAlreadySet(error) && (await mustReplacePassword())
+    const result = describePasswordUpdate(error, mustReplaceCurrent)
+    if (result.error) return result
 
     // updateUser already has the user. A follow-up getUser() can miss the
     // session that was just rotated, and then the invite flag never clears.
@@ -502,7 +522,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // reason until acknowledgePasswordSetup so the confirmation screen can show.
     clearPasswordSetupIntent()
     stripPasswordSetupFromUrl()
-    return { error: null }
+    return result
   }, [])
 
   const redeemInviteToken = useCallback(async () => {
@@ -525,6 +545,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return { error: result.error }
     }
     clearImpersonationStash()
+    restartRememberSession()
     // Adopt the session verifyOtp returned. Do not read it back from storage:
     // a session that is not there yet (or no longer) left the button silently.
     const prepared = await prepareSession(result.session)
