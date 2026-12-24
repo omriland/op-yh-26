@@ -28,6 +28,7 @@ const P = {
   blue600: '#2E6CB4',
   blue300: '#8FBCEB',
   blue200: '#A9CDF2',
+  blue100: '#DCE8F5',
   blue50: '#EDF4FB',
   greenField: '#2E7D5B',
   greenFieldTint: '#E3F1EA',
@@ -152,6 +153,10 @@ pair('field', 'gold enrichment: text-secondary on gold', P.ink500, P.amberFieldT
 pair('field', 'gold enrichment: star on gold', P.amberFieldOnTint, P.amberFieldTint, UI)
 pair('field', 'stamp pending: text', P.blue700, P.blue50, TEXT)
 pair('field', 'stamp pending: ink border', P.blue700, P.blue50, UI)
+pair('field', 'map phone training: text on tint', P.blue700, P.blue100, TEXT)
+pair('field', 'map unavailable: text on sunken', P.ink500, F.sunken, TEXT)
+pair('field', 'map unavailable: dashed border', P.ink400, F.sunken, UI)
+pair('field', 'map on the way: white on done', P.paper0, P.greenField, TEXT)
 pair('field', 'stamp draft: text on raised', P.ink400, F.raised, TEXT)
 pair('field', 'stamp draft: dashed border', P.ink400, F.raised, UI)
 

@@ -68,6 +68,9 @@
   --km-post-face: var(--paper-0);
   --km-post-ink: var(--ink-900);
 
+  /* Ops map: phone-training label. A step darker than --status-pending-tint, to stand out on the map. */
+  --map-phone-tint: var(--blue-100);
+
   /* ---- Typography: full stacks only, never a bare family name ---- */
   /* Display/titles share the UI face (Plex Sans Hebrew). Brand mark is Suez One only. */
   --font-display: 'Yahpaz Digits', 'IBM Plex Sans Hebrew', 'Heebo', 'Segoe UI', 'Arial Hebrew', 'Noto Sans Hebrew',

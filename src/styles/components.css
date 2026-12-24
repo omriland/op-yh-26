@@ -8578,8 +8578,20 @@ html[data-keyboard-open] .event-form__footer {
   z-index: 5;
 }
 
-.user-map-pin--live {
+/* Above volunteer labels, below events: an event stays tappable when the volunteer arrives. */
+.user-map-pin.user-map-pin--live {
+  z-index: 2;
+}
+
+.user-map-pin.user-map-pin--event {
   z-index: 3;
+}
+
+.user-map-pin.user-map-pin--live .user-map-pin__label {
+  background: var(--status-done);
+  border-color: var(--status-done);
+  color: var(--text-on-accent);
+  font-weight: 500;
 }
 
 .user-map-pin--live .user-map-pin__dot {
@@ -8601,19 +8613,6 @@ html[data-keyboard-open] .event-form__footer {
   border-color: var(--status-done);
 }
 
-.user-map-pin--unavailable .user-map-pin__dot {
-  background: var(--status-draft);
-}
-
-.user-map-pin--unavailable .user-map-pin__label {
-  background: color-mix(in srgb, var(--status-draft) 28%, var(--text-on-accent));
-  color: var(--status-draft);
-}
-
-.user-map-pin--unavailable .user-map-pin__tip {
-  border-color: var(--status-draft);
-}
-
 .user-map-pin--cluster .user-map-pin__dot {
   width: var(--space-4);
   height: var(--space-4);
@@ -8623,37 +8622,6 @@ html[data-keyboard-open] .event-form__footer {
 
 .user-map-pin--cluster .user-map-pin__label {
   font: 500 12px/16px var(--font-ui);
-}
-
-.user-map-pin--volunteer .user-map-pin__dot {
-  background: var(--status-done);
-  border-color: var(--surface-raised);
-}
-
-.user-map-pin--phone .user-map-pin__dot {
-  background: var(--status-draft);
-  border-color: var(--surface-raised);
-}
-
-.user-map-pin--phone .user-map-pin__phone {
-  width: var(--space-3);
-  height: var(--space-3);
-  flex: none;
-  color: currentColor;
-}
-
-.user-map-pin__tip--phone {
-  border-color: var(--status-draft);
-}
-
-.user-map-pin--unavailable .user-map-pin__dot {
-  background: var(--status-draft);
-}
-
-.user-map-pin--unavailable .user-map-pin__label {
-  background: color-mix(in srgb, var(--status-draft) 28%, var(--text-on-accent));
-  border-color: var(--stroke-hairline);
-  color: var(--status-draft);
 }
 
 .user-map-pin--hit {
@@ -8746,51 +8714,28 @@ html[data-keyboard-open] .event-form__footer {
   white-space: nowrap;
 }
 
-.user-map-legend__swatch {
-  width: var(--space-3);
-  height: var(--space-3);
+.user-map-legend__chip {
+  display: inline-flex;
   flex: none;
-  border-radius: var(--radius-full);
-  border: 2px solid var(--stroke-strong);
-  background: var(--text-on-accent);
-  box-shadow: var(--shadow-overlay);
-}
-
-.user-map-legend__swatch--volunteer {
-  background: var(--status-done);
-  border-color: var(--status-done);
-}
-
-.user-map-legend__swatch--phone {
-  display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--status-draft);
-  border-color: var(--status-draft);
-  color: var(--text-on-accent);
+  inline-size: 28px;
+  block-size: 20px;
+  border: 1.5px var(--pin-border-style, solid) var(--pin-ink);
+  border-radius: var(--radius-sm);
+  background: var(--pin-tint);
+  color: var(--pin-text);
 }
 
-.user-map-legend__swatch--phone svg {
-  width: 70%;
-  height: 70%;
+.user-map-legend__chip svg {
+  width: 14px;
+  height: 14px;
 }
 
-.user-map-legend__swatch--unavailable {
-  background: var(--status-draft);
-}
-
-.user-map-legend__swatch--live {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--status-done);
+.user-map-legend__chip--live {
   border-color: var(--status-done);
+  background: var(--status-done);
   color: var(--text-on-accent);
-}
-
-.user-map-legend__swatch--live svg {
-  width: 70%;
-  height: 70%;
 }
 
 .user-map__layers-btn {
@@ -8897,7 +8842,7 @@ html[data-keyboard-open] .event-form__footer {
 
 .user-map-pin:hover,
 .user-map-pin:focus-visible {
-  z-index: 4;
+  z-index: 5;
   outline: none;
 }
 
@@ -8948,8 +8893,7 @@ html[data-keyboard-open] .event-form__footer {
 
 .user-map-pin--search .user-map-pin__dot,
 .user-map-pin--event .user-map-pin__dot,
-.user-map-pin--live .user-map-pin__dot,
-.user-map-pin--unavailable .user-map-pin__dot {
+.user-map-pin--live .user-map-pin__dot {
   border-color: var(--surface-raised);
 }
 
@@ -8966,6 +8910,59 @@ html[data-keyboard-open] .event-form__footer {
   padding-inline: var(--space-2);
   white-space: nowrap;
   box-shadow: var(--shadow-overlay);
+}
+
+/* Volunteer status on the map: the whole label carries the color. Shared with the legend. */
+.map-pin-status--volunteer {
+  --pin-ink: var(--status-done);
+  --pin-tint: var(--status-done-tint);
+  --pin-text: var(--status-done-on-tint);
+}
+
+.map-pin-status--vehicleTraining {
+  --pin-ink: var(--status-partial);
+  --pin-tint: var(--status-partial-tint);
+  --pin-text: var(--status-partial-on-tint);
+}
+
+.map-pin-status--phoneTraining {
+  --pin-ink: var(--status-pending);
+  --pin-tint: var(--map-phone-tint);
+  --pin-text: var(--status-pending-on-tint);
+}
+
+.map-pin-status--unavailable {
+  --pin-ink: var(--status-draft);
+  --pin-tint: var(--surface-sunken);
+  --pin-text: var(--text-secondary);
+  --pin-border-style: dashed;
+}
+
+.map-pin-status .user-map-pin__dot {
+  background: var(--pin-ink);
+  border-color: var(--surface-raised);
+}
+
+.map-pin-status .user-map-pin__label {
+  padding-inline: 6px var(--space-2);
+  border: 1.5px var(--pin-border-style, solid) var(--pin-ink);
+  background: var(--pin-tint);
+  color: var(--pin-text);
+  font-weight: 500;
+}
+
+.map-pin-status--unavailable .user-map-pin__label {
+  font-weight: 400;
+}
+
+.map-pin-status .user-map-pin__tip {
+  border-color: var(--pin-ink);
+}
+
+.user-map-pin__status-icon {
+  width: 14px;
+  height: 14px;
+  flex: none;
 }
 
 .user-map-pin.user-map-pin--km {
@@ -9001,8 +8998,10 @@ html[data-keyboard-open] .event-form__footer {
   outline-offset: 2px;
 }
 
+/* On top of everything, but taps go through to an event under it. */
 .user-map-pin--search {
-  z-index: 2;
+  z-index: 4;
+  pointer-events: none;
 }
 
 .user-map-pin--search .user-map-pin__dot {

@@ -141,6 +141,18 @@ Used only for ops-map **אבני קילומטר**. A physical road stone does no
 | `--km-post-face` | `--paper-0` | Inner white panel |
 | `--km-post-ink` | `--ink-900` | Kilometre numerals |
 
+### Ops map — volunteer labels
+
+The whole label carries the status: tint background, 1.5px ink border, on-tint text and a 14px icon, so color is never the only sign. The legend uses the same chips.
+
+| Status | Colors | Icon |
+|---|---|---|
+| מתנדב פעיל | `--status-done` set | UserRound |
+| חניכה ברכב פרטי | `--status-partial` set | GraduationCap |
+| חניכה טלפונית | `--status-pending` on `--map-phone-tint` (`--blue-100`) | Phone |
+| לא זמין | `--status-draft` dashed border, `--surface-sunken`, `--text-secondary` | keeps the person's own icon |
+| במעקב חי · בדרך | white on solid `--status-done` | Car |
+
 ## Usage rules
 
 - **One accent.** Record blue is the only interactive color. Green/red/amber appear exclusively in status semantics (stamps, validation, toasts) — never as decoration. **Exceptions:** the civil-plate yellow mark and the kilometre-post red rim (`--km-post-*`) — real-world artifacts, theme-invariant, same rule as `--plate-*`.

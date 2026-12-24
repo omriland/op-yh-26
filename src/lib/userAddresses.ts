@@ -1,3 +1,4 @@
+import { mapPinStatusTone, type MapPinStatusTone } from './mapPinStatus'
 import { formatNumber } from './format'
 import { supabase } from './supabase'
 import {
@@ -203,18 +204,15 @@ export function toMapPins(
   return pins
 }
 
-export type MapUserPinTone = 'volunteer' | 'phone'
-
 export function mapUserPinChrome(
   pin: MapPin,
   today = israelToday(),
 ): {
   unavailable: boolean
-  tone: MapUserPinTone
+  tone: MapPinStatusTone
   tooltip: { text: string; alert: boolean }
 } {
-  const tone: MapUserPinTone =
-    pin.volunteerStatus === 'phone_training' ? 'phone' : 'volunteer'
+  const tone = mapPinStatusTone(pin.volunteerStatus)
   const hover = mapAvailabilityHoverLabel(pin.availability, pin.availableFrom, today)
   if (hover) {
     return { unavailable: true, tone, tooltip: { text: hover, alert: false } }
