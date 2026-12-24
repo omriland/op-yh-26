@@ -523,7 +523,8 @@ function OpsMapCanvas({
         chrome.tooltip,
         chrome.unavailable,
         undefined,
-        chrome.tone === 'phone' ? 'user-map-pin--phone' : 'user-map-pin--volunteer',
+        undefined,
+        chrome.tone,
       )
       overlay.setMap(session.map)
       overlays.push(overlay)

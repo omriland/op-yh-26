@@ -454,7 +454,7 @@ describe('mapUserPinChrome', () => {
     availableFrom: null as string | null,
   }
 
-  it('uses volunteer tone for מתנדב פעיל and חניכה ברכב פרטי', () => {
+  it('gives מתנדב פעיל and חניכה ברכב פרטי different tones', () => {
     expect(mapUserPinChrome(base, today)).toEqual({
       unavailable: false,
       tone: 'volunteer',
@@ -464,9 +464,18 @@ describe('mapUserPinChrome', () => {
       mapUserPinChrome({ ...base, volunteerStatus: 'personal_vehicle_training' }, today),
     ).toEqual({
       unavailable: false,
-      tone: 'volunteer',
+      tone: 'vehicleTraining',
       tooltip: { text: 'חניכה ברכב פרטי', alert: false },
     })
+  })
+
+  it('keeps the training tone when the person is unavailable', () => {
+    const chrome = mapUserPinChrome(
+      { ...base, volunteerStatus: 'personal_vehicle_training', availability: 'unavailable' },
+      today,
+    )
+    expect(chrome.unavailable).toBe(true)
+    expect(chrome.tone).toBe('vehicleTraining')
   })
 
   it('uses phone tone for חניכה טלפונית', () => {
@@ -474,7 +483,7 @@ describe('mapUserPinChrome', () => {
       mapUserPinChrome({ ...base, volunteerStatus: 'phone_training' }, today),
     ).toEqual({
       unavailable: false,
-      tone: 'phone',
+      tone: 'phoneTraining',
       tooltip: { text: 'חניכה טלפונית', alert: false },
     })
   })
