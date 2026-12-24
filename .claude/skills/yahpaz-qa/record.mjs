@@ -10,6 +10,8 @@
  *   node .claude/skills/yahpaz-qa/record.mjs status
  *
  * Every command takes --task-folder <path> (default: the current folder's checkout).
+ * A checkout with a detached HEAD gets the slug detached-<folder name>, so a
+ * throwaway copy can never write over a task's videos.
  * `run` exits 0 when every flow was recorded, 1 when a flow failed, 2 when it could
  * not record at all.
  *
@@ -56,6 +58,7 @@
  *   }
  * Only `confirm --seen` makes a flow "passed". A run replaces the entries of the flows
  * it records and keeps the others, so a reader must compare each flow's own "sha".
+ * A run of every flow also drops the entries that no longer have a flow file.
  */
 
 import { execFile } from 'node:child_process'
@@ -107,9 +110,9 @@ async function openTask(folderOption) {
   const folder = await output('git', ['rev-parse', '--show-toplevel'], resolve(folderOption ?? '.'))
   const git = (...args) => output('git', args, folder)
   const branch = await git('rev-parse', '--abbrev-ref', 'HEAD')
-  if (branch === 'HEAD') throw new Error('The task folder is not on a branch.')
   const mainFolder = dirname(resolve(folder, await git('rev-parse', '--git-common-dir')))
-  const slug = basename(folder).replace(`${basename(mainFolder)}-`, '')
+  const folderSlug = basename(folder).replace(`${basename(mainFolder)}-`, '')
+  const slug = branch === 'HEAD' ? `detached-${folderSlug}` : folderSlug
   const qaDir = join(QA_HOME, slug)
   return {
     folder,
@@ -137,15 +140,25 @@ function branchEntry(task) {
   return readRecord(task)[task.branch] ?? { sha: task.sha, time: '', flows: {} }
 }
 
-function saveFlowResult(task, flowId, result, runSha) {
+function saveBranchEntry(task, entry) {
   const record = readRecord(task)
-  const entry = branchEntry(task)
-  entry.sha = runSha ?? entry.sha
-  entry.time = new Date().toISOString()
-  entry.flows[flowId] = result
-  record[task.branch] = entry
+  record[task.branch] = { ...entry, time: new Date().toISOString() }
   writeFileSync(`${task.recordFile}.tmp`, `${JSON.stringify(record, null, 2)}\n`)
   renameSync(`${task.recordFile}.tmp`, task.recordFile)
+}
+
+function saveFlowResult(task, flowId, result, runSha) {
+  const entry = branchEntry(task)
+  entry.sha = runSha ?? entry.sha
+  entry.flows[flowId] = result
+  saveBranchEntry(task, entry)
+}
+
+/** A flow that was removed or renamed must not stay behind as failed or passed. */
+function dropRemovedFlows(task, flows) {
+  const entry = branchEntry(task)
+  const kept = flows.map((flow) => [flow.id, entry.flows[flow.id]]).filter(([, result]) => result)
+  saveBranchEntry(task, { ...entry, flows: Object.fromEntries(kept) })
 }
 
 // Flow files -------------------------------------------------------------------------
@@ -491,6 +504,7 @@ async function run(task, wantedIds) {
   const flows = await loadFlows(task, wantedIds)
   mkdirSync(task.videosDir, { recursive: true })
   const statuses = await withCopyLock(async () => {
+    if (!wantedIds.length) dropRemovedFlows(task, flows)
     for (const flow of flows) forgetEarlierRun(task, flow)
     return recordAll(task, flows)
   })

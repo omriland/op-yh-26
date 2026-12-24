@@ -41,11 +41,16 @@ export async function check(page) {}   // must throw unless the end state is vis
 ```
 
 - `check` looks for the exact text or change that proves the flow, not only that a page loaded.
+  When something should disappear or change, `play` first waits until it is there, so the video
+  shows the change and `check` cannot pass on a screen that never had it.
 - `play` starts on the user's landing screen: `/mine` for responder, `/events` for the others.
   `page.goto('/path')` works. An action waits 20 seconds, a whole flow 2 minutes.
 - `expectedErrors = [{ status, urlIncludes }]` only for an error the flow causes on purpose.
 - The data is in `sample-data.sql`, in this skill's folder. Flows of one run share the
   database and play in file-name order.
+- A role does not see all of the data. On `/events`, `shift_lead` and `shift_manager` see only
+  the events they lead; use `admin` for a list of everyone's events. The 12-hour default of
+  that screen keeps every sample event, old dates included, because all are entered at rebuild.
 - `notShown` names what this copy cannot prove: messages, email, push, maps, address search,
   plate lookup, AI search, and live settings that differ from the migrations.
 
@@ -56,6 +61,9 @@ Commit first: the recorder refuses uncommitted or new files.
 ```
 node .claude/skills/yahpaz-qa/record.mjs run            # every flow, or: run Q1 Q2
 ```
+
+Videos, frames and `publish/` are in `qa/<slug>/`, next to `flows/`. A run of every flow drops
+the record of flows whose file is gone.
 
 It rebuilds the private copy from this task's migrations, signs in through the real login
 screen and saves a video and frames for each flow. It waits while another task is using the
@@ -82,6 +90,12 @@ A round is one recording and its check. Fix the app or the flow, run the tests a
 commit, then record **all** flows and check them again, so every video is from the final
 code. After the third round, stop and report what still fails. Never weaken `check` or change
 the expected result to get a pass.
+
+To see that a `check` can fail, break the feature in a throwaway copy and run the flow there:
+`git worktree add --detach <new temporary folder>/broken`, copy `node_modules` into it
+(`cp -Rc`), commit the break on its detached HEAD, copy the flow file to
+`qa/detached-broken/flows/`, and run `record.mjs run --task-folder <that copy>`. It must exit 1
+for the reason you expect. It keeps its own videos and record. Then `git worktree remove` it.
 
 `record.mjs status` shows where each flow stands. When finished, free the Mac with
 `node .claude/skills/yahpaz-qa/test-copy.mjs stop`.
