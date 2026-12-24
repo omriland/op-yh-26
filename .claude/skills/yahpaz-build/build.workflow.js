@@ -58,6 +58,12 @@ const TEST_HASHES_SCHEMA = {
   required: ['hashes'],
 }
 
+const HEAD_SCHEMA = {
+  type: 'object',
+  properties: { sha: { type: 'string' } },
+  required: ['sha'],
+}
+
 const BRANCH_SCHEMA = {
   type: 'object',
   properties: { branch: { type: 'string' } },
@@ -183,6 +189,7 @@ function rulesFor() {
     `Task folder: ${folder}`,
     `Start each command with \`cd ${folder} &&\`. Edit only inside that task folder.`,
     'Never touch the main folder ../op-yh-26. Never push. Never stash. Never use --no-verify.',
+    'Never commit unless your instructions below ask for a commit: the script has its own commit step.',
     `Plan: ${args.planDoc}. Task: ${args.taskSlug}. Session id (for reports only): ${args.sessionId}.`,
     'You are a sub-agent of an approved build. The start question, the plan question and the Codex question were already answered by the person: do not ask them and do not start replies with a name.',
     'If the plan gate blocks an edit, stop and report it. Never run plan_gate.py yourself.',
@@ -317,11 +324,11 @@ function stackedBranchName(pr, base) {
   return `${taskBranch}-${pr.id.toLowerCase()}`
 }
 
-function branchPrompt(wanted) {
+function branchPrompt(wanted, base) {
   if (!wanted) {
     return 'Run `git branch --show-current` and return it. Do not switch.'
   }
-  return `Run \`git branch --show-current\`. If it is already ${wanted}, change nothing. If the branch ${wanted} exists, run \`git switch ${wanted}\`. Otherwise run \`git switch -c ${wanted}\`. Return ${wanted}.`
+  return `Run \`git branch --show-current\`. If it is already ${wanted}, change nothing. If the branch ${wanted} exists, run \`git switch ${wanted}\`. Otherwise run \`git switch -c ${wanted} ${base}\`. Never reset or recreate an existing branch. Return ${wanted}.`
 }
 
 async function prepareBranch(work) {
@@ -332,7 +339,7 @@ async function prepareBranch(work) {
     'branch',
     model,
     'Tests first',
-    branchPrompt(wanted),
+    branchPrompt(wanted, work.base),
     BRANCH_SCHEMA
   )
   if (!result) {
@@ -802,12 +809,32 @@ function allFindings(reviewed) {
 }
 
 // Step i: fix findings.
+// Only a pull request with videos needs HEAD: a moved HEAD means they show old code.
+async function readHead(pr, when) {
+  if (pr.qaFlows.length === 0) {
+    return null
+  }
+  const prompt = 'Run `git rev-parse HEAD` and return the full sha. Change nothing.'
+  const head = await askAgent(pr, `head ${when}`, MODEL.lookup, 'Review', prompt, HEAD_SCHEMA)
+  return head ? head.sha : null
+}
+
+// An unknown HEAD counts as neither, so it never passes a check.
+function headMoved(before, after) {
+  return Boolean(before && after) && before !== after
+}
+
+function headStayed(before, after) {
+  return Boolean(before) && before === after
+}
+
 function fixFindings(pr, findings) {
   const lines = findings.map(
     (finding) => `${finding.file}:${finding.line || '?'} [${finding.severity}] ${finding.summary}`
   )
   const prompt = [
     'Fix every finding that is real. You may reject a finding with a reason; say which and why. Do not change the approved tests: if a finding says a test is wrong, reject it and say so.',
+    'Return fixed, the number of findings you fixed, and rejected, one entry per rejected finding with its reason.',
     `Findings:\n- ${lines.join('\n- ')}`,
   ].join('\n\n')
   return askAgent(pr, 'fix findings', MODEL.build, 'Review', prompt, FIX_RESULT_SCHEMA)
@@ -827,14 +854,32 @@ async function confirmFable(pr, result) {
   return stopPr(result, 'Review', 'the final review did not approve after the fixes')
 }
 
-async function applyFixes(pr, result, findings, testHashes) {
-  const fixes = await fixFindings(pr, findings)
-  result.findings.fixed = fixes ? fixes.fixed : 0
-  result.findings.rejected = fixes ? fixes.rejected : []
-  return verifyAndCommitFix(pr, result, testHashes, 'review', 'the review fixes')
+function allRejected(fixes, findings) {
+  const reasons = fixes.rejected.filter((reason) => reason.trim())
+  return fixes.fixed === 0 && reasons.length >= findings.length
 }
 
-async function reviewAndFix(pr, result, testHashes) {
+async function applyFixes(pr, result, findings, testHashes, headBefore) {
+  const fixes = await fixFindings(pr, findings)
+  if (!fixes) {
+    return stopPr(result, 'Review', 'the fix agent stopped, so the findings are still open')
+  }
+  result.findings.fixed = fixes.fixed
+  result.findings.rejected = fixes.rejected
+  const committedByFixer = headMoved(headBefore, await readHead(pr, 'after fixes'))
+  const commitsBefore = result.commits.length
+  if (!(await verifyAndCommitFix(pr, result, testHashes, 'review', 'the review fixes'))) {
+    return false
+  }
+  const changed = committedByFixer || result.commits.length > commitsBefore
+  if (changed || allRejected(fixes, findings)) {
+    return true
+  }
+  const counts = `${fixes.fixed} fixed, ${fixes.rejected.length} of ${findings.length} rejected`
+  return stopPr(result, 'Review', `the review fixes changed no code, yet findings are open: ${counts}`)
+}
+
+async function reviewAndFix(pr, result, testHashes, headBefore) {
   const reviewed = await runReviews(pr)
   if (!reviewed.code) {
     return stopPr(result, 'Review', 'the code review did not run')
@@ -849,7 +894,8 @@ async function reviewAndFix(pr, result, testHashes) {
     result.fable = pr.risk === 'high' ? 'approved' : 'not needed'
     return true
   }
-  if (findings.length > 0 && !(await applyFixes(pr, result, findings, testHashes))) {
+  const hasFindings = findings.length > 0
+  if (hasFindings && !(await applyFixes(pr, result, findings, testHashes, headBefore))) {
     return false
   }
   return confirmFable(pr, result)
@@ -941,12 +987,12 @@ async function runPr(pr) {
       return result
     }
   }
-  const commitsBeforeReview = result.commits.length
-  if (!(await reviewAndFix(work, result, result.testHashes))) {
+  const headBefore = await readHead(work, 'before review')
+  if (!(await reviewAndFix(work, result, result.testHashes, headBefore))) {
     return result
   }
-  const reviewChangedCode = result.commits.length > commitsBeforeReview
-  result.ready = !reviewChangedCode || (await qaAfterReview(work, result))
+  const videosCurrent = headStayed(headBefore, await readHead(work, 'after review'))
+  result.ready = videosCurrent || (await qaAfterReview(work, result))
   return result
 }
 

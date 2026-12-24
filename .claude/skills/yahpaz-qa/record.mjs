@@ -19,7 +19,8 @@
  * Files, in ~/.local/state/yahpaz-harness/qa/<slug>/ (never in git):
  *   flows/<any>.mjs    the flow scripts, written by the agent
  *   videos/<id>.mp4    H.264; renamed to <id>.rejected.mp4 by --reject
- *   frames/<id>/       01.jpg ... in time order, the last one is the end state;
+ *   frames/<id>/       01.jpg ... in time order, the last one is the end state; they
+ *                      include every screen that stayed 1.5 seconds or more;
  *                      a failed flow has only failure.jpg
  *   publish/           index.html and the passed videos, made by `page`
  *
@@ -85,7 +86,8 @@ const ACTION_LIMIT_MS = 20_000
 const ACTION_DELAY_MS = 450
 const END_HOLD_MS = 2000
 const VIDEO_LIMIT_BYTES = 30 * 1024 * 1024
-const FRAME_COUNT = 6
+const MIN_FRAMES = 6
+const FRAME_GAP_MS = 1500
 const DEVICES = {
   computer: { viewport: { width: 1440, height: 900 }, video: { width: 1440, height: 900 } },
   phone: {
@@ -393,14 +395,19 @@ async function encodeVideo(frames, size, videoFile) {
   if (bytes >= VIDEO_LIMIT_BYTES) throw new Error(`the video is ${bytes} bytes, over the 30 MiB limit`)
 }
 
-/** Frames evenly spread over the flow's time; the last one is the end state. */
+/**
+ * The screen at evenly spread moments, at most FRAME_GAP_MS apart, so a screen that stayed
+ * that long (a flow's pause) is never skipped. The flow's time limit bounds the number.
+ * The last frame is the end state.
+ */
 function saveFrames(frames, framesDir) {
   mkdirSync(framesDir, { recursive: true })
   const first = frames[0].at
   const span = frames.at(-1).at - first
+  const count = Math.max(MIN_FRAMES, Math.ceil(span / FRAME_GAP_MS) + 1)
   const picked = new Set()
-  for (let step = 0; step < FRAME_COUNT; step += 1) {
-    const moment = first + (span * step) / (FRAME_COUNT - 1)
+  for (let step = 0; step < count; step += 1) {
+    const moment = first + (span * step) / (count - 1)
     picked.add(frames.findLast((frame) => frame.at <= moment))
   }
   picked.add(frames.at(-1))

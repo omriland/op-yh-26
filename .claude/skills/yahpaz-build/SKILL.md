@@ -53,6 +53,7 @@ You run every step. The person only reads the result, in plain words.
    not publish. `qa` in each PR's result holds the rounds and each flow's status and video.
    `record.mjs page` shows the current branch only, so each stacked pull request gets its own
    link: `git switch` the task folder to each branch that has QA flows, and build and publish
-   its page there. Then free the Mac with `node .claude/skills/yahpaz-qa/test-copy.mjs stop`.
+   its page there. Then `git switch` it back to the last pull request's branch, and free
+   the Mac with `node .claude/skills/yahpaz-qa/test-copy.mjs stop`.
 7. Hand the report, with the video links, to `yahpaz-plan` step 10, which puts it under
    "Result" in the Doc. Shipping stays the `ship` skill, only when the person asks.
