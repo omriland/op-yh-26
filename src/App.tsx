@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AuthProvider, useAuth } from './lib/auth'
 import { useIsDesktop } from './lib/useMediaQuery'
+import { StandaloneShell } from './components/shell/StandaloneShell'
 import { AppShell, NAV_ICONS, SUPER_ADMIN_NAV_ICON, type AppView, type NavEntry } from './components/shell/AppShell'
 import { fetchNavAttention, type NavAttention } from './lib/navAttention'
 import { applyNavClick } from './lib/navReset'
@@ -60,7 +61,7 @@ import { IosDevicesAdminPage } from './pages/IosDevicesAdminPage'
 import { HighwayJunctionsPage } from './pages/HighwayJunctionsPage'
 import { canManageFeedbackInbox } from './lib/userFeedback'
 import { canAccessSuperAdminNav } from './lib/superAdminAccess'
-import { IMPERSONATION_CHANGE_EVENT, isImpersonating } from './lib/impersonationStash'
+import { isImpersonating, subscribeImpersonationChange } from './lib/impersonationStash'
 import { ROLE_PREVIEW_CHANGE_EVENT, isRolePreviewing } from './lib/rolePreviewStash'
 import { usePresenceHeartbeat } from './lib/usePresenceHeartbeat'
 import { usePrelaunchGate } from './lib/usePrelaunchGate'
@@ -336,10 +337,10 @@ function Gate() {
         impersonating: isImpersonating(),
         previewing: isRolePreviewing(),
       })
-    window.addEventListener(IMPERSONATION_CHANGE_EVENT, sync)
+    const unsubscribeImpersonation = subscribeImpersonationChange(sync)
     window.addEventListener(ROLE_PREVIEW_CHANGE_EVENT, sync)
     return () => {
-      window.removeEventListener(IMPERSONATION_CHANGE_EVENT, sync)
+      unsubscribeImpersonation()
       window.removeEventListener(ROLE_PREVIEW_CHANGE_EVENT, sync)
     }
   }, [])
@@ -891,21 +892,17 @@ function Gate() {
 
   if (legalPage === 'delete_data') {
     return (
-      <div className="shell" data-theme="field">
-        <main className="shell__main">
-          <DeleteDataPage onBack={closeLegalPage} />
-        </main>
-      </div>
+      <StandaloneShell onRestored={goHome}>
+        <DeleteDataPage onBack={closeLegalPage} />
+      </StandaloneShell>
     )
   }
 
   if (legalPage === 'support') {
     return (
-      <div className="shell" data-theme="field">
-        <main className="shell__main">
-          <SupportPage onBack={closeLegalPage} />
-        </main>
-      </div>
+      <StandaloneShell onRestored={goHome}>
+        <SupportPage onBack={closeLegalPage} />
+      </StandaloneShell>
     )
   }
 
@@ -921,11 +918,9 @@ function Gate() {
 
   if (legalPage === 'android') {
     return (
-      <div className="shell" data-theme="field">
-        <main className="shell__main">
-          <AndroidDownloadPage onBack={closeLegalPage} />
-        </main>
-      </div>
+      <StandaloneShell onRestored={goHome}>
+        <AndroidDownloadPage onBack={closeLegalPage} />
+      </StandaloneShell>
     )
   }
 
@@ -934,16 +929,14 @@ function Gate() {
       typeof window !== 'undefined' &&
       window.location.pathname.replace(/\/+$/, '') === '/ios/enrolled'
     return (
-      <div className="shell" data-theme="field">
-        <main className="shell__main">
-          <IosDownloadPage
-            onBack={closeLegalPage}
-            signedIn={Boolean(session)}
-            onRequestLogin={requestIosLogin}
-            justEnrolled={justEnrolled}
-          />
-        </main>
-      </div>
+      <StandaloneShell onRestored={goHome}>
+        <IosDownloadPage
+          onBack={closeLegalPage}
+          signedIn={Boolean(session)}
+          onRequestLogin={requestIosLogin}
+          justEnrolled={justEnrolled}
+        />
+      </StandaloneShell>
     )
   }
 
