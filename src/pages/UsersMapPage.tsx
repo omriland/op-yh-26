@@ -9,7 +9,7 @@ export function UsersMapPage() {
           חפשו כתובת כדי לראות מי המתנדבים הקרובים. כל סיכה היא כתובת אחת של משתמש פעיל.
         </p>
       </div>
-      <OpsMapPanel />
+      <OpsMapPanel touchFullscreen />
     </div>
   )
 }

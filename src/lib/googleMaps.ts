@@ -97,6 +97,7 @@ export type GoogleMap = {
       stylers: Array<Record<string, string | number>>
     }>
     clickableIcons?: boolean
+    fullscreenControl?: boolean
     renderingType?: string
   }) => void
 }

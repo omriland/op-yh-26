@@ -188,6 +188,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 | Police station layer | all | ✅ | ✅ | ✅ | |
 | Kilometre posts layer | all | ✅ | ✅ | ✅ | Android: milePosts layer in MapScreen.kt |
 | Address search with nearby responders | all | ✅ | ✅ | ✅ | Android: NearbySheet in MapScreen.kt |
+| Fullscreen map in a phone browser | all | ✅ | — | — | Web since 2026-12-24; the map page only, not the cockpit map |
 
 ## Reports and fuel
 
@@ -231,6 +232,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 
 ## Change log
 
+- 2026-12-24: web: on phones and tablets the map page has a `מפה במסך מלא` button that opens the map over the whole screen. It closes with `יציאה ממסך מלא` or the phone's back button. On Android the browser's own bars hide too; an iPhone keeps them, because its browser does not let a page hide them. Computers and the cockpit map keep Google's fullscreen button. The Android and iPhone apps are not changed.
 - 2026-12-24: web: on the map and the cockpit map, the whole volunteer label carries the status in color, with an icon: active, private-car training and phone training each differ, unavailable is dashed gray, and the legend matches. A volunteer on the way has a solid green label that no other volunteer label covers. Android and iPhone not changed.
 - 2026-12-24: web: resetting a password no longer shows `שמירת הסיסמה נכשלה` when that password is already saved (second tab, or a retry after a lost reply); it says `זו כבר הסיסמה שלכם` and offers to go on or choose another, and a reset link works after the 30 days of `זכור אותי` ran out. Android and iPhone not checked for the same problem.
 - 2026-12-24: web and database: on a ניידת shift the kilometres are optional. The shift becomes נסגרה once every event in it is documented, with or without מד אוץ, and the shift form says `לא חובה בניידת`. A closed ניידת shift without a reading offers `הוספת ק״מ` on its card for the 30 days the crew can edit. A ניידת shift with no events still needs both readings, and רכב פרטי shifts do not change. While the hours of a shift are still running, the web does not show נסגרה without both readings. The stored status that Android and iPhone read follows the rule without a release, except that wait; not checked in the phone repos: whether a phone computes the stamp itself.

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { MapPinned } from 'lucide-react'
+import { MapFullscreenButton } from './MapFullscreenButton'
 import { MapLayersControl } from './MapLayersControl'
 import { MapPinLegend } from './MapPinLegend'
 import { LocationPlacesField } from '../events/LocationPlacesField'
@@ -52,6 +53,8 @@ import {
   opsMapViewTrigger,
   shouldRefitOpsMapView,
 } from '../../lib/opsMapView'
+import { useMapFullscreen } from '../../lib/useMapFullscreen'
+import { useMediaQuery } from '../../lib/useMediaQuery'
 import { defaultOpsMapLayers, type OpsMapLayers } from '../../lib/policeStations'
 import { attachPoliceStationLayer } from '../../lib/policeStationsMap'
 import {
@@ -75,6 +78,9 @@ type MapSession = {
   searchOverlay: MapPinOverlay | null
 }
 
+/** Phones and tablets; a computer keeps Google's own fullscreen button. */
+const TOUCH_SCREEN_QUERY = '(max-width: 767px), (pointer: coarse)'
+
 const EMPTY_EVENT_PINS: CockpitEventPin[] = []
 
 type OpsMapPanelProps = {
@@ -85,6 +91,8 @@ type OpsMapPanelProps = {
   onEventPinMove?: (eventId: string, lat: number, lng: number) => void
   fill?: boolean
   requirePins?: boolean
+  /** Our own fullscreen on phones, because Google's button does not exist on an iPhone. */
+  touchFullscreen?: boolean
 }
 
 export function OpsMapPanel({
@@ -95,6 +103,7 @@ export function OpsMapPanel({
   onEventPinMove,
   fill = false,
   requirePins = true,
+  touchFullscreen = false,
 }: OpsMapPanelProps) {
   const { show } = useToast()
   const [pins, setPins] = useState<MapPin[] | null>(null)
@@ -247,6 +256,7 @@ export function OpsMapPanel({
               onEventSelect={onEventSelect}
               onEventPinMove={onEventPinMove}
               fill={fill}
+              touchFullscreen={touchFullscreen}
             />
           )}
         </>
@@ -381,6 +391,7 @@ function OpsMapCanvas({
   onEventSelect,
   onEventPinMove,
   fill,
+  touchFullscreen,
 }: {
   pins: MapPin[]
   eventPins: CockpitEventPin[]
@@ -392,6 +403,7 @@ function OpsMapCanvas({
   onEventSelect?: (eventId: string) => void
   onEventPinMove?: (eventId: string, lat: number, lng: number) => void
   fill: boolean
+  touchFullscreen: boolean
 }) {
   const hostRef = useRef<HTMLDivElement>(null)
   const sessionRef = useRef<MapSession | null>(null)
@@ -411,6 +423,9 @@ function OpsMapCanvas({
   const eventFocusAppliedKeyRef = useRef<string | null>(null)
   const mapListenersRef = useRef<{ remove: () => void }[]>([])
   const { show } = useToast()
+  const isTouchScreen = useMediaQuery(TOUCH_SCREEN_QUERY)
+  const { isFullscreen, toggleFullscreen } = useMapFullscreen()
+  const showOwnFullscreen = isFullscreen || (touchFullscreen && isTouchScreen)
   const [mapError, setMapError] = useState<string | null>(null)
   const [mapReady, setMapReady] = useState(false)
   const [layers, setLayers] = useState<OpsMapLayers>(defaultOpsMapLayers)
@@ -713,6 +728,11 @@ function OpsMapCanvas({
     mileOverlaysRef.current = overlays
   }, [mapReady, milePostsVisible])
 
+  useEffect(() => {
+    if (!mapReady) return
+    sessionRef.current?.map.setOptions({ fullscreenControl: !showOwnFullscreen })
+  }, [mapReady, showOwnFullscreen])
+
   if (mapError) {
     return (
       <p className="form-alert" role="alert">
@@ -723,13 +743,22 @@ function OpsMapCanvas({
 
   return (
     <div
-      className={['user-map', fill ? 'user-map--fill' : ''].filter(Boolean).join(' ')}
+      className={[
+        'user-map',
+        fill ? 'user-map--fill' : '',
+        isFullscreen ? 'user-map--fullscreen' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
       role="region"
       aria-label="מפת כתובות ואירועים"
     >
       <div ref={hostRef} className="user-map__canvas" />
       <MapPinLegend />
       <MapLayersControl layers={layers} onChange={setLayers} />
+      {showOwnFullscreen && mapReady ? (
+        <MapFullscreenButton isFullscreen={isFullscreen} onToggle={toggleFullscreen} />
+      ) : null}
     </div>
   )
 }
