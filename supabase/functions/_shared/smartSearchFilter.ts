@@ -8,6 +8,7 @@ export type VolunteerStatusValue =
   | 'personal_vehicle_training'
   | 'shifts_only'
   | 'active_volunteer'
+  | 'temporarily_inactive'
 
 export type SmartSearchFilter = {
   intent: SmartSearchIntent
@@ -55,6 +56,7 @@ const PERSON_ROLES = ['responder', 'lead', 'any']
 const STATUSES = ['draft', 'in_progress', 'partial', 'done']
 export const VOLUNTEER_STATUS_VALUES: readonly VolunteerStatusValue[] = [
   'administration', 'basic_training', 'phone_training', 'personal_vehicle_training', 'shifts_only', 'active_volunteer',
+  'temporarily_inactive',
 ]
 const MAX_STRING_CHARS = 100
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -132,6 +134,8 @@ export function validateSmartSearchFilter(raw: unknown, vocab: SmartSearchVocab)
     f.no_shift_from = noFrom
     f.no_shift_to = noTo
   }
+  // Both describe people, never events: app_search returns no events for them.
+  if (f.volunteer_status || f.no_shift_from) f.entity = 'people'
 
   // false is the parser's empty value, the same as leaving the flag out.
   if (r.include_cancelled === true) f.include_cancelled = true

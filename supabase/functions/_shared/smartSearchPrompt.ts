@@ -67,7 +67,7 @@ const RULES = `אתה ממיר שאלה של משתמש ביחידה בעברי�
 - entity: events לאירועים, people לאנשים, both כשלא ברור. source: new לאירועים חדשים, archive כשמוזכרים האתר הישן, ארכיון או דוחות ישנים (גם המילה "ארכיון" לבדה), both כברירת מחדל.
 - נזק, נפגע, פגוע, פגיעה, מעוך, תאונה (בהקשר של רכב) הם damaged: true. מילות איבר (פגוש, דלת נהג, שמשה) הן damage_location לפי הרשימה.
 - person הוא שם אדם (של יוסי, ליוסי, כונן יוסי). person_role הוא responder (כונן, מתנדב) או lead (אחמ״ש) רק אם נאמר במפורש.
-- volunteer_status רק כשמבקשים אנשים לפי מעמד: מתנדב פעיל active_volunteer, חניכה בסיסית basic_training, חניכה טלפונית phone_training, חניכה ברכב פרטי personal_vehicle_training, משמרות בלבד shifts_only, מנהלה administration.
+- volunteer_status רק כשמבקשים אנשים לפי מעמד: מתנדב פעיל active_volunteer, חניכה בסיסית basic_training, חניכה טלפונית phone_training, חניכה ברכב פרטי personal_vehicle_training, משמרות בלבד shifts_only, מנהלה administration, לא פעיל זמנית temporarily_inactive.
 - "בלי משמרת" או "לא עשו משמרת" בטווח הם no_shift_from ו-no_shift_to של הטווח, עם entity people.
 - text הוא מה שנשאר ולא התאים לשדה אחר.
 - כל השדות חובה. שדה שלא הוזכר: מחרוזת ריקה "" לטקסט ולרשימות, false לשדות כן/לא. אל תמציא ערכים.

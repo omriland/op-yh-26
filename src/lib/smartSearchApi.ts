@@ -305,12 +305,15 @@ export async function suggestArchive(q: string, session: string): Promise<Archiv
   return reply.rows ?? []
 }
 
+/** As many ids as one filter can hold (MAX_PERSON_IDS in smartSearchFilter.ts). */
+export const PEOPLE_LOOKUP_LIMIT = 50
+
 /** Profiles a name in the filter can mean, as the caller can see them. */
 export async function resolvePeople(name: string, role: SearchRole): Promise<PersonHit[]> {
   const reply = await rpcOrThrow<AppSearchReply>('app_search', {
     p_filter: filterForRole({ intent: 'find', entity: 'people', source: 'new', person: name }, role).filter,
     p_mode: 'full',
-    p_limit: 20,
+    p_limit: PEOPLE_LOOKUP_LIMIT,
   })
   return reply.people ?? []
 }

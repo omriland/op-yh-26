@@ -23,6 +23,10 @@ describe('resolvePersonInFilter', () => {
     expect((await resolvePersonInFilter(base, 'admin', async () => [])).filter).toEqual(base)
     expect((await resolvePersonInFilter(base, 'admin', async () => Promise.reject(new Error('x')))).filter).toEqual(base)
   })
+  it('a name with more matches than one filter holds stays text, so no event is lost', async () => {
+    const many = Array.from({ length: 50 }, (_, i) => ({ ...levi, id: `${i}` }))
+    expect(await resolvePersonInFilter(base, 'admin', async () => many)).toEqual({ filter: base, ambiguity: null })
+  })
   it('does not look up again once resolved, or without a person', async () => {
     const resolve = vi.fn(async () => [levi])
     await resolvePersonInFilter({ ...base, person_ids: [levi.id] }, 'admin', resolve)

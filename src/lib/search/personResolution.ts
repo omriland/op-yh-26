@@ -1,5 +1,5 @@
 import type { SmartSearchFilter } from '../../../supabase/functions/_shared/smartSearchFilter.ts'
-import type { PersonHit } from '../smartSearchApi'
+import { PEOPLE_LOOKUP_LIMIT, type PersonHit } from '../smartSearchApi'
 import { canUseArchive, type SearchRole } from './searchRole'
 
 /** A name that fits several people: results show all of them until one is picked. */
@@ -45,7 +45,8 @@ export async function resolvePersonInFilter(
   } catch {
     return { filter, ambiguity: null }
   }
-  if (candidates.length === 0) return { filter, ambiguity: null }
+  // At the limit some matches are missing, and their events would be too: search by the name itself.
+  if (candidates.length === 0 || candidates.length >= PEOPLE_LOOKUP_LIMIT) return { filter, ambiguity: null }
   if (candidates.length === 1) return { filter: pickPerson(filter, candidates[0], role), ambiguity: null }
   const ambiguity = { name, candidates }
   return { filter: pickAllPeople(filter, ambiguity, role), ambiguity }

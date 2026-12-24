@@ -23,7 +23,8 @@ const MONTHS = [
 ]
 /** Filler that narrows nothing on its own. */
 const FILLER = new Set(['אירוע', 'אירועים', 'האירועים', 'כל', 'את', 'מה', 'קרה', 'היו', 'עם'])
-const PREFIXES = /^[בהוכלמש]{1,2}/
+/** Whole words that only look like a prefix glued to a value (לאחר is not ל + אחר). */
+const NOT_PREFIXED = new Set(['לאחר'])
 
 function iso(d: Date): string {
   return d.toISOString().slice(0, 10)
@@ -51,9 +52,11 @@ function weekStart(day: string): string {
 /** The word, and the word without one or two glued prefix letters (בצפון → צפון). */
 function forms(word: string): string[] {
   const clean = word.replace(/["״׳']/g, '')
-  const stripped = clean.replace(PREFIXES, '')
-  const one = clean.length > 2 ? clean.slice(1) : clean
-  return [...new Set([clean, one, stripped])]
+  const all = [clean]
+  if (NOT_PREFIXED.has(clean)) return all
+  if (/^[בהוכלמש]../.test(clean)) all.push(clean.slice(1))
+  if (/^[בהוכלמש]{2}../.test(clean)) all.push(clean.slice(2))
+  return all
 }
 
 function stripGlue(word: string, value: string): boolean {
@@ -81,26 +84,27 @@ function dateMatch(words: string[], i: number, today: string): Match | null {
     return { length: 1, apply: (f) => setDates(f, d, d) }
   }
   if (['היום', 'מהיום'].includes(w)) return { length: 1, apply: (f) => setDates(f, today, today) }
-  if (['השבוע', 'מהשבוע'].includes(w)) {
-    const start = weekStart(today)
-    return { length: 1, apply: (f) => setDates(f, start, addDays(start, 6)) }
-  }
   if (['בשבוע', 'שבוע', 'מהשבוע'].includes(w) && (next === 'שעבר' || next === 'הקודם' || next === 'האחרון')) {
     const start = addDays(weekStart(today), -7)
     return { length: 2, apply: (f) => setDates(f, start, addDays(start, 6)) }
   }
-  if (['החודש', 'מהחודש'].includes(w)) {
-    const [from, to] = monthRange(ty, tm - 1)
-    return { length: 1, apply: (f) => setDates(f, from, to) }
+  if (['השבוע', 'מהשבוע'].includes(w)) {
+    const start = weekStart(today)
+    return { length: 1, apply: (f) => setDates(f, start, addDays(start, 6)) }
   }
   if (['בחודש', 'חודש', 'מהחודש'].includes(w) && (next === 'שעבר' || next === 'הקודם')) {
     const [from, to] = monthRange(ty, tm - 2)
     return { length: 2, apply: (f) => setDates(f, from, to) }
   }
+  if (['החודש', 'מהחודש'].includes(w)) {
+    const [from, to] = monthRange(ty, tm - 1)
+    return { length: 1, apply: (f) => setDates(f, from, to) }
+  }
 
-  const month = MONTHS.findIndex((m) => stripGlue(w, m))
-  if (month >= 0) {
-    const explicitYear = next && /^(19|20)\d{2}$/.test(next) ? Number(next) : null
+  // יוני and מאי are also first names, so a month needs ב or מ before it, or a year after it.
+  const month = MONTHS.findIndex((m) => w === m || w === `ב${m}` || w === `מ${m}`)
+  const explicitYear = next && /^(19|20)\d{2}$/.test(next) ? Number(next) : null
+  if (month >= 0 && (explicitYear || w !== MONTHS[month])) {
     const year = explicitYear ?? (month + 1 <= tm ? ty : ty - 1)
     const [from, to] = monthRange(year, month)
     return { length: explicitYear ? 2 : 1, apply: (f) => setDates(f, from, to) }
@@ -113,7 +117,7 @@ function dateMatch(words: string[], i: number, today: string): Match | null {
     const month0 = Number(numeric[2]) - 1
     let year = numeric[3] ? Number(numeric[3].length === 2 ? `20${numeric[3]}` : numeric[3]) : ty
     let d = new Date(Date.UTC(year, month0, day))
-    if (d.getUTCMonth() !== month0 || d.getUTCDate() !== day) return null
+    if (d.getUTCMonth() !== month0 || d.getUTCDate() !== day || year > ty) return null
     if (!numeric[3] && iso(d) > today) {
       year -= 1
       d = new Date(Date.UTC(year, month0, day))
@@ -163,9 +167,23 @@ function archiveMatch(words: string[], i: number): Match | null {
   return null
 }
 
+/** True when the match would change a value an earlier word already set. */
+function setsKeyAgain(filter: SmartSearchFilter, match: Match): boolean {
+  const added = blankFilter()
+  match.apply(added)
+  const blank = blankFilter()
+  return (Object.keys(added) as (keyof SmartSearchFilter)[]).some(
+    (key) => added[key] !== blank[key] && filter[key] !== blank[key] && filter[key] !== added[key],
+  )
+}
+
+function blankFilter(): SmartSearchFilter {
+  return { intent: 'find', entity: 'both', source: 'both' }
+}
+
 export function parseRules(q: string, today: string, vocab: RulesVocab, role: SearchRole): RulesResult {
   const words = q.trim().split(/\s+/).filter(Boolean)
-  const filter: SmartSearchFilter = { intent: 'find', entity: 'both', source: 'both' }
+  const filter = blankFilter()
   const leftovers: string[] = []
   let matched = 0
 
@@ -178,12 +196,14 @@ export function parseRules(q: string, today: string, vocab: RulesVocab, role: Se
       phraseMatch(words, i, vocab.eventTypes, (f, v) => (f.event_type = v)) ??
       (canUseArchive(role) ? archiveMatch(words, i) : null)
     if (match) {
-      match.apply(filter)
+      // A second road, date or type would silently replace the first: leave it for the model.
+      if (setsKeyAgain(filter, match)) leftovers.push(...words.slice(i, i + match.length))
+      else match.apply(filter)
       matched += 1
       i += match.length
       continue
     }
-    if (!forms(words[i]).some((form) => FILLER.has(form))) leftovers.push(words[i])
+    if (!FILLER.has(words[i])) leftovers.push(words[i])
     i += 1
   }
 

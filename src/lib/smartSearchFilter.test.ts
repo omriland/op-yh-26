@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   SMART_SEARCH_FILTER_KEYS,
+  VOLUNTEER_STATUS_VALUES,
   smartSearchJsonSchema,
   validateSmartSearchFilter,
 } from '../../supabase/functions/_shared/smartSearchFilter'
+import { VOLUNTEER_STATUS_LABELS } from './volunteerStatus'
 
 const vocab = { eventTypes: ['חילוץ', 'גרירה'], districts: ['מרכז'], hitTypes: ['פגוש קדמי', 'דלת נהג'] }
 const base = { intent: 'find', entity: 'both', source: 'both' }
@@ -57,6 +59,13 @@ describe('validateSmartSearchFilter', () => {
 })
 
 describe('new keys', () => {
+  it('offers every status a volunteer can have', () => {
+    expect([...VOLUNTEER_STATUS_VALUES].sort()).toEqual(Object.keys(VOLUNTEER_STATUS_LABELS).sort())
+  })
+  it('a volunteer status or a missing shift is about people, whatever the model said', () => {
+    expect(validateSmartSearchFilter({ entity: 'events', volunteer_status: 'phone_training' }, vocab).entity).toBe('people')
+    expect(validateSmartSearchFilter({ entity: 'events', no_shift_from: '2026-11-01' }, vocab).entity).toBe('people')
+  })
   it('keeps volunteer_status in its closed list', () => {
     expect(validateSmartSearchFilter({ volunteer_status: 'phone_training' }, vocab).volunteer_status).toBe('phone_training')
     expect(validateSmartSearchFilter({ volunteer_status: 'boss' }, vocab).volunteer_status).toBeUndefined()

@@ -15,6 +15,7 @@ import {
 import type { SmartSearchVocab } from "../_shared/smartSearchFilter.ts";
 import { claudeRequestBody, parseClaudeFilter } from "../_shared/smartSearchClaude.ts";
 import { buildSmartSearchPrompt, jerusalemToday } from "../_shared/smartSearchPrompt.ts";
+import { COUNTED_ROWS, PARSES_PER_MINUTE, takeParseSlot } from "../_shared/smartSearchRate.ts";
 
 installDatadogLogs("smart-search");
 
@@ -30,9 +31,8 @@ installDatadogLogs("smart-search");
 const ALLOW_HEADERS = "authorization, x-client-info, apikey, content-type";
 const MODEL_TIMEOUT_MS = 5000;
 const VOCAB_TTL_MS = 10 * 60 * 1000;
-/** Model calls per user per minute. Each costs well under a tenth of a cent. */
-const PARSES_PER_MINUTE = 20;
 
+const recentParses = new Map<string, number[]>();
 let vocabCache: { at: number; vocab: SmartSearchVocab } | null = null;
 
 type Reason = "not_configured" | "rate_limited" | "timeout" | "model_error" | "refusal" | "invalid_output";
@@ -113,12 +113,16 @@ Deno.serve(async (req) => {
 
     const adminClient = createClient(supabaseUrl, serviceKey);
 
-    // Parse attempts are logged as ai or fallback, so the log is the counter.
+    if (!takeParseSlot(recentParses, user.id, started)) {
+      return json(429, { error: "rate_limited" });
+    }
+    // Parse attempts are logged as ai or fallback, so the log counts across instances.
     const { count, error: countError } = await adminClient
       .from("smart_search_log")
       .select("id", { count: "exact", head: true })
       .eq("actor_id", user.id)
       .in("lane", ["ai", "fallback"])
+      .or(COUNTED_ROWS)
       .gte("created_at", new Date(Date.now() - 60_000).toISOString());
     if (countError) console.error("smart-search rate check", countError.message);
     else if ((count ?? 0) >= PARSES_PER_MINUTE) {

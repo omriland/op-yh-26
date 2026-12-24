@@ -15,6 +15,9 @@ describe('parseRules dates', () => {
     ['בשבוע שעבר', '2026-11-01', '2026-11-07'],
     ['החודש', '2026-11-01', '2026-11-30'],
     ['בחודש שעבר', '2026-10-01', '2026-10-31'],
+    ['מהשבוע שעבר', '2026-11-01', '2026-11-07'],
+    ['מהחודש שעבר', '2026-10-01', '2026-10-31'],
+    ['יוני 2025', '2025-06-01', '2025-06-30'],
     ['בינואר', '2026-01-01', '2026-01-31'],
     ['בדצמבר', '2025-12-01', '2025-12-31'],
     ['בנובמבר', '2026-11-01', '2026-11-30'],
@@ -59,6 +62,32 @@ describe('parseRules keys', () => {
     const lead = rules('מהאתר הישן בינואר', 'lead')
     expect(lead.covered).toBe(false)
     expect(lead.filter.source).toBe('both')
+  })
+})
+
+describe('parseRules leaves to the model', () => {
+  it.each([
+    ['a first name that is also a month', 'יוני'],
+    ['the same name with a district', 'מאי בצפון'],
+    ['a name that ends like a month', 'שמאי בצפון'],
+    ['a name that ends like a filler word', 'נעם בצפון'],
+    ['a counting question', 'כמה אירועים בכביש 90 אתמול'],
+    ['a range between two dates', 'אירועים מ-1.10 ל-14.10'],
+    ['a range between two months', 'מינואר לאפריל'],
+    ['two roads', 'כביש 6 כביש 4'],
+    ['two districts', 'בצפון בדרום'],
+    ['a date in a future year', '14.1.99'],
+  ])('%s: %s', (_why, q) => {
+    expect(rules(q).covered).toBe(false)
+  })
+  it('does not cut a letter that is not a prefix, or split לאחר', () => {
+    const more = { eventTypes: ['אחר'], districts: ['דן'] }
+    expect(parseRules('עדן', today, more, 'admin').filter.district).toBeUndefined()
+    expect(parseRules('לאחר', today, more, 'admin').filter.event_type).toBeUndefined()
+    expect(parseRules('בדן', today, more, 'admin').filter.district).toBe('דן')
+  })
+  it('keeps the first of two roads and hands both words of the second over', () => {
+    expect(rules('כביש 6 כביש 4')).toMatchObject({ filter: { road: '6' }, leftovers: ['כביש', '4'] })
   })
 })
 
