@@ -7,7 +7,7 @@
 // ?table=1 forces the desktop table, ?table=0 the cards (default: table at ≥1025 px).
 // Saved views go to this browser's localStorage, as they do before the migration is applied.
 
-import { StrictMode } from 'react'
+import { StrictMode, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { AuthContext, type AuthState } from '../lib/auth'
 import { mergeRuleHits, ruleQueryPlans, type FilterRule, type QueryFilter } from '../lib/eventFilters'
@@ -114,7 +114,8 @@ function fixture(i: number): EventListItem {
       id: `${id}-r${n}`,
       responder_id: person.id,
       status: i % 2 === 0 ? 'done' : 'pending',
-      total_km: 14,
+      // Two of אבי לוי's older regular events miss ק״מ, enough for the red note.
+      total_km: i === 12 || i === 21 ? null : 14,
       started_at: created.toISOString(),
       ended_at: created.toISOString(),
       profile: { full_name: person.full_name, callsign: person.callsign },
@@ -264,8 +265,11 @@ const api: EventsPageApi = {
   async deleteEvent() {
     return { ok: true }
   },
-  async fetchEventsMissingLeadKmCount() {
-    return 0
+  async fetchEventIdsMissingLeadKm(userId) {
+    if (state === 'error') return null
+    return EVENTS.filter(
+      (event) => event.shift_lead_id === userId && event.responders.some((row) => row.total_km === null),
+    ).map((event) => event.id)
   },
   async fetchEventIdsWithMedia() {
     return new Set<string>()
@@ -359,6 +363,7 @@ function DevBar() {
 function Harness() {
   const isDesktop = useIsDesktop()
   const asTable = tableParam === null ? isDesktop : tableParam === '1'
+  const [missingKmOnly, setMissingKmOnly] = useState(false)
   return (
     <div className="shell dev-shell" data-theme="field">
       <main className="shell__main">
@@ -370,6 +375,8 @@ function Harness() {
           onFill={(id) => console.info('[dev] fill event', id)}
           onOpen={(id) => console.info('[dev] open event', id)}
           onCreate={() => console.info('[dev] create event')}
+          missingKmOnly={missingKmOnly}
+          onMissingKmOnlyChange={setMissingKmOnly}
           api={api}
         />
       </main>
