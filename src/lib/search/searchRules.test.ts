@@ -17,6 +17,7 @@ describe('parseRules dates', () => {
     ['בחודש שעבר', '2026-10-01', '2026-10-31'],
     ['מהשבוע שעבר', '2026-11-01', '2026-11-07'],
     ['מהחודש שעבר', '2026-10-01', '2026-10-31'],
+    ['ינואר', '2026-01-01', '2026-01-31'],
     ['יוני 2025', '2025-06-01', '2025-06-30'],
     ['בינואר', '2026-01-01', '2026-01-31'],
     ['בדצמבר', '2025-12-01', '2025-12-31'],
@@ -83,7 +84,9 @@ describe('parseRules leaves to the model', () => {
   it('does not cut a letter that is not a prefix, or split לאחר', () => {
     const more = { eventTypes: ['אחר'], districts: ['דן'] }
     expect(parseRules('עדן', today, more, 'admin').filter.district).toBeUndefined()
-    expect(parseRules('לאחר', today, more, 'admin').filter.event_type).toBeUndefined()
+    for (const after of ['לאחר', 'שלאחר', 'ולאחר', 'מאחר']) {
+      expect(parseRules(after, today, more, 'admin').filter.event_type, after).toBeUndefined()
+    }
     expect(parseRules('בדן', today, more, 'admin').filter.district).toBe('דן')
   })
   it('keeps the first of two roads and hands both words of the second over', () => {

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   COUNTED_ROWS,
   PARSES_PER_MINUTE,
+  returnParseSlot,
   takeParseSlot,
 } from '../../supabase/functions/_shared/smartSearchRate'
 
@@ -24,6 +25,13 @@ describe('takeParseSlot', () => {
     fill(recent, 0)
     expect(takeParseSlot(recent, 'dana', 59_999)).toBe(false)
     expect(takeParseSlot(recent, 'dana', 60_000)).toBe(true)
+  })
+  it('gives back only the slot of a call that never reached the model', () => {
+    const recent = new Map<string, number[]>()
+    fill(recent, 0)
+    returnParseSlot(recent, 'dana', 0)
+    expect(takeParseSlot(recent, 'dana', 1)).toBe(true)
+    expect(takeParseSlot(recent, 'dana', 1)).toBe(false)
   })
   it('forgets users who stopped searching', () => {
     const recent = new Map<string, number[]>()

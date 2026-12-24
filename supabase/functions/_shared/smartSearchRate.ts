@@ -27,3 +27,12 @@ export function takeParseSlot(recent: Map<string, number[]>, userId: string, now
   recent.set(userId, [...mine, now])
   return true
 }
+
+/** Gives back a slot taken at `at` when the call stopped before reaching the model. */
+export function returnParseSlot(recent: Map<string, number[]>, userId: string, at: number): void {
+  const mine = [...(recent.get(userId) ?? [])]
+  const index = mine.indexOf(at)
+  if (index < 0) return
+  mine.splice(index, 1)
+  recent.set(userId, mine)
+}

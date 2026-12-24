@@ -85,6 +85,11 @@ function orderedRange(from?: string, to?: string): [string | undefined, string |
   return from && to && from > to ? [to, from] : [from, to]
 }
 
+/** A volunteer status or a missing shift: the filter can only match people, not events. */
+export function isPeopleOnly(f: SmartSearchFilter): boolean {
+  return Boolean(f.volunteer_status || f.no_shift_from)
+}
+
 /**
  * Untrusted input (the model's JSON, a URL, a saved chip) to a filter. Unknown keys,
  * wrong types and values outside the closed lists are dropped; the word stays in text
@@ -134,8 +139,8 @@ export function validateSmartSearchFilter(raw: unknown, vocab: SmartSearchVocab)
     f.no_shift_from = noFrom
     f.no_shift_to = noTo
   }
-  // Both describe people, never events: app_search returns no events for them.
-  if (f.volunteer_status || f.no_shift_from) f.entity = 'people'
+  // Both describe people. "both" and not "people", so events come back once the key is removed.
+  if (f.entity === 'events' && isPeopleOnly(f)) f.entity = 'both'
 
   // false is the parser's empty value, the same as leaving the flag out.
   if (r.include_cancelled === true) f.include_cancelled = true

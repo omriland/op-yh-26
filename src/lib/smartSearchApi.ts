@@ -1,5 +1,5 @@
 import type { SmartSearchFilter } from '../../supabase/functions/_shared/smartSearchFilter.ts'
-import { SMART_SEARCH_MAX_QUERY_CHARS } from '../../supabase/functions/_shared/smartSearchFilter.ts'
+import { SMART_SEARCH_MAX_QUERY_CHARS, isPeopleOnly } from '../../supabase/functions/_shared/smartSearchFilter.ts'
 import { EVENT_LIST_SELECT, type EventListItem } from './events'
 import { withResponderFreeze } from './responderFreezeSchema'
 import { parseRules, type RulesVocab } from './search/searchRules'
@@ -239,7 +239,9 @@ export async function runSearch(
   const { filter: f, dropped } = filterForRole(input, options.role)
   const filters = textOnly(f) ? searchQueryVariants(f.text!).map((text) => ({ ...f, text })) : [f]
   // The archive RPC writes an audit row, so skip it when the filter excludes the archive.
-  const wantArchive = canUseArchive(options.role) && f.entity !== 'people' && f.source !== 'new'
+  // It also knows nothing of volunteer status or shifts, so it would return unfiltered reports.
+  const wantArchive =
+    canUseArchive(options.role) && f.entity !== 'people' && f.source !== 'new' && !isPeopleOnly(f)
 
   const results = await Promise.all(
     filters.map(async (filter) => {

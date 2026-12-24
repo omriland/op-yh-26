@@ -62,9 +62,9 @@ describe('new keys', () => {
   it('offers every status a volunteer can have', () => {
     expect([...VOLUNTEER_STATUS_VALUES].sort()).toEqual(Object.keys(VOLUNTEER_STATUS_LABELS).sort())
   })
-  it('a volunteer status or a missing shift is about people, whatever the model said', () => {
-    expect(validateSmartSearchFilter({ entity: 'events', volunteer_status: 'phone_training' }, vocab).entity).toBe('people')
-    expect(validateSmartSearchFilter({ entity: 'events', no_shift_from: '2026-11-01' }, vocab).entity).toBe('people')
+  it('a volunteer status or a missing shift never searches events alone', () => {
+    expect(validateSmartSearchFilter({ entity: 'events', volunteer_status: 'phone_training' }, vocab).entity).toBe('both')
+    expect(validateSmartSearchFilter({ entity: 'events', no_shift_from: '2026-11-01' }, vocab).entity).toBe('both')
   })
   it('keeps volunteer_status in its closed list', () => {
     expect(validateSmartSearchFilter({ volunteer_status: 'phone_training' }, vocab).volunteer_status).toBe('phone_training')

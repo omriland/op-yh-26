@@ -210,6 +210,11 @@ describe('runSearch by role', () => {
       expect(r.archive).toEqual([])
     }
   })
+  it('skips the archive for a volunteer status, which old reports cannot be filtered by', async () => {
+    const filter = { intent: 'find', entity: 'both', source: 'both', volunteer_status: 'phone_training' } as const
+    await runWith(filter, 5, { role: 'admin' })
+    expect(sb.rpc.mock.calls.map((c) => c[0])).toEqual(['app_search'])
+  })
   it('passes the typing session to the archive so it audits once', async () => {
     await runWith(directFilter('גשר'), 5, { role: 'admin', session: 's-1' })
     expect(sb.rpc).toHaveBeenCalledWith('app_search_archive', expect.objectContaining({ p_session: 's-1' }))

@@ -15,7 +15,7 @@ import {
 import type { SmartSearchVocab } from "../_shared/smartSearchFilter.ts";
 import { claudeRequestBody, parseClaudeFilter } from "../_shared/smartSearchClaude.ts";
 import { buildSmartSearchPrompt, jerusalemToday } from "../_shared/smartSearchPrompt.ts";
-import { COUNTED_ROWS, PARSES_PER_MINUTE, takeParseSlot } from "../_shared/smartSearchRate.ts";
+import { COUNTED_ROWS, PARSES_PER_MINUTE, returnParseSlot, takeParseSlot } from "../_shared/smartSearchRate.ts";
 
 installDatadogLogs("smart-search");
 
@@ -126,6 +126,7 @@ Deno.serve(async (req) => {
       .gte("created_at", new Date(Date.now() - 60_000).toISOString());
     if (countError) console.error("smart-search rate check", countError.message);
     else if ((count ?? 0) >= PARSES_PER_MINUTE) {
+      returnParseSlot(recentParses, user.id, started);
       return json(429, { error: "rate_limited" });
     }
 
@@ -136,6 +137,7 @@ Deno.serve(async (req) => {
       ]);
       if (types.error || districts.error) {
         console.error("smart-search vocab", types.error ?? districts.error);
+        returnParseSlot(recentParses, user.id, started);
         return json(502, { error: "model_error" });
       }
       vocabCache = {

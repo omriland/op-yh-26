@@ -23,8 +23,10 @@ const MONTHS = [
 ]
 /** Filler that narrows nothing on its own. */
 const FILLER = new Set(['אירוע', 'אירועים', 'האירועים', 'כל', 'את', 'מה', 'קרה', 'היו', 'עם'])
-/** Whole words that only look like a prefix glued to a value (לאחר is not ל + אחר). */
-const NOT_PREFIXED = new Set(['לאחר'])
+/** Words that only look like a prefix glued to a value: "after" is not ל + אחר, with or without ו or ש. */
+const NOT_PREFIXED = /^[וש]?[למ]אחר$/
+/** Months that are also first names: only ב, מ or a year makes them a date. */
+const NAME_MONTHS = new Set(['מאי', 'יוני'])
 
 function iso(d: Date): string {
   return d.toISOString().slice(0, 10)
@@ -53,7 +55,7 @@ function weekStart(day: string): string {
 function forms(word: string): string[] {
   const clean = word.replace(/["״׳']/g, '')
   const all = [clean]
-  if (NOT_PREFIXED.has(clean)) return all
+  if (NOT_PREFIXED.test(clean)) return all
   if (/^[בהוכלמש]../.test(clean)) all.push(clean.slice(1))
   if (/^[בהוכלמש]{2}../.test(clean)) all.push(clean.slice(2))
   return all
@@ -101,10 +103,9 @@ function dateMatch(words: string[], i: number, today: string): Match | null {
     return { length: 1, apply: (f) => setDates(f, from, to) }
   }
 
-  // יוני and מאי are also first names, so a month needs ב or מ before it, or a year after it.
   const month = MONTHS.findIndex((m) => w === m || w === `ב${m}` || w === `מ${m}`)
   const explicitYear = next && /^(19|20)\d{2}$/.test(next) ? Number(next) : null
-  if (month >= 0 && (explicitYear || w !== MONTHS[month])) {
+  if (month >= 0 && (explicitYear || !NAME_MONTHS.has(w))) {
     const year = explicitYear ?? (month + 1 <= tm ? ty : ty - 1)
     const [from, to] = monthRange(year, month)
     return { length: explicitYear ? 2 : 1, apply: (f) => setDates(f, from, to) }
