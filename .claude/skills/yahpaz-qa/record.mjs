@@ -570,12 +570,15 @@ function pageSection([id, result]) {
 
 function pageHtml(task, passed) {
   const title = `QA videos: ${escapeHtml(task.slug)}`
+  const about = `Videos of the flows that passed in the Yahpaz task ${task.slug}. `
+    + 'Every video is from a private test copy with made-up data.'
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title>
+<meta name="claude:search" content="${escapeHtml(about)}">
 <style>
 :root { color-scheme: light dark; }
 body { margin: 0 auto; max-width: 60rem; padding: 1rem; font: 1rem/1.5 system-ui, sans-serif;
