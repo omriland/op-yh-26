@@ -106,3 +106,8 @@ export function subscribeImpersonationChange(listener: () => void): () => void {
 export function forgetImpersonationOnAuthEvent(event: string): void {
   if (event === 'SIGNED_OUT' && isRememberLoginEnabled()) clearImpersonationStash()
 }
+
+/** A switch that was cut off leaves a stash behind while the own account is signed in. */
+export function dropLeftoverImpersonation(signedInUserId: string): void {
+  if (readImpersonationStash()?.actorUserId === signedInUserId) clearImpersonationStash()
+}

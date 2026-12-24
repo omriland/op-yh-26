@@ -22,7 +22,7 @@ export function ImpersonationBar({ onRestored }: ImpersonationBarProps) {
 
   useEffect(() => subscribeImpersonationChange(() => setStash(readImpersonationStash())), [])
 
-  if (!stash || user?.id !== stash.targetUserId) return null
+  if (!stash || !user) return null
 
   async function onStop() {
     setBusy(true)

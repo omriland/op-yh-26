@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   clearImpersonationStash,
+  dropLeftoverImpersonation,
   forgetImpersonationOnAuthEvent,
   isImpersonating,
   readImpersonationStash,
@@ -146,5 +147,15 @@ describe('forgetImpersonationOnAuthEvent', () => {
     writeImpersonationStash(STASH)
     forgetImpersonationOnAuthEvent('SIGNED_OUT')
     expect(readImpersonationStash()).toEqual(STASH)
+  })
+})
+
+describe('dropLeftoverImpersonation', () => {
+  it('drops the stash only when the own account is the one signed in', () => {
+    writeImpersonationStash(STASH)
+    dropLeftoverImpersonation('target')
+    expect(readImpersonationStash()).toEqual(STASH)
+    dropLeftoverImpersonation('actor')
+    expect(isImpersonating()).toBe(false)
   })
 })

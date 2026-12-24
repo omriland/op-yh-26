@@ -31,7 +31,7 @@ beforeEach(() => {
 
 describe('stopImpersonation', () => {
   it('returns to the own account and forgets the viewed user', async () => {
-    auth.setSession.mockResolvedValue({ data: { session: {} }, error: null })
+    auth.setSession.mockResolvedValue({ data: { session: { user: { id: 'actor' } } }, error: null })
     expect(await stopImpersonation()).toEqual({ error: null })
     expect(auth.setSession).toHaveBeenCalledWith({
       access_token: 'actor-access',
@@ -53,6 +53,13 @@ describe('stopImpersonation', () => {
     expect(result.error).toContain('נסו שוב')
     expect(stash.clear).not.toHaveBeenCalled()
     expect(auth.signOut).not.toHaveBeenCalled()
+  })
+
+  it('keeps the way back when a refresh in flight answers with the viewed user', async () => {
+    auth.setSession.mockResolvedValue({ data: { session: { user: { id: 'target' } } }, error: null })
+    const result = await stopImpersonation()
+    expect(result.error).toContain('נסו שוב')
+    expect(stash.clear).not.toHaveBeenCalled()
   })
 
   it('signs out of the viewed user when the own sign-in is no longer valid', async () => {

@@ -27,6 +27,7 @@ import {
 } from './passwordSetup'
 import {
   clearImpersonationStash,
+  dropLeftoverImpersonation,
   forgetImpersonationOnAuthEvent,
   subscribeImpersonationChange,
 } from './impersonationStash'
@@ -304,6 +305,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       if (data.session?.user) {
+        dropLeftoverImpersonation(data.session.user.id)
         const prepared = await prepareSession(data.session)
         if (!mounted) return
         if (prepared.kind === 'signed_out') {
@@ -324,11 +326,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     })()
 
     const { data: sub } = supabase.auth.onAuthStateChange(async (event, next) => {
+      forgetImpersonationOnAuthEvent(event)
+
       // redeemInviteToken adopts the verified session itself. Reading the
       // database from here, inside verifyOtp's callback, could stall it.
       if (isInviteRedeemInFlight()) return
-
-      forgetImpersonationOnAuthEvent(event)
 
       if (event === 'PASSWORD_RECOVERY') {
         markPasswordSetupRequired(reasonForRecoveryEvent(getPasswordSetupReason()))
