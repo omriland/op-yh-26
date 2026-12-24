@@ -1,6 +1,6 @@
 import { addCalendarDays } from './mineListSections'
 import { searchQueryVariants } from './searchQuery'
-import { shiftRecordLogStatus } from './shiftLogStatus'
+import { isWaitingForShiftEnd, shiftRecordLogStatus } from './shiftLogStatus'
 import { supabase } from './supabase'
 import { isMissingOnSitePatrolColumn } from './onSitePatrol'
 import { RESPONDER_FREEZE_FIELDS, withResponderFreeze } from './responderFreezeSchema'
@@ -524,6 +524,6 @@ export function isShiftPendingLog(
       }) !== 'closed'
     )
   }
-  if (shift.status) return shift.status !== 'closed'
+  if (shift.status) return shift.status !== 'closed' || isWaitingForShiftEnd(shift)
   return shift.odometer_start == null || shift.odometer_end == null
 }

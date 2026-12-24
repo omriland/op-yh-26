@@ -13,7 +13,11 @@ import {
   type ShiftBornEventSummary,
   type ShiftListItem,
 } from '../../lib/shifts'
-import { shiftRecordLogStatus } from '../../lib/shiftLogStatus'
+import {
+  ADD_OPTIONAL_ODOMETER_LABEL,
+  offersOptionalOdometer,
+  shiftRecordLogStatus,
+} from '../../lib/shiftLogStatus'
 import { listShiftEvents, shiftEventCountLabel, shiftListDestination } from '../../lib/shiftListEvents'
 import { shiftWindowPhase } from '../../lib/shiftWindow'
 import { shiftEventListStamp } from '../../lib/shiftEventCancel'
@@ -133,6 +137,10 @@ export function ShiftCard({
           onClick={() => (onFill ?? onOpen)(shift.id)}
         >
           תיעוד משמרת
+        </Button>
+      ) : offersOptionalOdometer(shift) ? (
+        <Button block variant="secondary" onClick={() => (onFill ?? onOpen)(shift.id)}>
+          {ADD_OPTIONAL_ODOMETER_LABEL}
         </Button>
       ) : null}
       {open ? (

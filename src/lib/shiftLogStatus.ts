@@ -1,4 +1,5 @@
 import { isShiftBornEventEmpty, type ShiftBornEventSnapshot } from './shiftBornEvents'
+import { crewEditExpired } from './shiftCrewEditLimit'
 import type { ShiftVehicleType } from './shifts'
 import type { EventStatus, ShiftStatus } from './status'
 
@@ -14,7 +15,7 @@ import type { EventStatus, ShiftStatus } from './status'
  * closed the moment it is created.
  *
  * refresh_shift_log_status in the database holds the same rule, except the wait for the
- * end of the shift (see deriveShiftLogStatus).
+ * end of the shift (see isWaitingForShiftEnd).
  *
  * Empty event slots the lead created do not count as logging. Stored DB value
  * `in_progress` is the open state (the enum predates this meaning).
@@ -57,6 +58,7 @@ export function isShiftFullyLogged(
 }
 
 export const SHIFT_ODOMETER_OPTIONAL_HINT = 'לא חובה בניידת'
+export const ADD_OPTIONAL_ODOMETER_LABEL = 'הוספת ק״מ'
 
 /** Kilometres may be left out in a ניידת. An unknown vehicle keeps them required. */
 export function isShiftOdometerOptional(vehicleType: ShiftVehicleType | null): boolean {
@@ -75,8 +77,26 @@ export function isEventLogStarted(event: ShiftBornEventSnapshot): boolean {
 }
 
 /**
- * Without both readings, a shift with hours is not closed before `ends_at`: more events
- * may still come. Only the screens wait like this. The stored status has no clock.
+ * A ניידת shift that lacks a reading is not closed while its hours are running: more
+ * events may still come. The stored status has no clock, so it can already be closed.
+ */
+export function isWaitingForShiftEnd(
+  shift: {
+    vehicle_type?: ShiftVehicleType | null
+    odometer_start?: number | null
+    odometer_end?: number | null
+    ends_at?: string | null
+  },
+  now: Date = new Date(),
+): boolean {
+  if (!isShiftOdometerOptional(shift.vehicle_type ?? null)) return false
+  if (isShiftFullyLogged(shift.odometer_start ?? null, shift.odometer_end ?? null)) return false
+  return shift.ends_at != null && now < new Date(shift.ends_at)
+}
+
+/**
+ * The status the screens show. Unlike the stored one, it waits for the end of the shift
+ * (see isWaitingForShiftEnd).
  */
 export function deriveShiftLogStatus(
   input: {
@@ -92,9 +112,10 @@ export function deriveShiftLogStatus(
   const eventsDone = input.events.every((event) => event.status === 'done')
   if (shiftDone && eventsDone) return 'closed'
 
-  const hoursStillRunning = input.ends_at != null && now < new Date(input.ends_at)
   const closesWithoutOdometer =
-    isShiftOdometerOptional(input.vehicle_type) && input.events.length > 0 && !hoursStillRunning
+    isShiftOdometerOptional(input.vehicle_type) &&
+    input.events.length > 0 &&
+    !isWaitingForShiftEnd(input, now)
   if (closesWithoutOdometer && eventsDone) return 'closed'
 
   const anyEventStarted = input.events.some(isEventLogStarted)
@@ -131,5 +152,17 @@ export function shiftRecordLogStatus(shift: {
       events: (shift.born_events ?? []).map(eventToLogSnapshot),
     },
     now,
+  )
+}
+
+/** A ניידת shift that closed without a reading still offers its crew to add the kilometres. */
+export function offersOptionalOdometer(
+  shift: Parameters<typeof shiftRecordLogStatus>[0] & { shift_date: string; ends_at: string | null },
+  now: Date = new Date(),
+): boolean {
+  return (
+    shiftRecordLogStatus(shift, now) === 'closed' &&
+    !isShiftFullyLogged(shift.odometer_start, shift.odometer_end) &&
+    !crewEditExpired(shift, now)
   )
 }

@@ -131,6 +131,19 @@ describe('hasOpenMineShifts', () => {
     ).toBe(false)
   })
 
+  it.each([
+    ['patrol_north', '2999-01-01T00:00:00Z', null, true],
+    ['patrol_north', '2999-01-01T00:00:00Z', 150, false],
+    ['patrol_north', '2026-08-10T12:00:00Z', null, false],
+    ['patrol_north', null, null, false],
+  ] as const)(
+    'stored closed, %s ending %s with end reading %s: open is %s',
+    (vehicle_type, ends_at, odometer_end, open) => {
+      const shift = { shift_date: '2026-08-10', status: 'closed' as const, odometer_start: 100 }
+      expect(hasOpenMineShifts([{ ...shift, vehicle_type, ends_at, odometer_end }], today)).toBe(open)
+    },
+  )
+
   it('stays open when odometers are in but the status is still a draft', () => {
     expect(
       hasOpenMineShifts(

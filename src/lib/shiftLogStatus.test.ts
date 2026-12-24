@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ShiftBornEventSnapshot } from './shiftBornEvents'
-import { deriveShiftLogStatus, isShiftOdometerOptional, shiftRecordLogStatus } from './shiftLogStatus'
+import { deriveShiftLogStatus, isShiftOdometerOptional, offersOptionalOdometer, shiftRecordLogStatus } from './shiftLogStatus'
 
 function event(over: Partial<ShiftBornEventSnapshot> = {}): ShiftBornEventSnapshot {
   return {
@@ -174,5 +174,37 @@ describe('a ניידת shift whose hours are still running', () => {
 
   it('has nothing to wait for on a shift without hours', () => {
     expect(shiftRecordLogStatus({ ...shift, ends_at: null })).toBe('closed')
+  })
+})
+
+describe('offersOptionalOdometer', () => {
+  const now = new Date('2026-12-24T12:00:00Z')
+  const closedWithoutKm = {
+    vehicle_type: 'patrol_north' as const,
+    shift_date: '2026-12-23',
+    ends_at: '2026-12-23T13:00:00Z',
+    odometer_start: null,
+    odometer_end: null,
+    born_events: [event({ status: 'done', location: 'איילון' })],
+  }
+
+  it('is offered on a ניידת shift that closed without a reading', () => {
+    expect(offersOptionalOdometer(closedWithoutKm, now)).toBe(true)
+    expect(offersOptionalOdometer({ ...closedWithoutKm, odometer_start: 100 }, now)).toBe(true)
+  })
+
+  it('is not offered once both readings are in', () => {
+    expect(
+      offersOptionalOdometer({ ...closedWithoutKm, odometer_start: 100, odometer_end: 140 }, now),
+    ).toBe(false)
+  })
+
+  it('is not offered while the shift is still open for logging', () => {
+    expect(offersOptionalOdometer({ ...closedWithoutKm, born_events: [event()] }, now)).toBe(false)
+  })
+
+  it('ends with the 30 days the crew can edit', () => {
+    const old = { ...closedWithoutKm, shift_date: '2026-11-20', ends_at: '2026-11-20T13:00:00Z' }
+    expect(offersOptionalOdometer(old, now)).toBe(false)
   })
 })
