@@ -116,7 +116,7 @@ describe('roadInQuery', () => {
   ])('reads the road in %s', (q, expected) => {
     expect(roadInQuery(q)).toEqual(expected)
   })
-  it.each(['', 'כביש', 'כביש החוף', '6', 'כביש 12345'])('finds no road number in "%s"', (q) => {
+  it.each(['', 'כביש', 'כביש החוף', '6', 'כביש 12345', 'כביש 6 כביש 40'])('finds no single road number in "%s"', (q) => {
     expect(roadInQuery(q)).toBeNull()
   })
 })
