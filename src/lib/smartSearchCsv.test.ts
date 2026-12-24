@@ -59,6 +59,17 @@ describe('eventsCsv', () => {
     expect(line).toContain('סוזוקי סוויפט; מאזדה 3; טויוטה')
   })
 
+  it('writes each plate the way its type reads', () => {
+    const typed = {
+      ...event,
+      shared_plates: [
+        { plate_type: 'military', plate_number: 'צ-1234567', sort_order: 0 },
+        { plate_type: 'engineering', plate_number: '7654321', sort_order: 1 },
+      ],
+    } as unknown as typeof event
+    expect(eventsCsv([typed]).split('\r\n')[1]).toContain('צ-1234567; 7654321')
+  })
+
   it('lists responder-owned plates when the event owns none', () => {
     const fillBorn = {
       ...event,

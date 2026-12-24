@@ -46,6 +46,10 @@ const P = {
   commandTextSecondary: '#C3CEDC',
   commandTextMuted: '#9FB0C4',
   plateField: '#F5C400',
+  plateMilitary: '#000000',
+  platePolice: '#EB2127',
+  plateMilitaryPolice: '#005CA1',
+  plateEmbassy: '#FFFFFF',
 }
 
 const STROKE_STRONG_FIELD = rgba(15, 27, 45, 0.55)
@@ -198,6 +202,11 @@ pair('command', 'toast text', P.commandText, P.navyOverlay, TEXT)
 
 // Israeli civil plate mark — theme-invariant (02-color.md).
 pair('artifact', 'plate serial on yellow', P.ink900, P.plateField, TEXT)
+pair('artifact', 'plate serial on military black', P.paper0, P.plateMilitary, TEXT)
+pair('artifact', 'plate serial on military police blue', P.paper0, P.plateMilitaryPolice, TEXT)
+pair('artifact', 'plate serial on embassy white', P.ink900, P.plateEmbassy, TEXT)
+// The real police red (Omri approved the design, 2026-12-24) gives 4.4, just under TEXT, so its digits are heavier.
+pair('artifact', 'plate serial on police red', P.paper0, P.platePolice, UI)
 pair('artifact', 'IL letters on euroband', P.paper0, P.blue800, TEXT)
 pair('artifact', 'km post numerals on white', P.ink900, P.paper0, TEXT)
 

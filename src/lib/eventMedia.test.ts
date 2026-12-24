@@ -133,7 +133,7 @@ describe('resolvePlateDigits', () => {
     id: string,
     plate_number: string,
     owner: { event_responder_id?: string; event_id?: string },
-  ) => ({ id, plate_number, model: null, color: null, logo_slug: null, ...owner })
+  ) => ({ id, plate_type: 'yellow' as const, plate_number, model: null, color: null, logo_slug: null, ...owner })
 
   it('finds the saved row by digits and reports a vehicle not saved yet as missing', () => {
     const plates = [plate('row-a', '12-345-67', { event_responder_id: 'er1' })]
@@ -327,15 +327,15 @@ describe('mergeMediaPlates', () => {
   it('unions responder-keyed and event-keyed plates by id', () => {
     expect(
       mergeMediaPlates(
-        [{ id: 'a', plate_number: '12-345-67', model: 'REXTON', color: 'שחור', logo_slug: 'ssangyong' }],
+        [{ id: 'a', plate_type: 'yellow', plate_number: '12-345-67', model: 'REXTON', color: 'שחור', logo_slug: 'ssangyong' }],
         [
-          { id: 'a', plate_number: '12-345-67', model: 'REXTON', color: 'שחור', logo_slug: 'ssangyong' },
-          { id: 'b', plate_number: '123-45-678', model: null, color: null, logo_slug: null },
+          { id: 'a', plate_type: 'yellow', plate_number: '12-345-67', model: 'REXTON', color: 'שחור', logo_slug: 'ssangyong' },
+          { id: 'b', plate_type: 'yellow', plate_number: '123-45-678', model: null, color: null, logo_slug: null },
         ],
       ),
     ).toEqual([
-      { id: 'a', plate_number: '12-345-67', model: 'REXTON', color: 'שחור', logo_slug: 'ssangyong' },
-      { id: 'b', plate_number: '123-45-678', model: null, color: null, logo_slug: null },
+      { id: 'a', plate_type: 'yellow', plate_number: '12-345-67', model: 'REXTON', color: 'שחור', logo_slug: 'ssangyong' },
+      { id: 'b', plate_type: 'yellow', plate_number: '123-45-678', model: null, color: null, logo_slug: null },
     ])
   })
 })

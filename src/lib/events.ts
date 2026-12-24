@@ -401,7 +401,7 @@ const EVENT_DETAIL_SELECT = `
     personal_vehicle:vehicles!shifts_personal_vehicle_id_fkey(plate_number)
   ),
   shared_treated:event_treated_vehicles!event_treated_vehicles_event_id_fkey(id),
-  shared_plates:event_treated_plates!event_treated_plates_event_id_fkey(plate_number, model, color, left_where, manufacturer, logo_slug, sort_order),
+  shared_plates:event_treated_plates!event_treated_plates_event_id_fkey(plate_type, plate_number, model, color, left_where, manufacturer, logo_slug, sort_order),
   responders:event_responders(
     id, responder_id, started_at, ended_at, vehicle_plate, total_km,
     odometer_start, odometer_end, route, treatment_detail, emergency_means,
@@ -410,7 +410,7 @@ const EVENT_DETAIL_SELECT = `
     ${RESPONDER_FREEZE_FIELDS}
     profile:profiles(full_name, callsign, vehicles(archived)),
     treated:event_treated_vehicles(quantity, kind:vehicle_kinds(name)),
-    treated_plates:event_treated_plates!event_treated_plates_event_responder_id_fkey(plate_number, model, color, left_where, manufacturer, logo_slug, sort_order)
+    treated_plates:event_treated_plates!event_treated_plates_event_responder_id_fkey(plate_type, plate_number, model, color, left_where, manufacturer, logo_slug, sort_order)
   )
 `
 
@@ -475,6 +475,7 @@ const EVENT_DETAIL_SELECT_NO_PLATES = `
 
 type EventDetailRaw = Omit<EventDetail, 'treated_plates' | 'responders' | 'shared_plates'> & {
   shared_plates?: {
+    plate_type: string | null
     plate_number: string | null
     model: string | null
     color: string | null
@@ -485,6 +486,7 @@ type EventDetailRaw = Omit<EventDetail, 'treated_plates' | 'responders' | 'share
   }[]
   responders: (Omit<EventResponderDetail, 'treated_plates'> & {
     treated_plates?: {
+      plate_type: string | null
       plate_number: string | null
       model: string | null
       color: string | null
@@ -598,17 +600,18 @@ async function fetchEventDetailWithPlateQueries(eventId: string): Promise<EventD
     await Promise.all([
       supabase
         .from('event_treated_plates')
-        .select('plate_number, model, color, left_where, manufacturer, logo_slug, sort_order')
+        .select('plate_type, plate_number, model, color, left_where, manufacturer, logo_slug, sort_order')
         .eq('event_id', eventId)
         .order('sort_order'),
       responderIds.length > 0
         ? supabase
             .from('event_treated_plates')
-            .select('event_responder_id, plate_number, model, color, left_where, manufacturer, logo_slug, sort_order')
+            .select('event_responder_id, plate_type, plate_number, model, color, left_where, manufacturer, logo_slug, sort_order')
             .in('event_responder_id', responderIds)
             .order('sort_order')
         : Promise.resolve({ data: [] as {
             event_responder_id: string
+            plate_type: string | null
             plate_number: string | null
             model: string | null
             color: string | null
@@ -624,6 +627,7 @@ async function fetchEventDetailWithPlateQueries(eventId: string): Promise<EventD
 
   type ResponderPlateRow = {
     event_responder_id: string
+    plate_type: string | null
     plate_number: string | null
     model: string | null
     color: string | null

@@ -19,6 +19,7 @@ import {
   type PendingMediaLink,
   type PhotoSubject,
 } from './eventMedia'
+import { plateTypeFrom } from './plateTypes'
 import { fetchEventPhotoCoverage } from './eventVehiclePhotos'
 import { supabaseAnon } from './supabase'
 
@@ -134,7 +135,11 @@ export function tokenMediaSource(fillToken: string): EventMediaSource {
         'media_list',
         { plates_only: true },
       )
-      return result.ok ? (result.data.plates ?? []) : []
+      if (!result.ok) return []
+      return (result.data.plates ?? []).map((plate) => ({
+        ...plate,
+        plate_type: plateTypeFrom(plate.plate_type, plate.plate_number),
+      }))
     },
 
     async upload(input) {

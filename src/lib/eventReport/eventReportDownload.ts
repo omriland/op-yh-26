@@ -2,6 +2,7 @@ import { fetchEventDetail, type EventResponderDetail } from '../events'
 import { targetDimensions } from '../compressEventImage'
 import type { EventMediaTakenWhen } from '../eventMedia'
 import { supabase } from '../supabase'
+import { mapTreatedPlateRows } from '../treatedPlates'
 import { buildEventReport, eventReportFileName, type EventReportPhoto } from './eventReportModel'
 import type { EventReportAssets } from './renderEventReportPdf'
 
@@ -21,7 +22,7 @@ type PhotoRow = {
   caption: string | null
   taken_when: EventMediaTakenWhen
   created_at: string
-  plates: { treated_plate: { plate_number: string | null } | null }[]
+  plates: { treated_plate: { plate_type: string | null; plate_number: string | null } | null }[]
 }
 
 /**
@@ -61,7 +62,7 @@ async function fetchReportPhotos(eventId: string): Promise<EventReportPhoto[]> {
   const { data, error } = await supabase
     .from('event_media')
     .select(
-      'storage_path, caption, taken_when, created_at, plates:event_media_plates(treated_plate:event_treated_plates(plate_number))',
+      'storage_path, caption, taken_when, created_at, plates:event_media_plates(treated_plate:event_treated_plates(plate_type, plate_number))',
     )
     .eq('event_id', eventId)
     .like('mime_type', 'image/%')
@@ -81,7 +82,7 @@ async function loadReportPhoto(row: PhotoRow): Promise<EventReportPhoto> {
     takenWhen: row.taken_when,
     createdAt: row.created_at,
     caption: row.caption,
-    plateNumbers: row.plates.flatMap(({ treated_plate }) => treated_plate?.plate_number ?? []),
+    plates: mapTreatedPlateRows(row.plates.flatMap(({ treated_plate }) => treated_plate ?? [])),
     jpeg: await printableJpeg(data),
   }
 }
