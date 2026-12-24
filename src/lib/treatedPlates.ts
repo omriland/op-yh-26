@@ -4,6 +4,7 @@ import {
   DEFAULT_PLATE_TYPE,
   cleanPlateInput,
   plateInputError,
+  plateLabel,
   plateTypeFrom,
   storedPlateNumber,
   type PlateType,
@@ -208,6 +209,14 @@ export function failTreatedPlateLookup(
 }
 
 /**
+ * Tells vehicles of different reports apart: מ-12345 and צ-12345 are two vehicles. Inside
+ * one report the digits alone are enough, because the same digits cannot be added twice.
+ */
+export function treatedVehicleKey(plate: Pick<TreatedPlate, 'plate_type' | 'plate_number'>): string {
+  return `${plate.plate_type} ${plateLabel(plate.plate_type, plate.plate_number)}`
+}
+
+/**
  * One plate list for a shift-born event.
  *
  * Plates are keyed either to the event (shift-born fill) or to a participation
@@ -222,7 +231,7 @@ export function mergeTreatedPlates(
   const merged: TreatedPlate[] = []
   for (const group of groups) {
     for (const plate of group) {
-      const key = plateDigits(plate.plate_number)
+      const key = treatedVehicleKey(plate)
       if (seen.has(key)) continue
       seen.add(key)
       merged.push(plate)

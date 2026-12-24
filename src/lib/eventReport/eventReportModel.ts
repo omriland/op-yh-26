@@ -9,12 +9,12 @@ import {
   type LeadPerson,
 } from '../eventShiftLeads'
 import type { EventDetail, EventResponderDetail } from '../events'
-import { formatDate, formatEndTime, formatNumber, formatPlate, formatTime, plateDigits } from '../format'
+import { formatDate, formatEndTime, formatNumber, formatPlate, formatTime } from '../format'
 import { plateLabel } from '../plateTypes'
 import { ON_SITE_PATROL_LABEL } from '../onSitePatrol'
 import { formatPatrolCallsign, resolvePatrolCallsign } from '../patrolCallsign'
 import { SHIFT_KIND_LABELS, VEHICLE_TYPE_LABELS } from '../shifts'
-import type { TreatedPlate } from '../treatedPlates'
+import { treatedVehicleKey, type TreatedPlate } from '../treatedPlates'
 
 /** What the PDF says, with no drawing in it. The event status is left out on purpose. */
 export type EventReport = {
@@ -307,12 +307,12 @@ function plateText({ plate_type, plate_number }: Pick<TreatedPlate, 'plate_type'
 
 /** Two volunteers can log the same vehicle: one row, with what each of them wrote. */
 function recordsByVehicle(plates: readonly TreatedPlate[]): TreatedPlate[][] {
-  const byDigits = new Map<string, TreatedPlate[]>()
+  const byVehicle = new Map<string, TreatedPlate[]>()
   for (const plate of plates) {
-    const digits = plateDigits(plate.plate_number)
-    byDigits.set(digits, [...(byDigits.get(digits) ?? []), plate])
+    const key = treatedVehicleKey(plate)
+    byVehicle.set(key, [...(byVehicle.get(key) ?? []), plate])
   }
-  return [...byDigits.values()]
+  return [...byVehicle.values()]
 }
 
 function everyValue(values: readonly (string | null)[]): string {

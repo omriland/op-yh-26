@@ -423,6 +423,12 @@ describe('mapTreatedPlateRows', () => {
 })
 
 describe('mergeTreatedPlates', () => {
+  it('keeps two vehicles whose digits match under different plate types', () => {
+    const police = { ...blank, plate_type: 'police' as const, plate_number: 'מ-12345' }
+    const military = { ...blank, plate_type: 'military' as const, plate_number: 'צ-12345' }
+    expect(mergeTreatedPlates([police], [military])).toEqual([police, military])
+  })
+
   it('keeps event-keyed plates first and appends responder-keyed ones', () => {
     const shared = { plate_number: '11-111-11', ...blank }
     const mine = { plate_number: '63-307-78', ...blank }

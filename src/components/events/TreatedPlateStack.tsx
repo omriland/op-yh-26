@@ -1,6 +1,5 @@
 import { LicensePlate } from '../ui/LicensePlate'
-import { plateDigits } from '../../lib/format'
-import { treatedPlateCaption, type TreatedPlate } from '../../lib/treatedPlates'
+import { treatedPlateCaption, treatedVehicleKey, type TreatedPlate } from '../../lib/treatedPlates'
 import { useIsDesktop } from '../../lib/useMediaQuery'
 import { CarLogo } from './CarLogo'
 import { TreatedPlateSpecs, treatedPlateHasSpecs } from './TreatedPlateSpecs'
@@ -22,7 +21,7 @@ export function TreatedPlateStack({ plates }: { plates: TreatedPlate[] }) {
   return (
     <ul className="treated-plates treated-plates--stack">
       {plates.map((row) => {
-        const key = plateDigits(row.plate_number)
+        const key = treatedVehicleKey(row)
         const leftWhere = row.left_where?.trim() || null
 
         if (isDesktop) {
