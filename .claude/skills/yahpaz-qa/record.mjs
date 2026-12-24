@@ -33,7 +33,7 @@
  *   export const notShown = '...'           // what the video does not prove
  *   export const expectedErrors = [{ status: 400, urlIncludes: '/rest/v1/x' }]  // optional
  *   export async function play(page) {}     // starts signed in, on the user's landing screen
- *   export async function check(page) {}    // throws unless the end state is visible
+ *   export async function check(page) {}    // throws or returns false unless the end state is visible
  * The copy is rebuilt once per run, so a flow sees what earlier flows of that run saved.
  *
  * The QA record is the file `git rev-parse --git-path yahpaz-qa.json` in the task folder:
@@ -317,7 +317,7 @@ async function perform(page, flow, user, apiUrl, frames) {
   await sleep(1000)
   await signIn(page, user)
   await flow.play(page)
-  await flow.check(page)
+  if ((await flow.check(page)) === false) throw new Error('check returned false: the end state is not visible')
   await sleep(END_HOLD_MS)
   const endState = await page.screenshot({ type: 'jpeg', quality: 90 })
   await page.screencast.stop()

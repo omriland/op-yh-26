@@ -10,11 +10,12 @@
  *   node .claude/skills/yahpaz-qa/test-copy.mjs stop
  *
  * It only talks to 127.0.0.1 / localhost, gets no outside sending keys and reads
- * no .env file.
+ * no .env file. Its containers can open no connection outside their own network,
+ * except while the edge functions first download their modules.
  */
 
 import { execFile, spawn } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { connect, createServer } from 'node:net'
 import { homedir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
@@ -34,6 +35,7 @@ const SAMPLE_DATA_FILE = fileURLToPath(new URL('./sample-data.sql', import.meta.
 
 const PROFILE = 'yahpaz-qa'
 const DB_CONTAINER = `supabase_db_${PROFILE}`
+const NETWORK = `supabase_network_${PROFILE}`
 const API_PORT = 55321
 const DB_PORT = 55322
 const LOCK_PORT = 55399
@@ -271,11 +273,12 @@ async function startStack() {
   // Clears what an interrupted run left half up. The data volume is kept.
   await supabase('stop')
   await supabase('start', '--exclude', UNUSED_SERVICES)
-  await blockOutsideCalls()
+  await stopScheduledCalls()
+  await blockOutsideTraffic()
 }
 
 /** Keeps the database's scheduled jobs from reaching the live project. */
-async function blockOutsideCalls() {
+async function stopScheduledCalls() {
   await run('docker', [
     'exec', '--user', 'root', DB_CONTAINER, 'sh', '-c',
     `grep -q ${LIVE_HOST} /etc/hosts || echo '127.0.0.1 ${LIVE_HOST}' >> /etc/hosts`,
@@ -283,6 +286,28 @@ async function blockOutsideCalls() {
   const psql = ['exec', DB_CONTAINER, 'psql', '-U', 'supabase_admin', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1']
   await run('docker', [...psql, '-c', 'alter system set cron.launch_active_jobs = off'])
   await run('docker', [...psql, '-c', 'select pg_reload_conf()'])
+}
+
+// Outside traffic ----------------------------------------------------------------
+
+/** The containers' firewall chain in the engine's machine. This script owns every rule in it. */
+function firewall(...rule) {
+  return run('colima', ['ssh', '--profile', PROFILE, '--', 'sudo', 'iptables', ...rule])
+}
+
+function allowOutsideTraffic() {
+  return firewall('-F', 'DOCKER-USER')
+}
+
+/** No container of the copy can open a connection outside their own network. */
+async function blockOutsideTraffic() {
+  const format = '{{(index .IPAM.Config 0).Subnet}}'
+  const subnet = (await run('docker', ['network', 'inspect', NETWORK, '--format', format])).trim()
+  await allowOutsideTraffic()
+  await firewall(
+    '-I', 'DOCKER-USER', '-s', subnet, '!', '-d', subnet,
+    '-m', 'conntrack', '--ctstate', 'NEW', '-j', 'REJECT',
+  )
 }
 
 // Edge functions ----------------------------------------------------------------
@@ -308,18 +333,43 @@ async function stopFunctions() {
   rmSync(SERVE_STATE_FILE, { force: true })
 }
 
-async function functionsAnswer(apiUrl) {
-  const response = await fetch(`${apiUrl}/functions/v1/admin-users`, {
+async function functionAnswers(apiUrl, name) {
+  const response = await fetch(`${apiUrl}/functions/v1/${name}`, {
     method: 'OPTIONS',
     signal: AbortSignal.timeout(20_000),
   }).catch(() => null)
   return response !== null && response.status < 500
 }
 
+/**
+ * Starts every function once, so its modules are downloaded and cached while
+ * outside traffic is still allowed. A preflight request runs none of its work.
+ */
+async function loadEveryFunction(apiUrl) {
+  const names = readdirSync(FUNCTIONS_DIR, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && !entry.name.startsWith('_'))
+    .map((entry) => entry.name)
+  for (const name of names) {
+    if (!(await functionAnswers(apiUrl, name))) {
+      throw new Error(`The edge function ${name} did not start. See ${SERVE_LOG_FILE}`)
+    }
+  }
+}
+
 /** Serves the copied functions in the background; it outlives this command. */
 async function serveFunctions(apiUrl) {
   await stopFunctions()
   writeFunctionsEnv()
+  await allowOutsideTraffic()
+  try {
+    await startFunctionsServer(apiUrl)
+    await loadEveryFunction(apiUrl)
+  } finally {
+    await blockOutsideTraffic()
+  }
+}
+
+async function startFunctionsServer(apiUrl) {
   const logFile = openSync(SERVE_LOG_FILE, 'w')
   const server = spawn(
     'supabase',
@@ -330,7 +380,7 @@ async function serveFunctions(apiUrl) {
   writeFileSync(SERVE_STATE_FILE, JSON.stringify({ pid: server.pid }))
   const deadline = Date.now() + 180_000
   // The old container may still answer for a moment, so wait for the new server's own line first.
-  while (!/Serving functions/i.test(readFileSync(SERVE_LOG_FILE, 'utf8')) || !(await functionsAnswer(apiUrl))) {
+  while (!/Serving functions/i.test(readFileSync(SERVE_LOG_FILE, 'utf8')) || !(await functionAnswers(apiUrl, 'admin-users'))) {
     if (Date.now() > deadline || !(await servingPid())) {
       throw new Error(`The edge functions did not start. See ${SERVE_LOG_FILE}`)
     }
@@ -428,8 +478,10 @@ function writeCopy(taskFolder, stack) {
 export async function start() {
   await ensureEngine()
   if (!existsSync(join(WORK_DIR, 'supabase/config.toml'))) writeSupabaseConfig([])
-  if (await stackInfo()) await blockOutsideCalls()
-  else await startStack()
+  if (await stackInfo()) {
+    await stopScheduledCalls()
+    await blockOutsideTraffic()
+  } else await startStack()
   const stack = await stackInfo()
   if (!readCopy()) log('the copy is not built yet: run rebuild --task-folder <path>')
   if (existsSync(FUNCTIONS_DIR) && !(await servingPid())) await serveFunctions(stack.apiUrl)

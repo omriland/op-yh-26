@@ -324,14 +324,20 @@ def destroy_refusal(main, task):
     return None
 
 
-def delete_qa_folder(slug):
-    """Delete the task's own QA folder, never the private copy beside it."""
-    folder = os.path.join(QA_DIR, slug)
-    if slug == SHARED_QA_FOLDER or not SLUG.match(slug) or not os.path.isdir(folder):
+def delete_qa_folders(slug):
+    """Delete the task's own QA folders, never the private copy beside them.
+
+    The second one holds the videos of the task's deliberately broken throwaway copy.
+    """
+    if slug == SHARED_QA_FOLDER or not SLUG.match(slug):
         return
-    shutil.rmtree(folder, ignore_errors=True)
-    if os.path.exists(folder):
-        print(f"task: could not delete {folder}", file=sys.stderr)
+    for name in (slug, f"detached-{slug}-broken"):
+        folder = os.path.join(QA_DIR, name)
+        if not os.path.isdir(folder):
+            continue
+        shutil.rmtree(folder, ignore_errors=True)
+        if os.path.exists(folder):
+            print(f"task: could not delete {folder}", file=sys.stderr)
 
 
 def destroy_task(args):
@@ -353,7 +359,7 @@ def destroy_task(args):
         if code != 0:
             return fail("could not remove the task folder: " + output.strip())
     run(["git", "branch", "-D", task["branch"]], main)
-    delete_qa_folder(args.slug)
+    delete_qa_folders(args.slug)
     update_task(args.slug, None)
     print(f"removed {args.slug}")
     return 0

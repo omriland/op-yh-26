@@ -37,7 +37,7 @@ export const steps = ['...', '...']
 export const expected = '...'
 export const notShown = '...'          // what the video does not prove
 export async function play(page) {}    // Playwright page, already signed in
-export async function check(page) {}   // must throw unless the end state is visible
+export async function check(page) {}   // must throw or return false unless the end state is visible
 ```
 
 - `check` looks for the exact text or change that proves the flow, not only that a page loaded.
@@ -92,10 +92,11 @@ code. After the third round, stop and report what still fails. Never weaken `che
 the expected result to get a pass.
 
 To see that a `check` can fail, break the feature in a throwaway copy and run the flow there:
-`git worktree add --detach <new temporary folder>/broken`, copy `node_modules` into it
+`git worktree add --detach <new temporary folder>/<slug>-broken`, copy `node_modules` into it
 (`cp -Rc`), commit the break on its detached HEAD, copy the flow file to
-`qa/detached-broken/flows/`, and run `record.mjs run --task-folder <that copy>`. It must exit 1
-for the reason you expect. It keeps its own videos and record. Then `git worktree remove` it.
+`qa/detached-<slug>-broken/flows/`, and run `record.mjs run <id> --task-folder <that copy>`. It
+must exit 1 for the reason you expect. It keeps its own videos and record, and `task.py
+destroy` deletes them with the task's. Then `git worktree remove` it.
 
 `record.mjs status` shows where each flow stands. When finished, free the Mac with
 `node .claude/skills/yahpaz-qa/test-copy.mjs stop`.
