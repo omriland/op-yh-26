@@ -290,6 +290,14 @@ describe('suggestions for a road', () => {
     expect(events[0].id).toBe('both')
   })
 
+  it('still shows the loose matches when the road search fails', async () => {
+    const answer = sb.rpc.getMockImplementation()!
+    sb.rpc.mockImplementation(async (name: string, args: SearchArgs) =>
+      args.p_filter.road ? { data: null, error: { message: 'timeout' } } : answer(name, args),
+    )
+    expect((await suggest('כביש 6', 'lead')).events.map((e) => e.id)).toEqual(['plate-with-6', 'both'])
+  })
+
   it('searches the words alone when no road number is typed', async () => {
     await suggest('כביש', 'lead')
     expect(sb.rpc.mock.calls.some((c) => c[1].p_filter.road)).toBe(false)
@@ -297,23 +305,22 @@ describe('suggestions for a road', () => {
 })
 
 describe('archive suggestions for a road', () => {
-  const report = (event_fk: string) => ({ event_fk })
-  const answer = (byRoad: string[], byWords: string[]) =>
-    sb.rpc.mockImplementation(async (_name: string, { p_filter }: SearchArgs) => ({
-      data: { rows: (p_filter.road ? byRoad : byWords).map(report) },
-      error: null,
-    }))
-
-  it('shows only reports on the road, in one audited search', async () => {
-    answer(['road-6'], ['road-40'])
-    expect(await suggestArchive('כביש 6', 's-1')).toEqual([report('road-6')])
+  const archiveFilter = async (text: string) => {
+    sb.rpc.mockResolvedValue({ data: { rows: [{ event_fk: 'old' }] }, error: null })
+    expect(await suggestArchive(text, 's-1')).toEqual([{ event_fk: 'old' }])
     expect(sb.rpc).toHaveBeenCalledTimes(1)
-    expect(sb.rpc.mock.calls[0][1]).toMatchObject({ p_session: 's-1', p_filter: { road: '6', source: 'archive' } })
+    expect(sb.rpc.mock.calls[0][1].p_session).toBe('s-1')
+    return sb.rpc.mock.calls[0][1].p_filter
+  }
+
+  it('looks for reports on the road, in one audited search', async () => {
+    const filter = await archiveFilter('כביש 6 גשר')
+    expect(filter).toEqual({ intent: 'find', entity: 'events', source: 'archive', road: '6', text: 'גשר' })
   })
 
-  it('falls back to the words when no report is on the road', async () => {
-    answer([], ['words'])
-    expect(await suggestArchive('כביש 6', 's-1')).toEqual([report('words')])
+  it('looks for the words when no road number is typed', async () => {
+    const filter = await archiveFilter('כביש החוף')
+    expect(filter).toEqual({ intent: 'find', entity: 'events', source: 'archive', text: 'כביש החוף' })
   })
 })
 

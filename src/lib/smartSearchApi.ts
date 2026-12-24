@@ -301,10 +301,11 @@ export async function suggest(q: string, role: SearchRole): Promise<Suggestions>
     ? { p_mode: 'full', p_limit: RESPONDER_SUGGEST_ROWS }
     : { p_mode: 'suggest' }
   // As loose words, "כביש 6" also finds any plate or event number that holds a 6.
-  // Events on the road itself go first, so they keep their place in the five.
+  // Events on the road itself go first. Without them the loose matches still show.
   const road = typedRoad(text)
+  const noReply: AppSearchReply = {}
   const replies = await Promise.all([
-    ...(road ? [find(road, 'events', eventsPage)] : []),
+    ...(road ? [find(road, 'events', eventsPage).catch(() => noReply)] : []),
     ...(splitForResponder
       ? [...lookUp('people', { p_mode: 'suggest' }), ...lookUp('events', eventsPage)]
       : lookUp(peopleOnly ? 'people' : 'both', { p_mode: 'suggest' })),
@@ -319,18 +320,14 @@ export async function suggest(q: string, role: SearchRole): Promise<Suggestions>
 export async function suggestArchive(q: string, session: string): Promise<ArchiveRow[]> {
   const text = q.trim()
   if (text.replace(/\s/g, '').length < 3) return []
-  const find = async (filter: Partial<SmartSearchFilter>) => {
-    const reply = await rpcOrThrow<{ rows: ArchiveRow[] }>('app_search_archive', {
-      p_filter: { intent: 'find', entity: 'events', source: 'archive', ...filter },
-      p_session: session,
-      p_limit: 5,
-    })
-    return reply.rows ?? []
-  }
-  // The audit keeps the last search of a session, so what is shown comes from one search only.
-  const road = typedRoad(text)
-  const onRoad = road ? await find(road) : []
-  return onRoad.length > 0 ? onRoad : find({ text })
+  // A typed road finds the reports on it, as Enter does. Always one search: the audit
+  // keeps the last one of a session, and it must be the one shown.
+  const reply = await rpcOrThrow<{ rows: ArchiveRow[] }>('app_search_archive', {
+    p_filter: { intent: 'find', entity: 'events', source: 'archive', ...(typedRoad(text) ?? { text }) },
+    p_session: session,
+    p_limit: 5,
+  })
+  return reply.rows ?? []
 }
 
 /** As many ids as one filter can hold (MAX_PERSON_IDS in smartSearchFilter.ts). */
