@@ -230,12 +230,29 @@ describe('restoreTreatedPlates', () => {
         { ...untyped, plate_number: '12-345-67' },
         { ...untyped, plate_number: 'צ-1234' },
         engineering,
-      ]),
+      ], []),
     ).toEqual([
       { ...blank, plate_number: '12-345-67' },
       { ...blank, plate_type: 'military', plate_number: 'צ-1234', details_status: 'ready' },
       engineering,
     ])
+  })
+})
+
+describe('restoreTreatedPlates next to the saved report', () => {
+  it('takes a missing type from the saved plate, so bare צמ״ה digits do not turn yellow', () => {
+    const { plate_type: _omitted, ...untyped } = blank
+    const saved = mapTreatedPlateRows([{ plate_type: 'engineering', plate_number: '1234567' }])
+    const [restored] = restoreTreatedPlates([{ ...untyped, plate_number: '1234567' }], saved)
+    expect(restored?.plate_type).toBe('engineering')
+  })
+})
+
+describe('a plate added here and the same plate loaded after a save', () => {
+  it('reads the same as text, so the draft is not offered as unsent', () => {
+    const added = commitTreatedPlate('military', '1234567', [])
+    const loaded = mapTreatedPlateRows([{ plate_type: 'military', plate_number: 'צ-1234567' }])
+    expect(added.ok && JSON.stringify(added.plates)).toBe(JSON.stringify(loaded))
   })
 })
 

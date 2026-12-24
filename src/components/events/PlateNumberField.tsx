@@ -43,7 +43,8 @@ export function PlateNumberField({
           className={[
             'field__input',
             'field__input--numeric',
-            letters ? `plate-number-field__input plate-number-field__input--${type}` : '',
+            `plate-number-field__input--${type}`,
+            letters ? 'plate-number-field__input--lettered' : '',
           ]
             .filter(Boolean)
             .join(' ')}

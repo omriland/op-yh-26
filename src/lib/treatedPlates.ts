@@ -96,9 +96,15 @@ export function commitTreatedPlate(
     return { ok: false, error: TREATED_PLATE_DUPLICATE_ERROR }
   }
   const plate: TreatedPlate = {
-    ...emptyTreatedPlateFields(),
+    // Same key order as mapTreatedPlateRows: a device copy and the saved report are
+    // compared as text.
     plate_type: type,
     plate_number: storedPlateNumber(type, pending),
+    model: null,
+    color: null,
+    left_where: null,
+    manufacturer: null,
+    logo_slug: null,
     details_status: detailsStatusOnAdd(type),
   }
   return { ok: true, plate, plates: [...plates, plate] }
@@ -225,12 +231,17 @@ export function mergeTreatedPlates(
   return merged
 }
 
-/** Gives the plates of a device copy saved before types existed their type. */
+/**
+ * Gives the plates of a device copy saved before types existed their type: the one the
+ * saved report has for the same number, else the one the number shows.
+ */
 export function restoreTreatedPlates(
   plates: ReadonlyArray<Omit<TreatedPlate, 'plate_type'> & { plate_type?: PlateType }>,
+  savedPlates: readonly TreatedPlate[],
 ): TreatedPlate[] {
-  return plates.map(({ plate_type: savedType, ...plate }) => {
-    const plate_type = plateTypeFrom(savedType, plate.plate_number)
+  return plates.map(({ plate_type: copiedType, ...plate }) => {
+    const savedPlate = savedPlates.find((saved) => saved.plate_number === plate.plate_number)
+    const plate_type = plateTypeFrom(copiedType ?? savedPlate?.plate_type, plate.plate_number)
     const details_status = plate_type === 'yellow' ? plate.details_status : 'ready'
     return { plate_type, ...plate, details_status }
   })

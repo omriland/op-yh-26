@@ -228,10 +228,13 @@ export function emptyResponderFillDraft(): ResponderFillDraft {
 }
 
 /** A device copy saved before plate types existed has none; everything else is kept as typed. */
-export function restoreResponderFillDraft(stashed: ResponderFillDraft): ResponderFillDraft {
+export function restoreResponderFillDraft(
+  stashed: ResponderFillDraft,
+  savedPlates: readonly TreatedPlate[] = [],
+): ResponderFillDraft {
   return {
     ...stashed,
-    treated_plates: restoreTreatedPlates(stashed.treated_plates),
+    treated_plates: restoreTreatedPlates(stashed.treated_plates, savedPlates),
     treated_plate_pending_type: stashed.treated_plate_pending_type ?? DEFAULT_PLATE_TYPE,
   }
 }

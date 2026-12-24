@@ -268,7 +268,7 @@ export function ResponderFillPage({
       Date.now(),
     )
     if (!stashed) return serverDraft
-    const deviceDraft = restoreResponderFillDraft(stashed.draft)
+    const deviceDraft = restoreResponderFillDraft(stashed.draft, serverDraft.treated_plates)
     if (JSON.stringify(deviceDraft) === JSON.stringify(serverDraft)) {
       return serverDraft
     }

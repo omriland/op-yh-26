@@ -1361,6 +1361,13 @@ p.alert--info {
   background: var(--plate-embassy);
 }
 
+/* A Hebrew letter would otherwise move the digits after it to its other side. */
+.license-plate--embassy .license-plate__serial > span,
+.plate-number-field__input--embassy {
+  direction: ltr;
+  unicode-bidi: isolate-override;
+}
+
 /* White on the police red is close to the contrast limit, so its digits are heavier. */
 .license-plate--police .license-plate__serial {
   font-weight: 700;
@@ -1404,7 +1411,7 @@ p.alert--info {
   pointer-events: none;
 }
 
-.plate-number-field__input {
+.plate-number-field__input--lettered {
   /* The box is LTR for the digits, so its right side is where the letters sit. */
   padding-right: 34px;
   text-align: right;

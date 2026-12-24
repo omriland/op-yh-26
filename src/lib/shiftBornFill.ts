@@ -105,7 +105,10 @@ export function resolveShiftBornStash(
     shift_lead_id: stashedFields.shift_lead_id ?? server.draft.shift_lead_id,
     // A device copy from before ניידת במקום keeps the server's text.
     on_site_patrol: stashedFields.on_site_patrol ?? server.draft.on_site_patrol,
-    treated_plates: restoreTreatedPlates(stashedFields.treated_plates),
+    treated_plates: restoreTreatedPlates(
+      stashedFields.treated_plates,
+      server.draft.treated_plates,
+    ),
   }
   // A picker left alone follows a teammate's newer lead; restoring the old one
   // would move the lead back on the next save.
