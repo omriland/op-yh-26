@@ -129,7 +129,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 | "סיימת לתעד" when lead KM missing | responder, lead | ✅ | ✅ | ✅ | |
 | Document before lead enters KM | responder | ✅ | ✅ | ✅ | |
 | Edit own finished report for 12 hours | responder | ✅ | ❌ | ❌ | Web 2026-11-29. Clock starts at the first סיום דיווח and does not move. Android source has the same window and is not in a release yet. iPhone unchanged. |
-| Missing-KM alerts and reminders for lead | lead | ✅ | ✅ | ✅ | |
+| Missing-KM alerts and reminders for lead | lead | ✅ | ✅ | ✅ | Web: the alert opens a list of exactly the events it counts. Phones not checked for that. |
 
 ## Shifts (משמרות)
 
@@ -230,6 +230,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 
 ## Change log
 
+- 2026-12-24: web: the missing ק״מ alert has a button, `הצגת האירועים`, that shows exactly the events it counts, from all dates; the button in the sign-in popup opens the same list. Nothing changes in the database. Android and iPhone were not checked for such a list.
 - 2026-12-24: web: plate types for treated vehicles.
 - 2026-12-24: web: a מנהל can download any event as a formal Hebrew PDF with `ייצוא דוח` on the event page and on תיעוד אירוע ממשמרת. It holds the saved details, the volunteers, the treated vehicles and the treatment, then the photos on their own pages. Videos and the event status are left out. Android and iPhone have no such button.
 - 2026-12-20: web and database: a super admin can reopen a finished shift (stamp נסגרה) for logging with `פתיחת המשמרת לתיעוד`, inside the 30 days or after. The crew then edits as in the first 30 days until the window ends, a done event on a shift without hours can be reopened during it, and the shift shows `המשמרת נפתחה לתיעוד עד …`. New columns on `shifts` and two functions, `reopen_shift_for_crew` and `close_shift_reopen`; the window functions the phones also call (`shift_open_for_crew`, `can_edit_shift_as_assigned`, `crew_may_write_event`, `save_shift_born_event_fill`) follow the window. Android and iPhone have no button and show no notice.

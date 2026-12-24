@@ -84,7 +84,7 @@ import { isIosDownloadPath } from './lib/iosDownload'
 import { takePostLoginPath } from './lib/postLoginPath'
 import {
   canSeeMissingKmAlert,
-  fetchEventsMissingLeadKmCount,
+  fetchEventIdsMissingLeadKm,
   missingKmAlertMessage,
   readMissingKmPopupDismissed,
   shouldShowMissingKmAlert,
@@ -316,19 +316,22 @@ function Gate() {
 
   useSearchShortcut(isAdmin, () => navigate('search'))
   const [missingKmPopup, setMissingKmPopup] = useState<{ count: number } | null>(null)
+  /** אירועים shows only the events the missing-ק״מ alert counts, until the full list is chosen. */
+  const [missingKmOnly, setMissingKmOnly] = useState(false)
+  const viewerId = user?.id
 
   useEffect(() => {
-    if (!session || loginOtp.state !== 'ok' || passwordSetupReason) return
+    if (!session || !viewerId || loginOtp.state !== 'ok' || passwordSetupReason) return
     if (!canSeeMissingKmAlert(roles) || readMissingKmPopupDismissed()) return
     let active = true
-    fetchEventsMissingLeadKmCount().then((count) => {
-      if (!active || count == null || !shouldShowMissingKmAlert(count)) return
-      setMissingKmPopup({ count })
+    fetchEventIdsMissingLeadKm(viewerId).then((ids) => {
+      if (!active || ids === null || !shouldShowMissingKmAlert(ids.length)) return
+      setMissingKmPopup({ count: ids.length })
     })
     return () => {
       active = false
     }
-  }, [session, loginOtp.state, passwordSetupReason, roles])
+  }, [session, viewerId, loginOtp.state, passwordSetupReason, roles])
 
   useEffect(() => {
     const sync = () =>
@@ -1133,6 +1136,7 @@ function Gate() {
     setEditUserId(undefined)
     setView(nextState.view)
     setSectionReset(nextState.sectionReset)
+    setMissingKmOnly(false)
   }
 
   function openPersonalFile(subjectId: string) {
@@ -1422,6 +1426,8 @@ function Gate() {
           scope={scope}
           asTable={Boolean(commandShell && scope === 'unit')}
           canCreate={manages && scope === 'unit'}
+          missingKmOnly={missingKmOnly}
+          onMissingKmOnlyChange={setMissingKmOnly}
           onOpen={(eventId) => setEventSurface({ kind: 'detail', eventId })}
           onCreate={openNewEventForm}
           onFill={
@@ -1449,6 +1455,7 @@ function Gate() {
                 writeMissingKmPopupDismissed()
                 setMissingKmPopup(null)
                 navigate('events')
+                setMissingKmOnly(true)
               }}
             >
               להזנת הק״מ
