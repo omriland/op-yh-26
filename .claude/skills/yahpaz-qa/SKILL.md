@@ -42,7 +42,8 @@ export async function check(page) {}   // must throw or return false unless the 
 
 - `check` looks for the exact text or change that proves the flow, not only that a page loaded.
   When something should disappear or change, `play` first waits until it is there, so the video
-  shows the change and `check` cannot pass on a screen that never had it.
+  shows the change and `check` cannot pass on a screen that never had it. Then it pauses for
+  1.5 seconds (`page.waitForTimeout(1500)`), so the frames show that first screen too.
 - `play` starts on the user's landing screen: `/mine` for responder, `/events` for the others.
   `page.goto('/path')` works. An action waits 20 seconds, a whole flow 2 minutes.
 - `expectedErrors = [{ status, urlIncludes }]` only for an error the flow causes on purpose.
