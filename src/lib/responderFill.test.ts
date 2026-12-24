@@ -10,6 +10,7 @@ import {
   odometerRangeError,
   responderVehicleChoices,
   RESPONDER_FILL_CANCELLED_NOTE,
+  restoreResponderFillDraft,
   validateResponderFillDraft,
   type ResponderFillDraft,
 } from './responderFill'
@@ -342,6 +343,26 @@ describe('validateResponderFillDraft (user-entered odometer end)', () => {
     expect(errors.treated_plates).toBeUndefined()
   })
 
+  it('complete mode checks the open plate field by its chosen type', () => {
+    const errorsFor = (type: 'yellow' | 'military') =>
+      validateResponderFillDraft(
+        draft({
+          vehicle_plate: '1234567',
+          odometer_start: '100',
+          odometer_end: '112',
+          route: 'כביש 1',
+          treatment_detail: treatmentOk,
+          treated_plate_pending: '123',
+          treated_plate_pending_type: type,
+        }),
+        'complete',
+        plates,
+        12,
+      ).treated_plates
+    expect(errorsFor('military')).toBeUndefined()
+    expect(errorsFor('yellow')).toBe('יש ללחוץ הוספה לשמירת המספר')
+  })
+
   it('complete mode allows zero treated plates', () => {
     const errors = validateResponderFillDraft(
       draft({
@@ -626,5 +647,22 @@ describe('fillHeaderStatus', () => {
   it('reports a clean finish once the lead entered KM and an end time', () => {
     expect(fillHeaderStatus({ ...base, totalKm: 12 }).note).toBeNull()
     expect(fillHeaderStatus({ ...base, totalKm: 12 }).stamp.label).toBe('הושלם')
+  })
+})
+
+describe('restoreResponderFillDraft', () => {
+  it('opens a device copy saved before plate types existed, with everything that was typed', () => {
+    const { treated_plate_pending_type: _omitted, ...oldCopy } = draft({
+      route: 'כביש 1',
+      treated_plate_pending: '123',
+      treated_plates: [],
+    })
+    const restored = restoreResponderFillDraft(oldCopy as ReturnType<typeof draft>)
+    expect(restored).toEqual({ ...oldCopy, treated_plate_pending_type: 'yellow' })
+  })
+
+  it('keeps the type that was being typed', () => {
+    const copy = draft({ treated_plate_pending: '123', treated_plate_pending_type: 'police' })
+    expect(restoreResponderFillDraft(copy)).toEqual(copy)
   })
 })

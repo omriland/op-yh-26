@@ -56,7 +56,8 @@ import {
   type PhotoSubject,
 } from '../../lib/eventMedia'
 import { sessionMediaSource, type EventMediaSource } from '../../lib/eventMediaSource'
-import { formatDateTime, formatPlate, plateDigits } from '../../lib/format'
+import { formatDateTime, plateDigits } from '../../lib/format'
+import { plateLabel, type PlateType } from '../../lib/plateTypes'
 import {
   PLATE_LINK_ACTION,
   PLATE_LINK_HINT,
@@ -102,6 +103,7 @@ export type EventMediaGalleryProps = {
 }
 
 export type FormVehicle = {
+  plate_type: PlateType
   plate_number: string
   model: string | null
   color: string | null
@@ -155,8 +157,8 @@ function hasDraggedFiles(event: DragEvent): boolean {
 
 function mediaPlateLabel(plate: FormVehicle): string {
   const caption = treatedPlateCaption(plate.model, plate.color)
-  const plateLabel = formatPlate(plate.plate_number)
-  return caption ? `${plateLabel} ${caption}` : plateLabel
+  const number = plateLabel(plate.plate_type, plate.plate_number)
+  return caption ? `${number} ${caption}` : number
 }
 
 function MediaPlateChoice({ plate }: { plate: FormVehicle }) {
@@ -164,7 +166,7 @@ function MediaPlateChoice({ plate }: { plate: FormVehicle }) {
   return (
     <span className="media-plate-choice">
       <CarLogo slug={plate.logo_slug} />
-      <LicensePlate plate={plate.plate_number} size="sm" />
+      <LicensePlate type={plate.plate_type} plate={plate.plate_number} size="sm" />
       {caption ? (
         <span className="media-plate-choice__caption t-caption text-secondary">{caption}</span>
       ) : null}

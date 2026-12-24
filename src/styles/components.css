@@ -1333,7 +1333,37 @@ p.alert--info {
   align-items: center;
   padding-inline: var(--space-2);
   font: 500 16px/24px var(--font-mono);
-  color: var(--plate-ink);
+  color: inherit;
+  white-space: nowrap;
+}
+
+.license-plate__letters {
+  font: 600 18px/24px var(--font-ui);
+}
+
+.license-plate--military,
+.license-plate--engineering {
+  background: var(--plate-military);
+  color: var(--plate-light-text);
+}
+
+.license-plate--police {
+  background: var(--plate-police);
+  color: var(--plate-light-text);
+}
+
+.license-plate--military-police {
+  background: var(--plate-military-police);
+  color: var(--plate-light-text);
+}
+
+.license-plate--embassy {
+  background: var(--plate-embassy);
+}
+
+/* White on the police red is close to the contrast limit, so its digits are heavier. */
+.license-plate--police .license-plate__serial {
+  font-weight: 700;
 }
 
 /* Dense ledger / event-detail stack (~20% smaller than profile mark). */
@@ -1356,7 +1386,32 @@ p.alert--info {
 
 .license-plate--sm .license-plate__serial {
   padding-inline: var(--space-1);
-  font: 500 13px/18px var(--font-mono);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.license-plate--sm .license-plate__letters {
+  font-size: 15px;
+  line-height: 18px;
+}
+
+/* Fixed plate letters inside the number field, before the typed digits. */
+.plate-number-field__letters {
+  position: absolute;
+  inset-inline-start: var(--space-3);
+  color: var(--text-primary);
+  font: 600 16px/24px var(--font-ui);
+  pointer-events: none;
+}
+
+.plate-number-field__input {
+  /* The box is LTR for the digits, so its right side is where the letters sit. */
+  padding-right: 34px;
+  text-align: right;
+}
+
+.plate-number-field__input--military_police {
+  padding-right: 46px;
 }
 
 /* Treated plates — mobile card; desktop one-line (≥1025px via markup) */

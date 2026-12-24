@@ -31,7 +31,7 @@ export function TreatedPlateStack({ plates }: { plates: TreatedPlate[] }) {
             <li key={key} className="treated-plates__item treated-plates__item--row">
               <div className="treated-plates__main">
                 <CarLogo slug={row.logo_slug} />
-                <LicensePlate plate={row.plate_number} size="sm" />
+                <LicensePlate type={row.plate_type} plate={row.plate_number} size="sm" />
                 {caption ? (
                   <span className="treated-plates__caption t-body text-secondary">{caption}</span>
                 ) : null}
@@ -51,7 +51,7 @@ export function TreatedPlateStack({ plates }: { plates: TreatedPlate[] }) {
               <header className="treated-plates__head">
                 <div className="treated-plates__identity">
                   <CarLogo slug={row.logo_slug} />
-                  <LicensePlate plate={row.plate_number} size="sm" />
+                  <LicensePlate type={row.plate_type} plate={row.plate_number} size="sm" />
                 </div>
               </header>
               {treatedPlateHasSpecs(row) ? (

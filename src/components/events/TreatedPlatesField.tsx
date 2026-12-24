@@ -4,15 +4,21 @@ import { Button, IconButton } from '../ui/Button'
 import { HoverTip } from '../ui/HoverTip'
 import { LicensePlate } from '../ui/LicensePlate'
 import { Skeleton } from '../ui/Skeleton'
-import { TextField } from '../ui/TextField'
+import { SelectField } from '../ui/SelectField'
 import { CarLogo } from './CarLogo'
+import { PlateNumberField } from './PlateNumberField'
 import { TreatedPlateStack } from './TreatedPlateStack'
 import { TreatedPlateSpecs, treatedPlateHasSpecs } from './TreatedPlateSpecs'
-import { digitsOnly, plateDigits } from '../../lib/format'
+import { plateDigits } from '../../lib/format'
+import {
+  PLATE_TYPE_OPTIONS,
+  cleanPlateInput,
+  isPlateType,
+  type PlateType,
+} from '../../lib/plateTypes'
 import { useIsDesktop } from '../../lib/useMediaQuery'
 import {
   TREATED_PLATE_DETAILS_MISS_TIP,
-  TREATED_PLATE_MAX_DIGITS,
   treatedPlateCaption,
   type TreatedPlate,
 } from '../../lib/treatedPlates'
@@ -20,9 +26,10 @@ import {
 type TreatedPlatesFieldProps = {
   plates: TreatedPlate[]
   pending: string
+  pendingType: PlateType
   error?: string
   disabled?: boolean
-  onPendingChange: (value: string) => void
+  onPendingChange: (type: PlateType, value: string) => void
   onCommit: () => void
   onRemove: (plateDigitsKey: string) => void
   onLeftWhereChange: (plateDigitsKey: string, value: string) => void
@@ -103,6 +110,7 @@ function TreatedPlateDetails({ row, desktop }: { row: TreatedPlate; desktop: boo
 export function TreatedPlatesField({
   plates,
   pending,
+  pendingType,
   error,
   disabled = false,
   onPendingChange,
@@ -117,6 +125,12 @@ export function TreatedPlatesField({
     if (event.key !== 'Enter' || event.metaKey || event.ctrlKey) return
     event.preventDefault()
     onCommit()
+  }
+
+  /** What was already typed is kept, less what the new type does not allow. */
+  function onTypeChange(value: string) {
+    if (!isPlateType(value)) return
+    onPendingChange(value, cleanPlateInput(value, pending))
   }
 
   if (disabled) {
@@ -139,7 +153,7 @@ export function TreatedPlatesField({
             if (isDesktop) {
               return (
                 <li key={key} className="treated-plates__item treated-plates__item--row treated-plates__item--edit">
-                  <LicensePlate plate={row.plate_number} />
+                  <LicensePlate type={row.plate_type} plate={row.plate_number} />
                   <TreatedPlateDetails row={row} desktop />
                   <div className="treated-plates__actions">
                     <input
@@ -167,7 +181,7 @@ export function TreatedPlatesField({
                   <header className="treated-plates__head">
                     <div className="treated-plates__identity">
                       <CarLogo slug={row.logo_slug} />
-                      <LicensePlate plate={row.plate_number} />
+                      <LicensePlate type={row.plate_type} plate={row.plate_number} />
                     </div>
                     <IconButton
                       className="treated-plates__remove"
@@ -201,20 +215,17 @@ export function TreatedPlatesField({
       ) : null}
 
       <div className="treated-plates__compose">
-        <TextField
-          id={fieldId}
-          label="מספרי כלי רכב"
-          placeholder="xx-xxx-xx"
-          numeric
-          isolate
-          inputMode="numeric"
-          pattern="[0-9]*"
-          maxLength={TREATED_PLATE_MAX_DIGITS}
+        <SelectField
+          label="סוג לוחית"
+          options={PLATE_TYPE_OPTIONS}
+          value={pendingType}
+          onChange={(event) => onTypeChange(event.target.value)}
+        />
+        <PlateNumberField
+          type={pendingType}
           value={pending}
           error={error}
-          onChange={(event) =>
-            onPendingChange(digitsOnly(event.target.value).slice(0, TREATED_PLATE_MAX_DIGITS))
-          }
+          onChange={(value) => onPendingChange(pendingType, value)}
           onKeyDown={onKeyDown}
         />
         <Button variant="secondary" className="treated-plates__add" onClick={onCommit}>

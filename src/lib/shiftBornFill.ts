@@ -18,7 +18,7 @@ import {
 } from './shiftBornEvents'
 import type { EventStatus } from './status'
 import { supabase } from './supabase'
-import { mapTreatedPlateRows, type TreatedPlate } from './treatedPlates'
+import { mapTreatedPlateRows, restoreTreatedPlates, type TreatedPlate } from './treatedPlates'
 import { shouldRetryShiftBornSaveWithoutOnSitePatrol } from './onSitePatrol'
 import { treatmentDetailCompleteError } from './treatmentDetail'
 
@@ -105,6 +105,7 @@ export function resolveShiftBornStash(
     shift_lead_id: stashedFields.shift_lead_id ?? server.draft.shift_lead_id,
     // A device copy from before ניידת במקום keeps the server's text.
     on_site_patrol: stashedFields.on_site_patrol ?? server.draft.on_site_patrol,
+    treated_plates: restoreTreatedPlates(stashedFields.treated_plates),
   }
   // A picker left alone follows a teammate's newer lead; restoring the old one
   // would move the lead back on the next save.
@@ -161,6 +162,7 @@ export function shiftBornEventFillRowsFrom(
     event_type: { name: string } | null
     treated: ReadonlyArray<{ vehicle_kind_id?: string | null; quantity?: number | null }>
     treated_plates?: ReadonlyArray<{
+      plate_type?: string | null
       plate_number?: string | null
       model?: string | null
       color?: string | null
@@ -210,7 +212,7 @@ export async function fetchShiftBornFillContext(
     supabase.from('event_treated_vehicles').select('vehicle_kind_id, quantity').eq('event_id', eventId),
     supabase
       .from('event_treated_plates')
-      .select('plate_number, model, color, left_where, manufacturer, logo_slug, sort_order')
+      .select('plate_type, plate_number, model, color, left_where, manufacturer, logo_slug, sort_order')
       .eq('event_id', eventId)
       .order('sort_order'),
   ])

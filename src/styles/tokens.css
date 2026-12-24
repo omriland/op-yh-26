@@ -57,6 +57,11 @@
   --plate-band: var(--blue-800);
   --plate-band-text: var(--paper-0);
   --plate-flag: var(--blue-800);
+  --plate-military: #000000;
+  --plate-police: #eb2127;
+  --plate-military-police: #005ca1;
+  --plate-embassy: #ffffff;
+  --plate-light-text: #ffffff;
 
   /* ---- Real-world artifact: Israeli kilometre post (theme-invariant) ---- */
   --km-post-border: var(--red-field);

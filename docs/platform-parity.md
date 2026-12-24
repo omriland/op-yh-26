@@ -118,6 +118,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 | Fill in the app | responder | ✅ | ✅ | ✅ | |
 | Fill by emailed link | responder | ✅ | — | — | Web-only by nature |
 | Treated plates, several vehicles | responder | ✅ | ✅ | ✅ | |
+| Plate types for treated vehicles (yellow, military, police, military police, embassy, צמ״ה) | responder | ✅ | ❌ | ❌ | Web 2026-12-24. Column `event_treated_plates.plate_type`. The phones add yellow plates only and draw every plate yellow. A report saved from a phone keeps the types that were set on the web. |
 | Plate read from photo or camera | responder | ✅ | ✅ | ✅ | Experimental on phones |
 | Odometer start and end | responder | ✅ | ✅ | ✅ | |
 | Trip distance next to end odometer | responder | ✅ | ❌ | ❌ | Web 2026-11-24 |
@@ -228,6 +229,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 
 ## Change log
 
+- 2026-12-24: web: plate types for treated vehicles.
 - 2026-12-20: web and database: a super admin can reopen a finished shift (stamp נסגרה) for logging with `פתיחת המשמרת לתיעוד`, inside the 30 days or after. The crew then edits as in the first 30 days until the window ends, a done event on a shift without hours can be reopened during it, and the shift shows `המשמרת נפתחה לתיעוד עד …`. New columns on `shifts` and two functions, `reopen_shift_for_crew` and `close_shift_reopen`; the window functions the phones also call (`shift_open_for_crew`, `can_edit_shift_as_assigned`, `crew_may_write_event`, `save_shift_born_event_fill`) follow the window. Android and iPhone have no button and show no notice.
 - 2026-12-15: web and database: volunteer status and availability now come from the volunteer system every 5 minutes. A linked person's status is locked on the users page and the profile, and the availability shows its source with a one-occasion override. Android and iPhone get the synced values through the shared database, but have no lock and no source line until the next phone release.
 - 2026-12-14: web and database: a lead can add themselves as a responder on an event they lead. A prompt asks who leads instead: a main lead alone must pick a new main, a main with secondaries gets the earliest-added secondary pre-selected, a secondary just leaves and the main stays. New RPC `lead_self_assign_as_responder`; triggers now refuse one person as both lead and responder on a regular event, shift-born events are exempt, and on them the form keeps self-assignment blocked with a short message. Android and iPhone have no such prompt; a save that adds the lead as responder fails with their generic save error.

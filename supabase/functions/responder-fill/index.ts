@@ -40,6 +40,8 @@ installDatadogLogs("responder-fill");
 
 type LoadBody = { action: "load_by_token"; fill_token: string };
 type TreatedPlateDraft = {
+  /** Null when the sender does not know the type; the database then fills it in. */
+  plate_type: string | null;
   plate_number: string;
   model: string | null;
   color: string | null;
@@ -150,8 +152,15 @@ function leftoverTreatedPlateError(
   mode: "draft" | "complete",
 ): string | undefined {
   if (mode !== "complete") return undefined;
-  if (!plateDigits(pending ?? "")) return undefined;
+  if (!trim(pending)) return undefined;
   return TREATED_PLATE_LEFTOVER_ERROR;
+}
+
+/** Keep in sync with PlateType in src/lib/plateTypes.ts. */
+const PLATE_TYPES = ["yellow", "military", "police", "military_police", "embassy", "engineering"];
+
+function hasUnknownPlateType(plates: TreatedPlateDraft[]): boolean {
+  return plates.some(({ plate_type }) => plate_type !== null && !PLATE_TYPES.includes(plate_type));
 }
 
 function normalizeTreatedPlates(
@@ -164,6 +173,7 @@ function normalizeTreatedPlates(
     if (!plate_number) return [];
     return [
       {
+        plate_type: typeof row.plate_type === "string" ? row.plate_type : null,
         plate_number,
         model: typeof row.model === "string" ? row.model : null,
         color: typeof row.color === "string" ? row.color : null,
@@ -403,7 +413,7 @@ async function buildFillContext(adminClient: SupabaseClient, assignment: Assignm
       .eq("user_id", assignment.responder_id),
     adminClient
       .from("event_treated_plates")
-      .select("plate_number, model, color, left_where, manufacturer, logo_slug, sort_order")
+      .select("plate_type, plate_number, model, color, left_where, manufacturer, logo_slug, sort_order")
       .eq("event_responder_id", assignment.id)
       .order("sort_order", { ascending: true }),
   ]);
@@ -451,6 +461,7 @@ async function buildFillContext(adminClient: SupabaseClient, assignment: Assignm
     if (!plate_number) return [];
     return [
       {
+        plate_type: String(plateRow.plate_type),
         plate_number,
         model: plateRow.model == null ? null : String(plateRow.model),
         color: plateRow.color == null ? null : String(plateRow.color),
@@ -590,6 +601,12 @@ async function handleSaveByToken(adminClient: SupabaseClient, body: SaveBody) {
         : "",
   };
 
+  // Checked before anything is saved: the save replaces the report's plates, so a type
+  // the database refuses would leave the report without them.
+  if (hasUnknownPlateType(draft.treated_plates)) {
+    return json(400, { error: "סוג הלוחית אינו מוכר. רעננו את העמוד ונסו שוב." });
+  }
+
   const fieldErrors = validateDraft(
     draft,
     mode,
@@ -658,6 +675,7 @@ async function handleSaveByToken(adminClient: SupabaseClient, body: SaveBody) {
     const { error: plateError } = await adminClient.from("event_treated_plates").insert(
       draft.treated_plates.map((row, index) => ({
         event_responder_id: assignment.id,
+        plate_type: row.plate_type,
         plate_number: row.plate_number,
         model: row.model,
         color: row.color,
@@ -752,7 +770,7 @@ function isFillMediaAction(action: unknown): action is FillMediaAction {
 const MEDIA_BUCKET = "event-media";
 const MEDIA_SELECT =
   "id, event_id, uploaded_by, caption, not_vehicle, taken_when, storage_path, mime_type, byte_size, width, height, created_at, uploader:profiles!event_media_uploaded_by_fkey(full_name), plates:event_media_plates(treated_plate_id)";
-const PLATE_SELECT = "id, plate_number, model, color, logo_slug, event_responder_id, event_id";
+const PLATE_SELECT = "id, plate_type, plate_number, model, color, logo_slug, event_responder_id, event_id";
 
 type MediaScope = { eventId: string; assignmentId: string; responderId: string };
 
@@ -774,6 +792,7 @@ type MediaRow = {
 };
 
 type PlateRow = FillMediaPlate & {
+  plate_type: string;
   model: string | null;
   color: string | null;
   logo_slug: string | null;
@@ -875,6 +894,7 @@ async function eventPlates(
     seen.add(id);
     out.push({
       id,
+      plate_type: String(plate.plate_type),
       plate_number: plateNumber,
       model: (plate.model as string | null) ?? null,
       color: (plate.color as string | null) ?? null,

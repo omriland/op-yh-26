@@ -1,10 +1,17 @@
 import type { EventListItem } from './events'
-import { formatDate, formatPlate } from './format'
+import { formatDate } from './format'
+import { plateLabel, plateTypeFrom } from './plateTypes'
 import { eventStamp } from './status'
 import { toCsv } from './reports/csv'
 import type { ArchiveRow } from './smartSearchApi'
 
-type PlateRow = { plate_number: string; manufacturer?: string | null; model?: string | null; sort_order?: number }
+type PlateRow = {
+  plate_type?: string | null
+  plate_number: string
+  manufacturer?: string | null
+  model?: string | null
+  sort_order?: number
+}
 type CsvEvent = Omit<EventListItem, 'responders'> & {
   found_by: string
   shared_plates?: PlateRow[] | null
@@ -47,7 +54,7 @@ export function eventsCsv(rows: CsvEvent[]): string {
         `${done}/${e.responders.length}`,
         eventStamp(e.status).label,
         e.found_by,
-        plates.map((p) => formatPlate(p.plate_number)).join('; '),
+        plates.map((p) => plateLabel(plateTypeFrom(p.plate_type, p.plate_number), p.plate_number)).join('; '),
         plates.map((p) => [p.manufacturer, p.model].filter(Boolean).join(' ')).join('; '),
         e.responders.map((r) => r.profile?.full_name ?? r.profile?.callsign ?? '').join('; '),
         e.responders.map((r) => (r.total_km == null ? '' : String(r.total_km))).join('; '),

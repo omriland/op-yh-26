@@ -1,9 +1,19 @@
-import { formatPlate, plateDigits } from './format'
+import { plateDigits } from './format'
 import { resolveCarLogoSlug } from './carLogoMap'
+import {
+  DEFAULT_PLATE_TYPE,
+  cleanPlateInput,
+  plateInputError,
+  plateTypeFrom,
+  storedPlateNumber,
+  type PlateType,
+} from './plateTypes'
 
 export type TreatedPlateDetailsStatus = 'pending' | 'ready' | 'failed'
 
 export type TreatedPlate = {
+  plate_type: PlateType
+  /** As it reads, with the type's fixed letters: 12-345-67, צ-1234567, CD1234521. */
   plate_number: string
   model: string | null
   color: string | null
@@ -17,15 +27,15 @@ export type TreatedPlate = {
   details_status: TreatedPlateDetailsStatus
 }
 
-export const TREATED_PLATE_MIN_DIGITS = 5
-export const TREATED_PLATE_MAX_DIGITS = 8
+/** Shown for a yellow plate. The other types have their own text in plateTypes.ts. */
 export const TREATED_PLATE_LENGTH_ERROR = 'יש להזין 5 עד 8 ספרות.'
 export const TREATED_PLATE_DUPLICATE_ERROR = 'מספר זה כבר נוסף.'
 export const TREATED_PLATE_LEFTOVER_ERROR = 'יש ללחוץ הוספה לשמירת המספר'
 export const TREATED_PLATE_DETAILS_MISS_TIP = 'לא הצלחנו לייבא את פרטי הרכב'
 
-export function isTreatedPlateDigitLength(digits: string): boolean {
-  return digits.length >= TREATED_PLATE_MIN_DIGITS && digits.length <= TREATED_PLATE_MAX_DIGITS
+/** The vehicle registry only knows yellow plates, so the other types wait for nothing. */
+function detailsStatusOnAdd(type: PlateType): TreatedPlateDetailsStatus {
+  return type === 'yellow' ? 'pending' : 'ready'
 }
 
 export function treatedPlateCaption(
@@ -55,9 +65,16 @@ export function treatedPlateMeta(plate: {
 
 export function emptyTreatedPlateFields(): Pick<
   TreatedPlate,
-  'model' | 'color' | 'left_where' | 'manufacturer' | 'logo_slug' | 'details_status'
+  | 'plate_type'
+  | 'model'
+  | 'color'
+  | 'left_where'
+  | 'manufacturer'
+  | 'logo_slug'
+  | 'details_status'
 > {
   return {
+    plate_type: DEFAULT_PLATE_TYPE,
     model: null,
     color: null,
     left_where: null,
@@ -68,19 +85,21 @@ export function emptyTreatedPlateFields(): Pick<
 }
 
 export function commitTreatedPlate(
+  type: PlateType,
   pending: string,
   plates: readonly TreatedPlate[],
 ): { ok: true; plate: TreatedPlate; plates: TreatedPlate[] } | { ok: false; error: string } {
+  const inputError = plateInputError(type, pending)
+  if (inputError) return { ok: false, error: inputError }
   const digits = plateDigits(pending)
-  if (!isTreatedPlateDigitLength(digits)) {
-    return { ok: false, error: TREATED_PLATE_LENGTH_ERROR }
-  }
   if (plates.some((row) => plateDigits(row.plate_number) === digits)) {
     return { ok: false, error: TREATED_PLATE_DUPLICATE_ERROR }
   }
   const plate: TreatedPlate = {
-    plate_number: formatPlate(digits),
     ...emptyTreatedPlateFields(),
+    plate_type: type,
+    plate_number: storedPlateNumber(type, pending),
+    details_status: detailsStatusOnAdd(type),
   }
   return { ok: true, plate, plates: [...plates, plate] }
 }
@@ -103,23 +122,22 @@ export type SettleTreatedPlatePendingResult =
     }
   | { ok: false; error: string }
 
-/** On complete, commit a finished 5–8-digit leftover instead of blocking. */
+/** On complete, commit a finished leftover instead of blocking. */
 export function settleTreatedPlatePending(
+  type: PlateType,
   pending: string,
   plates: readonly TreatedPlate[],
   mode: 'draft' | 'complete',
 ): SettleTreatedPlatePendingResult {
-  if (mode !== 'complete' || !plateDigits(pending)) {
+  if (mode !== 'complete' || !cleanPlateInput(type, pending)) {
     return { ok: true, plates: [...plates], pending, committed: null }
   }
-  const result = commitTreatedPlate(pending, plates)
-  if (result.ok) {
-    return { ok: true, plates: result.plates, pending: '', committed: result.plate }
-  }
-  if (result.error === TREATED_PLATE_LENGTH_ERROR) {
+  if (plateInputError(type, pending)) {
     return { ok: false, error: TREATED_PLATE_LEFTOVER_ERROR }
   }
-  return { ok: false, error: result.error }
+  const result = commitTreatedPlate(type, pending, plates)
+  if (!result.ok) return result
+  return { ok: true, plates: result.plates, pending: '', committed: result.plate }
 }
 
 export function removeTreatedPlate(
@@ -143,6 +161,11 @@ export function setTreatedPlateLeftWhere(
   )
 }
 
+/** A late registry answer must not land on another type that has the same digits. */
+function isLookedUpPlate(plate: TreatedPlate, digits: string): boolean {
+  return plate.plate_type === 'yellow' && plateDigits(plate.plate_number) === digits
+}
+
 export function applyTreatedPlateLookup(
   plates: readonly TreatedPlate[],
   plateDigitsKey: string,
@@ -155,7 +178,7 @@ export function applyTreatedPlateLookup(
   const key = plateDigits(plateDigitsKey)
   const manufacturer = hit.manufacturer?.trim() || null
   return plates.map((row) =>
-    plateDigits(row.plate_number) === key
+    isLookedUpPlate(row, key)
       ? {
           ...row,
           model: hit.model,
@@ -174,7 +197,7 @@ export function failTreatedPlateLookup(
 ): TreatedPlate[] {
   const key = plateDigits(plateDigitsKey)
   return plates.map((row) =>
-    plateDigits(row.plate_number) === key ? { ...row, details_status: 'failed' } : row,
+    isLookedUpPlate(row, key) ? { ...row, details_status: 'failed' } : row,
   )
 }
 
@@ -202,9 +225,21 @@ export function mergeTreatedPlates(
   return merged
 }
 
+/** Gives the plates of a device copy saved before types existed their type. */
+export function restoreTreatedPlates(
+  plates: ReadonlyArray<Omit<TreatedPlate, 'plate_type'> & { plate_type?: PlateType }>,
+): TreatedPlate[] {
+  return plates.map(({ plate_type: savedType, ...plate }) => {
+    const plate_type = plateTypeFrom(savedType, plate.plate_number)
+    const details_status = plate_type === 'yellow' ? plate.details_status : 'ready'
+    return { plate_type, ...plate, details_status }
+  })
+}
+
 /** Map DB rows (optional sort_order) into TreatedPlate[], ordered. */
 export function mapTreatedPlateRows(
   rows: ReadonlyArray<{
+    plate_type?: string | null
     plate_number?: string | null
     model?: string | null
     color?: string | null
@@ -224,6 +259,7 @@ export function mapTreatedPlateRows(
       const storedSlug = row.logo_slug?.trim() || null
       return [
         {
+          plate_type: plateTypeFrom(row.plate_type, plate_number),
           plate_number,
           model: row.model ?? null,
           color: row.color ?? null,

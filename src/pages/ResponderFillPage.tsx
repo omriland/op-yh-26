@@ -11,6 +11,7 @@ import {
   RESPONDER_FILL_CANCELLED_NOTE,
   odometerDelta,
   odometerRangeError,
+  restoreResponderFillDraft,
   saveResponderFillDraft,
   type ResponderFillContext,
   type ResponderFillDraft,
@@ -29,6 +30,7 @@ import {
 } from '../lib/format'
 import { odometerEndValue } from '../components/events/OdometerEndValue'
 import { lookupPlate } from '../lib/plateLookup'
+import { DEFAULT_PLATE_TYPE } from '../lib/plateTypes'
 import {
   applyTreatedPlateLookup,
   commitTreatedPlate,
@@ -36,6 +38,7 @@ import {
   removeTreatedPlate,
   setTreatedPlateLeftWhere,
   settleTreatedPlatePending,
+  type TreatedPlate,
 } from '../lib/treatedPlates'
 import { TreatedPlatesField } from '../components/events/TreatedPlatesField'
 import { TreatedPlateStack } from '../components/events/TreatedPlateStack'
@@ -265,12 +268,13 @@ export function ResponderFillPage({
       Date.now(),
     )
     if (!stashed) return serverDraft
-    if (JSON.stringify(stashed.draft) === JSON.stringify(serverDraft)) {
+    const deviceDraft = restoreResponderFillDraft(stashed.draft)
+    if (JSON.stringify(deviceDraft) === JSON.stringify(serverDraft)) {
       return serverDraft
     }
     setLocalSavedAt(stashed.savedAt)
     setRestoredFromDevice(true)
-    return stashed.draft
+    return deviceDraft
   }
 
   // Device-local mirror. PRODUCT.md records no offline sync, so without this the
@@ -400,7 +404,8 @@ export function ResponderFillPage({
     setErrors((current) => ({ ...current, odometer_end: rangeError }))
   }
 
-  function enqueuePlateLookup(plateNumber: string) {
+  function enqueuePlateLookup({ plate_number: plateNumber, details_status }: TreatedPlate) {
+    if (details_status !== 'pending') return
     plateLookupTail.current = plateLookupTail.current.then(async () => {
       const hit = await lookupPlate(plateNumber)
       const key = plateDigits(plateNumber)
@@ -418,7 +423,11 @@ export function ResponderFillPage({
 
   function onCommitTreatedPlate() {
     if (!draft || readOnly) return
-    const result = commitTreatedPlate(draft.treated_plate_pending, draft.treated_plates)
+    const result = commitTreatedPlate(
+      draft.treated_plate_pending_type,
+      draft.treated_plate_pending,
+      draft.treated_plates,
+    )
     if (!result.ok) {
       setErrors((current) => ({ ...current, treated_plates: result.error }))
       return
@@ -426,9 +435,10 @@ export function ResponderFillPage({
     patchDraft({
       treated_plates: result.plates,
       treated_plate_pending: '',
+      treated_plate_pending_type: DEFAULT_PLATE_TYPE,
     })
     setErrors((current) => ({ ...current, treated_plates: undefined }))
-    enqueuePlateLookup(result.plate.plate_number)
+    enqueuePlateLookup(result.plate)
   }
 
   function onRemoveTreatedPlate(plateDigitsKey: string) {
@@ -541,6 +551,7 @@ export function ResponderFillPage({
   async function onComplete() {
     if (!ctx || !draft || readOnly) return
     const settled = settleTreatedPlatePending(
+      draft.treated_plate_pending_type,
       draft.treated_plate_pending,
       draft.treated_plates,
       'complete',
@@ -555,11 +566,13 @@ export function ResponderFillPage({
       ...draft,
       treated_plates: settled.plates,
       treated_plate_pending: '',
+      treated_plate_pending_type: DEFAULT_PLATE_TYPE,
     }
-    if (settled.committed) enqueuePlateLookup(settled.committed.plate_number)
+    if (settled.committed) enqueuePlateLookup(settled.committed)
     patchDraft({
       treated_plates: settled.plates,
       treated_plate_pending: '',
+      treated_plate_pending_type: DEFAULT_PLATE_TYPE,
     })
     const allowed = await runFillRules(nextDraft, 'complete')
     if (!allowed) return
@@ -863,9 +876,10 @@ export function ResponderFillPage({
                 <TreatedPlatesField
                   plates={draft.treated_plates}
                   pending={draft.treated_plate_pending}
+                  pendingType={draft.treated_plate_pending_type}
                   error={errors.treated_plates}
-                  onPendingChange={(value) => {
-                    patchDraft({ treated_plate_pending: value })
+                  onPendingChange={(type, value) => {
+                    patchDraft({ treated_plate_pending_type: type, treated_plate_pending: value })
                     setErrors((current) => ({ ...current, treated_plates: undefined }))
                   }}
                   onCommit={onCommitTreatedPlate}
