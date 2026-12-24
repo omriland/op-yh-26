@@ -348,14 +348,27 @@ export const SHIFT_CREW_ERROR = 'יש לשבץ בין מתנדב אחד לשלו
 export const SHIFT_ODOMETER_ORDER_ERROR = ODOMETER_ORDER_ERROR
 
 export function shiftStatusFromDraft(
-  draft: Pick<ShiftFormDraft, 'odometer_start' | 'odometer_end'>,
+  draft: Pick<
+    ShiftFormDraft,
+    'vehicle_type' | 'odometer_start' | 'odometer_end' | 'shift_date' | 'start_time' | 'end_time'
+  >,
   events: Parameters<typeof deriveShiftLogStatus>[0]['events'] = [],
+  now: Date = new Date(),
 ): ShiftStatus {
-  return deriveShiftLogStatus({
-    odometer_start: draft.odometer_start,
-    odometer_end: draft.odometer_end,
-    events,
-  })
+  const ends_at =
+    draft.shift_date && shiftHasHours(draft)
+      ? buildShiftWindowTimestamps(draft.shift_date, draft.start_time, draft.end_time).ends_at
+      : null
+  return deriveShiftLogStatus(
+    {
+      vehicle_type: draft.vehicle_type,
+      odometer_start: draft.odometer_start,
+      odometer_end: draft.odometer_end,
+      ends_at,
+      events,
+    },
+    now,
+  )
 }
 
 /** One-line summary for the form banner, naming whichever gate actually failed. */

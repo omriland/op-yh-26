@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { validateShiftSave, type ShiftFormDraft } from './shiftForm'
+import { shiftStatusFromDraft, validateShiftSave, type ShiftFormDraft } from './shiftForm'
 
 const reversedReadings: ShiftFormDraft = {
   id: 's1',
@@ -33,5 +33,44 @@ describe('validateShiftSave reading order', () => {
       (row) => row.field,
     )
     expect(fields).not.toContain('odometer_end')
+  })
+})
+
+describe('shiftStatusFromDraft without kilometres', () => {
+  const nightShift: ShiftFormDraft = {
+    ...reversedReadings,
+    vehicle_type: 'patrol_center',
+    personal_vehicle_id: null,
+    odometer_start: null,
+    odometer_end: null,
+    start_time: '23:00',
+    end_time: '07:00',
+  }
+  const doneEvent = {
+    status: 'done' as const,
+    police_event_id: '1',
+    treatment_detail: null,
+    treatment_notes: null,
+    treated_count: 0,
+  }
+
+  it('closes a ניידת shift only after its typed hours end, on the next day here', () => {
+    expect(shiftStatusFromDraft(nightShift, [doneEvent], new Date('2026-08-12T03:59:00Z'))).toBe('draft')
+    expect(shiftStatusFromDraft(nightShift, [doneEvent], new Date('2026-08-12T04:00:00Z'))).toBe('closed')
+  })
+
+  it('follows the vehicle chosen in the form', () => {
+    expect(
+      shiftStatusFromDraft(
+        { ...nightShift, vehicle_type: 'personal' },
+        [doneEvent],
+        new Date('2026-08-13T00:00:00Z'),
+      ),
+    ).toBe('draft')
+  })
+
+  it('works while the date or the hours are still empty', () => {
+    expect(shiftStatusFromDraft({ ...nightShift, shift_date: '' }, [doneEvent])).toBe('closed')
+    expect(shiftStatusFromDraft({ ...nightShift, start_time: '', end_time: '' }, [doneEvent])).toBe('closed')
   })
 })

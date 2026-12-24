@@ -504,8 +504,10 @@ export function isShiftPendingLog(
   shift: {
     shift_date: string
     status?: ShiftStatus
+    vehicle_type?: ShiftVehicleType
     odometer_start?: number | null
     odometer_end?: number | null
+    ends_at?: string | null
     born_events?: ShiftListItem['born_events']
   },
   today: string = jerusalemToday(),
@@ -514,8 +516,10 @@ export function isShiftPendingLog(
   if (shift.born_events) {
     return (
       shiftRecordLogStatus({
+        vehicle_type: shift.vehicle_type ?? null,
         odometer_start: shift.odometer_start ?? null,
         odometer_end: shift.odometer_end ?? null,
+        ends_at: shift.ends_at,
         born_events: shift.born_events,
       }) !== 'closed'
     )

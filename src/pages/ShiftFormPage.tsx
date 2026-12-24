@@ -19,6 +19,7 @@ import {
   saveShiftForm,
   SHIFT_CREW_ERROR,
   shiftFormStashFrom,
+  shiftStatusFromDraft,
   summarizeShiftSaveErrors,
   validateShiftSave,
   type ShiftFormDraft,
@@ -36,7 +37,11 @@ import {
   type ShiftReadings,
 } from '../lib/shiftOdometerAccess'
 import { treatmentDetailCounter } from '../lib/treatmentDetail'
-import { deriveShiftLogStatus, eventToLogSnapshot } from '../lib/shiftLogStatus'
+import {
+  eventToLogSnapshot,
+  isShiftOdometerOptional,
+  SHIFT_ODOMETER_OPTIONAL_HINT,
+} from '../lib/shiftLogStatus'
 import {
   bornRowsToSave,
   saveShiftBornEventFill,
@@ -772,10 +777,9 @@ export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) 
   }
 
   const isEdit = Boolean(draft.id)
-  const liveStatus = deriveShiftLogStatus({
-    odometer_start: draft.odometer_start,
-    odometer_end: draft.odometer_end,
-    events: bornRows.map((row) =>
+  const liveStatus = shiftStatusFromDraft(
+    draft,
+    bornRows.map((row) =>
       eventToLogSnapshot({
         status: row.status,
         police_event_id: policeEventIdForInput(row.draft.police_event_id) || null,
@@ -786,7 +790,13 @@ export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) 
         treated: row.draft.treated,
       }),
     ),
-  })
+  )
+  const odometerOptional = isShiftOdometerOptional(draft.vehicle_type) && bornRows.length > 0
+  const odometerHint = canEditOdometer
+    ? odometerOptional
+      ? SHIFT_ODOMETER_OPTIONAL_HINT
+      : undefined
+    : PERSONAL_CAR_ODOMETER_ADMIN_ONLY
   const title = isEdit ? 'עריכת משמרת' : 'משמרת חדשה'
 
   return (
@@ -1143,7 +1153,7 @@ export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) 
                   label='מד אוץ התחלה'
                   numeric
                   disabled={!canEditOdometer}
-                  hint={canEditOdometer ? undefined : PERSONAL_CAR_ODOMETER_ADMIN_ONLY}
+                  hint={odometerHint}
                   inputMode="numeric"
                   value={numberToInput(draft.odometer_start)}
                   onChange={(event) => {
@@ -1156,7 +1166,7 @@ export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) 
                   label='מד אוץ סיום'
                   numeric
                   disabled={!canEditOdometer}
-                  hint={canEditOdometer ? undefined : PERSONAL_CAR_ODOMETER_ADMIN_ONLY}
+                  hint={odometerHint}
                   inputMode="numeric"
                   error={errors.odometer_end}
                   value={numberToInput(draft.odometer_end)}
