@@ -43,7 +43,7 @@ export function EventReportButton({ eventId, hasUnsavedChanges = false }: EventR
       loadingLabel="מפיק דוח…"
       onClick={() => void download()}
     >
-      הורדת דוח
+      ייצוא דוח
     </Button>
   )
 }
