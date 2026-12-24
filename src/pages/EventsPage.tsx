@@ -104,8 +104,8 @@ import { eventReleasedFromEvent } from '../lib/eventResponderRelease'
 import { eventMissingLeadDoneDetails } from '../lib/eventStatus'
 import {
   canSeeMissingKmAlert,
-  fetchEventsMissingLeadKmCount,
-  missingKmAlertMessage,
+  fetchEventIdsMissingLeadKm,
+  MISSING_KM_LIST_EMPTY_TITLE,
   shouldShowMissingKmAlert,
 } from '../lib/missingKmAlert'
 import { fetchEventIdsWithMedia } from '../lib/eventMedia'
@@ -126,6 +126,7 @@ import {
 } from '../lib/eventFilters'
 import { fetchFilterLookups, fetchRuleFilteredEvents, fetchRuleMatchingIds } from '../lib/eventFiltersApi'
 import { deletePreset, listPresets, savePreset } from '../lib/eventFilterPresets'
+import { MissingKmNote } from '../components/events/MissingKmNote'
 import { EventFilters, type EventFiltersApi } from '../components/events/EventFilters'
 
 /** Data boundary, so the dev harness can render the real page on fixtures. */
@@ -137,7 +138,7 @@ export type EventsPageApi = EventFiltersApi & {
   fetchRuleMatchingIds: typeof fetchRuleMatchingIds
   searchUnitEventIds: typeof searchUnitEventIds
   deleteEvent: typeof deleteEvent
-  fetchEventsMissingLeadKmCount: typeof fetchEventsMissingLeadKmCount
+  fetchEventIdsMissingLeadKm: typeof fetchEventIdsMissingLeadKm
   fetchEventIdsWithMedia: typeof fetchEventIdsWithMedia
 }
 
@@ -149,7 +150,7 @@ const EVENTS_PAGE_API: EventsPageApi = {
   fetchRuleMatchingIds,
   searchUnitEventIds,
   deleteEvent,
-  fetchEventsMissingLeadKmCount,
+  fetchEventIdsMissingLeadKm,
   fetchEventIdsWithMedia,
   fetchFilterLookups,
   listPresets,
@@ -160,6 +161,7 @@ const EVENTS_PAGE_API: EventsPageApi = {
 const MINE_DEFAULT_CAPTION = 'ממתינים לתיעוד: כולם · תועדו: 30 הימים האחרונים'
 const RULES_HINT = 'מציג אירועים לפי תנאי הסינון, מכל התאריכים.'
 const SEARCH_ALL_DATES_HINT = 'מציג תוצאות חיפוש מכל התאריכים.'
+const MISSING_KM_LIST_HINT = 'מציג רק אירועים שחסר בהם ק״מ, מכל התאריכים.'
 const RULES_CAPPED_HINT = `מוצגים ${UNIT_EVENTS_LIST_LIMIT} האירועים האחרונים שתואמים לסינון. הוסיפו תנאי כדי להגיע לישנים יותר.`
 
 type EventsPageProps = {
@@ -170,6 +172,9 @@ type EventsPageProps = {
   onOpen: (eventId: string) => void
   onCreate?: () => void
   onFill?: (eventId: string) => void
+  /** אירועים shows only the events the missing-ק״מ alert counts. The app shell holds it, so it survives opening an event. */
+  missingKmOnly?: boolean
+  onMissingKmOnlyChange?: (missingKmOnly: boolean) => void
   api?: EventsPageApi
 }
 
@@ -180,6 +185,8 @@ export function EventsPage({
   onOpen,
   onCreate,
   onFill,
+  missingKmOnly = false,
+  onMissingKmOnlyChange,
   api = EVENTS_PAGE_API,
 }: EventsPageProps) {
   const { user, roles } = useAuth()
@@ -267,27 +274,31 @@ export function EventsPage({
   } | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<EventListItem | null>(null)
   const [deleting, setDeleting] = useState(false)
-  const [missingKmCount, setMissingKmCount] = useState<number | null>(null)
+  const [missingKmIds, setMissingKmIds] = useState<string[] | null>(null)
   const [imageEventIds, setImageEventIds] = useState<ReadonlySet<string>>(() => new Set())
-  const showMissingKmBanner =
-    scope === 'unit' &&
-    canSeeMissingKmAlert(roles) &&
-    missingKmCount != null &&
-    shouldShowMissingKmAlert(missingKmCount)
+  const watchesMissingKm = scope === 'unit' && canSeeMissingKmAlert(roles)
+  const missingKmList = watchesMissingKm && missingKmOnly
+  const missingKmCount = missingKmIds?.length ?? null
+  // In the short list the empty state below carries the way back, so 0 needs no note.
+  const showMissingKmNote = missingKmList
+    ? missingKmCount !== 0
+    : watchesMissingKm && missingKmCount !== null && shouldShowMissingKmAlert(missingKmCount)
 
   useEffect(() => {
-    if (scope !== 'unit' || !canSeeMissingKmAlert(roles)) {
-      setMissingKmCount(null)
+    if (!watchesMissingKm || !user) {
+      setMissingKmIds(null)
       return
     }
+    // The short list reads these ids itself, together with its rows.
+    if (missingKmList) return
     let active = true
-    api.fetchEventsMissingLeadKmCount().then((count) => {
-      if (active) setMissingKmCount(count)
+    api.fetchEventIdsMissingLeadKm(user.id).then((ids) => {
+      if (active) setMissingKmIds(ids)
     })
     return () => {
       active = false
     }
-  }, [api, scope, roles, reloadKey, events])
+  }, [api, missingKmList, reloadKey, user, watchesMissingKm])
 
   useEffect(() => {
     if (scope !== 'unit') {
@@ -331,7 +342,14 @@ export function EventsPage({
     setEvents(null)
     setFailed(false)
 
-    const load =
+    const loadMissingKmEvents = async (viewerId: string) => {
+      const ids = await api.fetchEventIdsMissingLeadKm(viewerId)
+      if (active) setMissingKmIds(ids)
+      if (ids === null) throw new Error('missing-km events could not be read')
+      return api.fetchEventsByIds(ids)
+    }
+
+    const loadList = () =>
       scope === 'mine' && user
         ? api.fetchMyEvents(user.id)
         : rulesQuery
@@ -350,6 +368,8 @@ export function EventsPage({
             // nested responders over the worst connection in the product, and
             // search already queries the full database for older records.
             api.fetchEvents({ limit: UNIT_EVENTS_LIST_LIMIT, shiftLeadId: createdById })
+
+    const load = missingKmList && user ? loadMissingKmEvents(user.id) : loadList()
     load
       .then((rows) => {
         if (active) setEvents(rows)
@@ -361,7 +381,7 @@ export function EventsPage({
     return () => {
       active = false
     }
-  }, [api, createdById, scope, user, reloadKey, rulesQuery])
+  }, [api, createdById, missingKmList, scope, user, reloadKey, rulesQuery])
 
   // האירועים שלי is loaded whole (every open assignment, up to 200 logged), but plates
   // and vehicle types are not in that select, so the same id queries as אירועים
@@ -408,7 +428,8 @@ export function EventsPage({
     }
 
     const trimmed = query.trim()
-    if (!trimmed) {
+    // Search is hidden in the short list; the typed text waits for the full one.
+    if (!trimmed || missingKmList) {
       setSearchIds(null)
       setSearchExtras([])
       setSearching(false)
@@ -469,7 +490,7 @@ export function EventsPage({
       cancelled = true
       window.clearTimeout(handle)
     }
-  }, [api, createdById, events, query, rulesQuery, scope, show])
+  }, [api, createdById, events, missingKmList, query, rulesQuery, scope, show])
 
   const stampFor = useMemo(
     () => (event: EventListItem) => {
@@ -535,6 +556,7 @@ export function EventsPage({
 
   const unitWindow = useMemo(() => {
     if (scope !== 'unit' || !events) return null
+    if (missingKmList) return { inWindow: events, hasMore: false }
     const source = searchIds === null ? events : mergeEventLists(events, searchExtras)
     return unitListWindow(source, {
       searching: searchIds !== null,
@@ -545,19 +567,21 @@ export function EventsPage({
       today: jerusalemToday(),
       windowsLoaded: unitWindows,
     })
-  }, [events, recentList, rulesMode, scope, searchExtras, searchIds, unitWindows, user?.id])
+  }, [events, missingKmList, recentList, rulesMode, scope, searchExtras, searchIds, unitWindows, user?.id])
 
   const visible = useMemo(() => {
     if (!events) return []
 
     if (scope === 'unit') {
       if (!unitWindow) return []
-      const rows = filterUnitEventsForList(unitWindow.inWindow, {
-        status: filter,
-        searchIds,
-        query,
-        showShiftEvents,
-      })
+      const rows = missingKmList
+        ? unitWindow.inWindow
+        : filterUnitEventsForList(unitWindow.inWindow, {
+            status: filter,
+            searchIds,
+            query,
+            showShiftEvents,
+          })
       if (imageEventIds.size === 0) return rows
       return rows.map((event) =>
         imageEventIds.has(event.id) ? { ...event, has_image: true } : event,
@@ -579,7 +603,7 @@ export function EventsPage({
       const bOpen = mineEventIsOpen(b) ? 0 : 1
       return aOpen - bOpen
     })
-  }, [events, filter, query, scope, user?.id, searchIds, unitWindow, imageEventIds, showShiftEvents])
+  }, [events, filter, query, scope, user?.id, searchIds, unitWindow, imageEventIds, missingKmList, showShiftEvents])
 
   const grouped = useMemo(() => groupByDate(visible), [visible])
   const mineBucket = (event: EventListItem) => {
@@ -695,6 +719,16 @@ export function EventsPage({
         onLoadMore={() => setLoggedWindows((windows) => windows + 1)}
       />
     )
+  ) : missingKmList && visible.length === 0 ? (
+    <EmptyState
+      icon={<ClipboardList size={40} strokeWidth={1.75} aria-hidden="true" />}
+      title={MISSING_KM_LIST_EMPTY_TITLE}
+      action={
+        <Button variant="secondary" onClick={() => onMissingKmOnlyChange?.(false)}>
+          חזרה לכל האירועים
+        </Button>
+      }
+    />
   ) : visible.length === 0 ? (
     <ListEmptyState
       filtered={filter !== 'all' || query.trim() !== ''}
@@ -773,15 +807,17 @@ export function EventsPage({
           <div className="page-head__intro">
             <h1 className="t-title">אירועים</h1>
             <p className="t-caption text-muted events-page__hint">
-              {rulesMode
-                ? rulesCapped
-                  ? RULES_CAPPED_HINT
-                  : RULES_HINT
-                : query.trim()
-                  ? SEARCH_ALL_DATES_HINT
-                  : recentList
-                    ? SHIFT_LEAD_EVENTS_RECENT_HINT
-                    : unitEventsListHint(UNIT_EVENTS_WINDOW_DAYS)}
+              {missingKmList
+                ? MISSING_KM_LIST_HINT
+                : rulesMode
+                  ? rulesCapped
+                    ? RULES_CAPPED_HINT
+                    : RULES_HINT
+                  : query.trim()
+                    ? SEARCH_ALL_DATES_HINT
+                    : recentList
+                      ? SHIFT_LEAD_EVENTS_RECENT_HINT
+                      : unitEventsListHint(UNIT_EVENTS_WINDOW_DAYS)}
             </p>
           </div>
           {canCreate && onCreate ? (
@@ -800,10 +836,12 @@ export function EventsPage({
         </div>
       )}
 
-      {showMissingKmBanner && missingKmCount != null ? (
-        <p className="banner banner--alert t-body" role="status">
-          {missingKmAlertMessage(missingKmCount)}
-        </p>
+      {showMissingKmNote ? (
+        <MissingKmNote
+          count={missingKmCount}
+          listOpen={missingKmList}
+          onToggle={() => onMissingKmOnlyChange?.(!missingKmList)}
+        />
       ) : null}
 
       {mineHasNoEvents ? (
@@ -812,6 +850,8 @@ export function EventsPage({
           title={MINE_PENDING_EMPTY_TITLE}
           caption={MINE_PENDING_EMPTY_CAPTION}
         />
+      ) : missingKmList ? (
+        <div className="efilters">{listBody}</div>
       ) : (
       <EventFilters
           key={scope}

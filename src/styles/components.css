@@ -7082,6 +7082,14 @@ html[data-keyboard-open] .event-form__footer {
   color: var(--status-alert-on-tint);
 }
 
+.missing-km-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
 .impersonation-bar {
   display: flex;
   flex: none;
