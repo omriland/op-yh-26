@@ -8843,14 +8843,20 @@ html[data-keyboard-open] .event-form__footer {
   min-height: 720px;
 }
 
-/* Phones: over the app bar and tab bar, under dialogs and toasts. */
+/* Phones: the app bar and tab bar step aside and the map fills the shell body. The bars for
+   support, "view as" and notices stay on screen above it, with their stop buttons. */
+.shell:has(.user-map--fullscreen) :is(.appbar, .tabbar) {
+  display: none;
+}
+
+.shell__body:has(.user-map--fullscreen) {
+  position: relative;
+}
+
 .user-map--fullscreen {
-  position: fixed;
-  inset-block-start: 0;
-  inset-inline: 0;
+  position: absolute;
+  inset: 0;
   z-index: 50;
-  height: 100dvh;
-  height: var(--app-height, 100dvh);
   min-height: 0;
   border: 0;
   border-radius: 0;

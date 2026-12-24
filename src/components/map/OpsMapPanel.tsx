@@ -749,14 +749,13 @@ function OpsMapCanvas({
       ]
         .filter(Boolean)
         .join(' ')}
-      role={isFullscreen ? 'dialog' : 'region'}
-      aria-modal={isFullscreen || undefined}
+      role="region"
       aria-label="מפת כתובות ואירועים"
     >
       <div ref={hostRef} className="user-map__canvas" />
       <MapPinLegend />
       <MapLayersControl layers={layers} onChange={setLayers} />
-      {showOwnFullscreen ? (
+      {showOwnFullscreen && mapReady ? (
         <MapFullscreenButton isFullscreen={isFullscreen} onToggle={toggleFullscreen} />
       ) : null}
     </div>

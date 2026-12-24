@@ -2,13 +2,21 @@ import { describe, expect, it, vi } from 'vitest'
 import { createMapFullscreen, type MapFullscreenPage } from './mapFullscreen'
 
 /** A page with a real back stack. `native: false` is an iPhone: no browser fullscreen at all. */
-function fakePage({ native = true, refuse = false } = {}) {
+function fakePage({ native = true, refuse = false, slow = false } = {}) {
+  /** Real browsers finish a back step and a fullscreen exit a moment later. */
+  const later = (run: () => void) => (slow ? void setTimeout(run, 5) : run())
   const listeners = new Map<string, Set<() => void>>()
   const emit = (type: string) => [...(listeners.get(type) ?? [])].forEach((run) => run())
   const target = {
-    addEventListener: (type: string, run: () => void) => {
+    addEventListener: (type: string, run: () => void, options?: { once?: boolean }) => {
       if (!listeners.has(type)) listeners.set(type, new Set())
-      listeners.get(type)!.add(run)
+      const registered = options?.once
+        ? () => {
+            listeners.get(type)!.delete(registered)
+            run()
+          }
+        : run
+      listeners.get(type)!.add(registered)
     },
     removeEventListener: (type: string, run: () => void) => {
       listeners.get(type)?.delete(run)
@@ -20,10 +28,11 @@ function fakePage({ native = true, refuse = false } = {}) {
       return entries.at(-1)
     },
     pushState: (state: unknown) => void entries.push(state),
-    back: () => {
-      entries.pop()
-      emit('popstate')
-    },
+    back: () =>
+      later(() => {
+        entries.pop()
+        emit('popstate')
+      }),
   }
   const document = {
     ...target,
@@ -37,10 +46,11 @@ function fakePage({ native = true, refuse = false } = {}) {
           }
         : undefined,
     },
-    exitFullscreen: async () => {
-      document.fullscreenElement = null
-      emit('fullscreenchange')
-    },
+    exitFullscreen: async () =>
+      later(() => {
+        document.fullscreenElement = null
+        emit('fullscreenchange')
+      }),
   }
   return {
     page: { window: target, document, history } as unknown as MapFullscreenPage,
@@ -128,6 +138,23 @@ describe('createMapFullscreen', () => {
     const fullscreen = createMapFullscreen(page, vi.fn())
     fullscreen.open()
     fullscreen.open()
+    expect(entries).toHaveLength(3)
+  })
+
+  it('is not shut by its own earlier close when it is reopened at once', async () => {
+    const { page, entries } = fakePage({ slow: true })
+    const onChange = vi.fn()
+    const fullscreen = createMapFullscreen(page, onChange)
+    fullscreen.open()
+    await settle()
+    fullscreen.close()
+    fullscreen.open()
+    expect(onChange).toHaveBeenLastCalledWith(false)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(entries).toHaveLength(2)
+    fullscreen.open()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(onChange).toHaveBeenLastCalledWith(true)
     expect(entries).toHaveLength(3)
   })
 

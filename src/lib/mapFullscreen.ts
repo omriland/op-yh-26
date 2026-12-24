@@ -27,6 +27,8 @@ export function createMapFullscreen(
   onChange: (isOpen: boolean) => void,
 ): MapFullscreen {
   let isOpen = false
+  /** After closing, the browser still steps back and leaves fullscreen; until then, no reopening. */
+  let isAwaitingBack = false
 
   function stopListening() {
     window.removeEventListener('popstate', handleBackButton)
@@ -35,7 +37,7 @@ export function createMapFullscreen(
   }
 
   function leaveBrowserFullscreen() {
-    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined)
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => undefined)
   }
 
   function enterBrowserFullscreen() {
@@ -56,8 +58,20 @@ export function createMapFullscreen(
     leaveBrowserFullscreen()
   }
 
+  function stepBack() {
+    isAwaitingBack = true
+    window.addEventListener(
+      'popstate',
+      () => {
+        isAwaitingBack = false
+      },
+      { once: true },
+    )
+    history.back()
+  }
+
   function open() {
-    if (isOpen) return
+    if (isOpen || isAwaitingBack || document.fullscreenElement) return
     isOpen = true
     history.pushState(history.state, '')
     window.addEventListener('popstate', handleBackButton)
@@ -70,7 +84,7 @@ export function createMapFullscreen(
   function close() {
     if (!isOpen) return
     finish()
-    history.back()
+    stepBack()
     onChange(false)
   }
 
