@@ -214,9 +214,11 @@ export function SearchPage({
     }
   }, [api])
 
+  // Only when the URL query changes: the lists can load after the person started typing.
+  useEffect(() => setField(initialQuery), [initialQuery])
+
   // The URL query (a submit here, the search window, reload, back/forward) runs the search.
   useEffect(() => {
-    setField(initialQuery)
     if (vocab) void search(initialQuery)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs per URL query, once the lists load
   }, [initialQuery, vocab])

@@ -76,6 +76,7 @@ on:
       - "supabase/migrations/20261211120000_personal_file_note_topics.sql"
       - "supabase/migrations/20261224120000_treated_plate_types.sql"
       - "supabase/migrations/20261224150000_patrol_shift_km_optional.sql"
+      - "supabase/migrations/20261224180000_faster_search_words.sql"
       - ".github/workflows/deploy-edge-functions.yml"
   workflow_dispatch:
 
@@ -235,8 +236,18 @@ jobs:
           # Admin smart search: admin_search, word variants, smart_search_log.
           # Must land before the smart-search function (it calls
           # log_smart_search) and before the frontend /search page.
+          # That file puts back the slow word helpers, so the fast ones run in the
+          # same transaction and a search never meets the slow pair.
+          {
+            echo 'begin;'
+            cat supabase/migrations/20261101120000_admin_smart_search.sql
+            echo
+            cat supabase/migrations/20261224180000_faster_search_words.sql
+            echo
+            echo 'commit;'
+          } > "$RUNNER_TEMP/smart_search_with_fast_words.sql"
           supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
-            -f supabase/migrations/20261101120000_admin_smart_search.sql
+            -f "$RUNNER_TEMP/smart_search_with_fast_words.sql"
           # Admin smart search over the old-site archive: admin_search_archive.
           # Needs the legacy archive and admin_smart_search helpers above.
           supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
