@@ -8791,9 +8791,9 @@ html[data-keyboard-open] .event-form__footer {
   z-index: 1;
 }
 
-.user-map-pin.user-map-pin:hover,
-.user-map-pin.user-map-pin:focus-visible {
-  z-index: 4;
+.user-map-pin:hover,
+.user-map-pin:focus-visible {
+  z-index: 5;
   outline: none;
 }
 
@@ -8949,8 +8949,10 @@ html[data-keyboard-open] .event-form__footer {
   outline-offset: 2px;
 }
 
+/* On top of everything, but taps go through to an event under it. */
 .user-map-pin--search {
-  z-index: 2;
+  z-index: 4;
+  pointer-events: none;
 }
 
 .user-map-pin--search .user-map-pin__dot {
