@@ -30,12 +30,14 @@ import {
 } from '../lib/shiftBornEvents'
 import { formatDate, plateDigits, policeEventIdForInput, POLICE_EVENT_ID_MAX_LENGTH } from '../lib/format'
 import { lookupPlate } from '../lib/plateLookup'
+import { DEFAULT_PLATE_TYPE, type PlateType } from '../lib/plateTypes'
 import {
   applyTreatedPlateLookup,
   commitTreatedPlate,
   failTreatedPlateLookup,
   removeTreatedPlate,
   setTreatedPlateLeftWhere,
+  type TreatedPlate,
 } from '../lib/treatedPlates'
 import { TreatedPlatesField } from '../components/events/TreatedPlatesField'
 import { EventMediaGallery } from '../components/events/EventMediaGallery'
@@ -153,6 +155,7 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
   const [eventTypeId, setEventTypeId] = useState('')
   const [savingType, setSavingType] = useState(false)
   const [platePending, setPlatePending] = useState('')
+  const [platePendingType, setPlatePendingType] = useState<PlateType>(DEFAULT_PLATE_TYPE)
   const [plateError, setPlateError] = useState<string | undefined>()
   const [unfinishedMediaDrafts, setUnfinishedMediaDrafts] = useState(0)
   const [dropUnfinishedTick, setDropUnfinishedTick] = useState(0)
@@ -221,6 +224,7 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
 
     setLoadState('loading')
     setPlatePending('')
+    setPlatePendingType(DEFAULT_PLATE_TYPE)
     setPlateError(undefined)
     fetchShiftBornFillContext(eventId)
       .then(async (next) => {
@@ -466,7 +470,8 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
     })
   }
 
-  function enqueuePlateLookup(plateNumber: string) {
+  function enqueuePlateLookup({ plate_number: plateNumber, details_status }: TreatedPlate) {
+    if (details_status !== 'pending') return
     plateLookupTail.current = plateLookupTail.current.then(async () => {
       const hit = await lookupPlate(plateNumber)
       const key = plateDigits(plateNumber)
@@ -484,15 +489,16 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
 
   function onCommitTreatedPlate() {
     if (!draft || readOnly) return
-    const result = commitTreatedPlate(platePending, draft.treated_plates)
+    const result = commitTreatedPlate(platePendingType, platePending, draft.treated_plates)
     if (!result.ok) {
       setPlateError(result.error)
       return
     }
     patchDraft({ treated_plates: result.plates })
     setPlatePending('')
+    setPlatePendingType(DEFAULT_PLATE_TYPE)
     setPlateError(undefined)
-    enqueuePlateLookup(result.plate.plate_number)
+    enqueuePlateLookup(result.plate)
   }
 
   /**
@@ -899,9 +905,11 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
             <TreatedPlatesField
               plates={draft.treated_plates}
               pending={platePending}
+              pendingType={platePendingType}
               error={plateError}
               disabled={readOnly}
-              onPendingChange={(value) => {
+              onPendingChange={(type, value) => {
+                setPlatePendingType(type)
                 setPlatePending(value)
                 setPlateError(undefined)
               }}

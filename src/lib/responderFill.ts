@@ -19,7 +19,13 @@ import { canEditOwnFinalLog } from './responderLogEditWindow'
 import { RESPONDER_FINALIZED_AT_FIELD, withFinalizedAt, hasResponderFinalizedAt } from './responderLogEditColumn'
 import { ODOMETER_ORDER_ERROR } from './odometer'
 import type { EventOrigin } from './shiftBornEvents'
-import { mapTreatedPlateRows, settleTreatedPlatePending, type TreatedPlate } from './treatedPlates'
+import { DEFAULT_PLATE_TYPE, type PlateType } from './plateTypes'
+import {
+  mapTreatedPlateRows,
+  restoreTreatedPlates,
+  settleTreatedPlatePending,
+  type TreatedPlate,
+} from './treatedPlates'
 import { treatmentDetailCompleteError } from './treatmentDetail'
 
 export { plateDigits }
@@ -33,6 +39,7 @@ export type ResponderFillDraft = {
   treatment_notes: string
   treated_plates: TreatedPlate[]
   treated_plate_pending: string
+  treated_plate_pending_type: PlateType
 }
 
 export type ResponderFillErrors = Partial<
@@ -216,6 +223,19 @@ export function emptyResponderFillDraft(): ResponderFillDraft {
     treatment_notes: '',
     treated_plates: [],
     treated_plate_pending: '',
+    treated_plate_pending_type: DEFAULT_PLATE_TYPE,
+  }
+}
+
+/** A device copy saved before plate types existed has none; everything else is kept as typed. */
+export function restoreResponderFillDraft(
+  stashed: ResponderFillDraft,
+  savedPlates: readonly TreatedPlate[] = [],
+): ResponderFillDraft {
+  return {
+    ...stashed,
+    treated_plates: restoreTreatedPlates(stashed.treated_plates, savedPlates),
+    treated_plate_pending_type: stashed.treated_plate_pending_type ?? DEFAULT_PLATE_TYPE,
   }
 }
 
@@ -265,6 +285,7 @@ export function validateResponderFillDraft(
     const detailError = treatmentDetailCompleteError(draft.treatment_detail, cancelled)
     if (detailError) errors.treatment_detail = detailError
     const settled = settleTreatedPlatePending(
+      draft.treated_plate_pending_type,
       draft.treated_plate_pending,
       draft.treated_plates,
       mode,
@@ -323,7 +344,7 @@ export async function fetchResponderFillContext(
             id, responder_id, vehicle_plate, odometer_start, odometer_end,
             total_km, route, treatment_detail, treatment_notes, status, updated_at,
             ${RESPONDER_FINALIZED_AT_FIELD}
-            treated_plates:event_treated_plates(plate_number, model, color, left_where, manufacturer, logo_slug, sort_order)
+            treated_plates:event_treated_plates(plate_type, plate_number, model, color, left_where, manufacturer, logo_slug, sort_order)
           )
         `)
   const [{ data: event, error: eventError }, vehicles] = await Promise.all([
@@ -376,6 +397,7 @@ export async function fetchResponderFillContext(
       updated_at: string | null
       finalized_at?: string | null
       treated_plates?: {
+        plate_type: string | null
         plate_number: string | null
         model: string | null
         color: string | null
@@ -461,7 +483,7 @@ async function fetchResponderFillContextWithPlateQuery(
 
   const { data: plates, error: platesError } = await supabase
     .from('event_treated_plates')
-    .select('plate_number, model, color, left_where, manufacturer, logo_slug, sort_order')
+    .select('plate_type, plate_number, model, color, left_where, manufacturer, logo_slug, sort_order')
     .eq('event_responder_id', mine.id)
     .order('sort_order')
 
@@ -546,6 +568,7 @@ function buildResponderFillContext(
       treatment_notes: mine.treatment_notes ?? '',
       treated_plates: treatedPlates,
       treated_plate_pending: '',
+      treated_plate_pending_type: DEFAULT_PLATE_TYPE,
     },
   }
 }
@@ -672,6 +695,7 @@ async function saveParticipation(input: {
     const { error: plateError } = await supabase.from('event_treated_plates').insert(
       input.draft.treated_plates.map((row, index) => ({
         event_responder_id: input.assignmentId,
+        plate_type: row.plate_type,
         plate_number: row.plate_number,
         model: row.model,
         color: row.color,
@@ -753,6 +777,7 @@ export async function completeResponderFill(input: {
   | { ok: false; error: string; fieldErrors?: ResponderFillErrors }
 > {
   const settled = settleTreatedPlatePending(
+    input.draft.treated_plate_pending_type,
     input.draft.treated_plate_pending,
     input.draft.treated_plates,
     'complete',
@@ -768,6 +793,7 @@ export async function completeResponderFill(input: {
     ...input.draft,
     treated_plates: settled.plates,
     treated_plate_pending: '',
+    treated_plate_pending_type: DEFAULT_PLATE_TYPE,
   }
   const fieldErrors = validateResponderFillDraft(
     draft,

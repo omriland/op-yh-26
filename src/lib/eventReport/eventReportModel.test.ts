@@ -12,6 +12,7 @@ import {
 
 function treatedPlate(overrides: Partial<TreatedPlate> = {}): TreatedPlate {
   return {
+    plate_type: 'yellow',
     plate_number: '1111111',
     model: 'מאזדה 3',
     color: 'לבן',
@@ -275,7 +276,13 @@ describe('regular event report', () => {
               id: 'row-2',
               treated_plates: [
                 treatedPlate({ plate_number: '11-111-11' }),
-                treatedPlate({ plate_number: '22222222', model: null, color: null, left_where: null }),
+                treatedPlate({
+                  plate_type: 'military',
+                  plate_number: 'צ-2222222',
+                  model: null,
+                  color: null,
+                  left_where: null,
+                }),
               ],
             }),
           ],
@@ -289,7 +296,7 @@ describe('regular event report', () => {
     ])
     expect(table.rows).toEqual([
       ['11-111-11', 'מאזדה 3', 'לבן', 'שול ימני'],
-      ['222-22-222', '—', '—', '—'],
+      ['צ-2222222', '—', '—', '—'],
     ])
   })
 
@@ -393,7 +400,7 @@ describe('event photos', () => {
     takenWhen: 'before_treatment',
     createdAt: '2026-12-20T20:00:00Z',
     caption: null,
-    plateNumbers: [],
+    plates: [],
     jpeg: new Uint8Array(),
     ...overrides,
   })
@@ -401,12 +408,12 @@ describe('event photos', () => {
   it('come before-treatment first, oldest first, each with its caption and vehicles', () => {
     const photos = [
       photo({ takenWhen: 'during_after_treatment', createdAt: '2026-12-20T19:00:00Z', caption: 'אחרי' }),
-      photo({ createdAt: '2026-12-20T21:00:00Z', plateNumbers: ['1111111', '22222222'], caption: ' פגוש ' }),
+      photo({ createdAt: '2026-12-20T21:00:00Z', plates: [treatedPlate(), treatedPlate({ plate_type: 'police', plate_number: 'מ-222' })], caption: ' פגוש ' }),
       photo({ createdAt: '2026-12-20T20:00:00Z' }),
     ]
     expect(report(eventDetail(), [], photos).photos.map((entry) => entry.caption)).toEqual([
       'לפני הטיפול',
-      'לפני הטיפול · 11-111-11 · 222-22-222 · פגוש',
+      'לפני הטיפול · 11-111-11 · מ-222 · פגוש',
       'במהלך/לאחר הטיפול · אחרי',
     ])
   })

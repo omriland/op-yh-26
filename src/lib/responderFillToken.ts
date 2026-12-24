@@ -1,6 +1,12 @@
 import { supabase, supabaseAnon } from './supabase'
+import { DEFAULT_PLATE_TYPE } from './plateTypes'
 import { settleTreatedPlatePending } from './treatedPlates'
-import type { ResponderFillContext, ResponderFillDraft, ResponderFillErrors } from './responderFill'
+import {
+  restoreResponderFillDraft,
+  type ResponderFillContext,
+  type ResponderFillDraft,
+  type ResponderFillErrors,
+} from './responderFill'
 
 export type LoadByTokenResult =
   | { ok: true; context: ResponderFillContext & { responderId?: string } }
@@ -29,7 +35,8 @@ export async function loadFillByToken(fillToken: string): Promise<LoadByTokenRes
   }>(data, error)
 
   if (payload?.context) {
-    return { ok: true, context: payload.context }
+    const draft = restoreResponderFillDraft(payload.context.draft)
+    return { ok: true, context: { ...payload.context, draft } }
   }
 
   if (payload?.error === 'shift_born' && payload.event_id) {
@@ -62,6 +69,7 @@ export async function saveFillByToken(input: {
   let draft = input.draft
   if (input.mode === 'complete') {
     const settled = settleTreatedPlatePending(
+      input.draft.treated_plate_pending_type,
       input.draft.treated_plate_pending,
       input.draft.treated_plates,
       'complete',
@@ -77,6 +85,7 @@ export async function saveFillByToken(input: {
       ...input.draft,
       treated_plates: settled.plates,
       treated_plate_pending: '',
+      treated_plate_pending_type: DEFAULT_PLATE_TYPE,
     }
   }
   const { data, error } = await supabaseAnon.functions.invoke('responder-fill', {

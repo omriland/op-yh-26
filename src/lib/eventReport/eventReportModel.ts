@@ -9,11 +9,12 @@ import {
   type LeadPerson,
 } from '../eventShiftLeads'
 import type { EventDetail, EventResponderDetail } from '../events'
-import { formatDate, formatEndTime, formatNumber, formatPlate, formatTime, plateDigits } from '../format'
+import { formatDate, formatEndTime, formatNumber, formatPlate, formatTime } from '../format'
+import { plateLabel } from '../plateTypes'
 import { ON_SITE_PATROL_LABEL } from '../onSitePatrol'
 import { formatPatrolCallsign, resolvePatrolCallsign } from '../patrolCallsign'
 import { SHIFT_KIND_LABELS, VEHICLE_TYPE_LABELS } from '../shifts'
-import type { TreatedPlate } from '../treatedPlates'
+import { treatedVehicleKey, type TreatedPlate } from '../treatedPlates'
 
 /** What the PDF says, with no drawing in it. The event status is left out on purpose. */
 export type EventReport = {
@@ -48,7 +49,7 @@ export type EventReportPhoto = {
   takenWhen: EventMediaTakenWhen
   createdAt: string
   caption: string | null
-  plateNumbers: string[]
+  plates: Pick<TreatedPlate, 'plate_type' | 'plate_number'>[]
   jpeg: Uint8Array
 }
 
@@ -292,7 +293,7 @@ function treatedVehiclesSection(plates: readonly TreatedPlate[]): ReportSection 
       { label: 'היכן הושאר', width: 36 },
     ],
     rows: recordsByVehicle(plates).map((records) => [
-      formatPlate(records[0].plate_number),
+      plateText(records[0]),
       everyValue(records.map(vehicleName)),
       everyValue(records.map((record) => record.color)),
       everyValue(records.map((record) => record.left_where)),
@@ -300,14 +301,18 @@ function treatedVehiclesSection(plates: readonly TreatedPlate[]): ReportSection 
   }
 }
 
+function plateText({ plate_type, plate_number }: Pick<TreatedPlate, 'plate_type' | 'plate_number'>): string {
+  return plateLabel(plate_type, plate_number)
+}
+
 /** Two volunteers can log the same vehicle: one row, with what each of them wrote. */
 function recordsByVehicle(plates: readonly TreatedPlate[]): TreatedPlate[][] {
-  const byDigits = new Map<string, TreatedPlate[]>()
+  const byVehicle = new Map<string, TreatedPlate[]>()
   for (const plate of plates) {
-    const digits = plateDigits(plate.plate_number)
-    byDigits.set(digits, [...(byDigits.get(digits) ?? []), plate])
+    const key = treatedVehicleKey(plate)
+    byVehicle.set(key, [...(byVehicle.get(key) ?? []), plate])
   }
-  return [...byDigits.values()]
+  return [...byVehicle.values()]
 }
 
 function everyValue(values: readonly (string | null)[]): string {
@@ -348,8 +353,8 @@ function orderedPhotos(photos: readonly EventReportPhoto[]): EventReportPhoto[] 
   ]
 }
 
-function photoCaption({ takenWhen, plateNumbers, caption }: EventReportPhoto): string {
-  return [EVENT_MEDIA_TAKEN_WHEN_LABEL[takenWhen], ...plateNumbers.map(formatPlate), caption?.trim()]
+function photoCaption({ takenWhen, plates, caption }: EventReportPhoto): string {
+  return [EVENT_MEDIA_TAKEN_WHEN_LABEL[takenWhen], ...plates.map(plateText), caption?.trim()]
     .filter(Boolean)
     .join(' · ')
 }

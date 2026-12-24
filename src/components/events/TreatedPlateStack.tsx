@@ -1,6 +1,5 @@
 import { LicensePlate } from '../ui/LicensePlate'
-import { plateDigits } from '../../lib/format'
-import { treatedPlateCaption, type TreatedPlate } from '../../lib/treatedPlates'
+import { treatedPlateCaption, treatedVehicleKey, type TreatedPlate } from '../../lib/treatedPlates'
 import { useIsDesktop } from '../../lib/useMediaQuery'
 import { CarLogo } from './CarLogo'
 import { TreatedPlateSpecs, treatedPlateHasSpecs } from './TreatedPlateSpecs'
@@ -22,7 +21,7 @@ export function TreatedPlateStack({ plates }: { plates: TreatedPlate[] }) {
   return (
     <ul className="treated-plates treated-plates--stack">
       {plates.map((row) => {
-        const key = plateDigits(row.plate_number)
+        const key = treatedVehicleKey(row)
         const leftWhere = row.left_where?.trim() || null
 
         if (isDesktop) {
@@ -31,7 +30,7 @@ export function TreatedPlateStack({ plates }: { plates: TreatedPlate[] }) {
             <li key={key} className="treated-plates__item treated-plates__item--row">
               <div className="treated-plates__main">
                 <CarLogo slug={row.logo_slug} />
-                <LicensePlate plate={row.plate_number} size="sm" />
+                <LicensePlate type={row.plate_type} plate={row.plate_number} size="sm" />
                 {caption ? (
                   <span className="treated-plates__caption t-body text-secondary">{caption}</span>
                 ) : null}
@@ -51,7 +50,7 @@ export function TreatedPlateStack({ plates }: { plates: TreatedPlate[] }) {
               <header className="treated-plates__head">
                 <div className="treated-plates__identity">
                   <CarLogo slug={row.logo_slug} />
-                  <LicensePlate plate={row.plate_number} size="sm" />
+                  <LicensePlate type={row.plate_type} plate={row.plate_number} size="sm" />
                 </div>
               </header>
               {treatedPlateHasSpecs(row) ? (
