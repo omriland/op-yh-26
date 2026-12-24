@@ -285,7 +285,7 @@ Two consumers render it: `CockpitPage.tsx` (shift-lead operational view — pass
 
 | Layer | Source | Notes |
 |---|---|---|
-| Volunteer/address pins | `fetchActiveUserMapPins()` → `list_unit_map_pins()` RPC (§1) | Clustered at low zoom (`mapCatalogView.ts` — grid-bucket clustering below `CATALOG_CLUSTER_MAX_ZOOM = 10`, not a third-party clusterer); tone/dimming from `mapUserPinChrome` (phone-training vs. regular volunteer; dimmed + tooltip if unavailable per `availability`) |
+| Volunteer/address pins | `fetchActiveUserMapPins()` → `list_unit_map_pins()` RPC (§1) | Clustered at low zoom (`mapCatalogView.ts` — grid-bucket clustering below `CATALOG_CLUSTER_MAX_ZOOM = 10`, not a third-party clusterer); tone/dimming from `mapUserPinChrome` (active / private-car training / phone training, each with its own color and icon from `mapPinStatus.ts`, also used by the legend; dashed gray + tooltip if unavailable per `availability`) |
 | Event pins | `eventPins` prop (cockpit only) | Draggable when `onEventPinMove` is supplied → writes back through the pin-lock logic in §2 |
 | Live GPS pins | `event_responder_live_locations` via realtime (§3) | Culled to the current viewport bbox, animated between fixes, dropped after 30s stale |
 | Police station boundaries | static GeoJSON (`/data/police-station-boundaries.geojson`, `policeStationsMap.ts`/`policeStations.ts`) | Off by default; toggled via the layers menu; hover tooltip with station/מרחב/מחוז name, careful about not colliding with pin hover/focus |
