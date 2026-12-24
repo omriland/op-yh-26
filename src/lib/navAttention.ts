@@ -1,5 +1,5 @@
 import type { ParticipationStatus, ShiftStatus } from './status'
-import { isShiftPendingLog, jerusalemToday } from './shifts'
+import { isShiftPendingLog, jerusalemToday, type ShiftVehicleType } from './shifts'
 import { supabase } from './supabase'
 import { hasOpenUserFeedback } from './userFeedback'
 import { eventReleasedToResponders } from './eventResponderRelease'
@@ -26,6 +26,8 @@ type ParticipationRow = {
 type ShiftAttentionRow = {
   shift_date: string
   status?: ShiftStatus
+  vehicle_type?: ShiftVehicleType
+  ends_at?: string | null
   odometer_start?: number | null
   odometer_end?: number | null
 }
@@ -79,7 +81,7 @@ export async function fetchNavAttention(
       .eq('responder_id', userId),
     supabase
       .from('shift_responders')
-      .select('shift:shifts(shift_date, status, odometer_start, odometer_end)')
+      .select('shift:shifts(shift_date, status, vehicle_type, ends_at, odometer_start, odometer_end)')
       .eq('responder_id', userId),
     options.feedbackInbox ? hasOpenUserFeedback(userId) : Promise.resolve(false),
   ])

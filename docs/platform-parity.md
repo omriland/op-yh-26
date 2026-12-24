@@ -230,6 +230,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 
 ## Change log
 
+- 2026-12-24: web and database: on a ניידת shift the kilometres are optional. The shift becomes נסגרה once every event in it is documented, with or without מד אוץ, and the shift form says `לא חובה בניידת`. A closed ניידת shift without a reading offers `הוספת ק״מ` on its card for the 30 days the crew can edit. A ניידת shift with no events still needs both readings, and רכב פרטי shifts do not change. While the hours of a shift are still running, the web does not show נסגרה without both readings. The stored status that Android and iPhone read follows the rule without a release, except that wait; not checked in the phone repos: whether a phone computes the stamp itself.
 - 2026-12-24: web: the missing ק״מ alert has a button, `הצגת האירועים`, that shows exactly the events it counts, from all dates; the button in the sign-in popup opens the same list. Nothing changes in the database. Android and iPhone were not checked for such a list.
 - 2026-12-24: web: while a super admin views as another user, the bar back to their own account also shows in new tabs, after reopening the app and on the download, support and delete-data pages, and it stays when the return fails. Android and iPhone not changed, not checked for the same problem.
 - 2026-12-24: web: plate types for treated vehicles.

@@ -1,6 +1,6 @@
 import { addCalendarDays } from './mineListSections'
 import { searchQueryVariants } from './searchQuery'
-import { shiftRecordLogStatus } from './shiftLogStatus'
+import { isWaitingForShiftEnd, shiftRecordLogStatus } from './shiftLogStatus'
 import { supabase } from './supabase'
 import { isMissingOnSitePatrolColumn } from './onSitePatrol'
 import { RESPONDER_FREEZE_FIELDS, withResponderFreeze } from './responderFreezeSchema'
@@ -505,8 +505,10 @@ export function isShiftPendingLog(
   shift: {
     shift_date: string
     status?: ShiftStatus
+    vehicle_type?: ShiftVehicleType
     odometer_start?: number | null
     odometer_end?: number | null
+    ends_at?: string | null
     born_events?: ShiftListItem['born_events']
   },
   today: string = jerusalemToday(),
@@ -515,12 +517,14 @@ export function isShiftPendingLog(
   if (shift.born_events) {
     return (
       shiftRecordLogStatus({
+        vehicle_type: shift.vehicle_type ?? null,
         odometer_start: shift.odometer_start ?? null,
         odometer_end: shift.odometer_end ?? null,
+        ends_at: shift.ends_at,
         born_events: shift.born_events,
       }) !== 'closed'
     )
   }
-  if (shift.status) return shift.status !== 'closed'
+  if (shift.status) return shift.status !== 'closed' || isWaitingForShiftEnd(shift)
   return shift.odometer_start == null || shift.odometer_end == null
 }

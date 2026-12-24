@@ -110,6 +110,41 @@ describe('isShiftPendingLog', () => {
     ).toBe(true)
   })
 
+  it.each([
+    ['patrol_north', null, false],
+    ['patrol_north', '2999-01-01T00:00:00Z', true],
+    ['personal', null, true],
+  ] as const)('no kilometres, every event done, %s ending %s: pending is %s', (vehicle_type, ends_at, pending) => {
+    expect(
+      isShiftPendingLog(
+        {
+          shift_date: '2026-08-10',
+          vehicle_type,
+          ends_at,
+          odometer_start: null,
+          odometer_end: null,
+          born_events: [
+            {
+              id: 'e1',
+              event_date: '2026-08-10',
+              police_event_id: '1',
+              status: 'done',
+              treatment_detail: 'חילוץ',
+              treatment_notes: null,
+              road_id: null,
+              location: 'איילון',
+              emergency_means: false,
+              event_type: { name: 'תקוע' },
+              last_saved: null,
+              treated: [],
+            },
+          ],
+        },
+        today,
+      ),
+    ).toBe(pending)
+  })
+
   it('ignores future shifts', () => {
     expect(
       isShiftPendingLog({ shift_date: '2026-08-20', odometer_start: null, odometer_end: null }, today),

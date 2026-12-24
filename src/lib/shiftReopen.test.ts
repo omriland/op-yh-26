@@ -278,7 +278,7 @@ describe('canOfferShiftReopen and canEndShiftReopen', () => {
 
   it('agrees with the shift stamp: a reopened event moves a closed shift off נסגרה', () => {
     const done = { status: 'done' as const, police_event_id: '1', treatment_detail: 'x', treatment_notes: null, treated_count: 0 }
-    const shift = { odometer_start: 10, odometer_end: 20 }
+    const shift = { vehicle_type: 'patrol_north' as const, odometer_start: 10, odometer_end: 20 }
     expect(deriveShiftLogStatus({ ...shift, events: [done, done] })).toBe('closed')
     expect(deriveShiftLogStatus({ ...shift, events: [done, { ...done, status: 'in_progress' }] })).toBe('draft')
   })

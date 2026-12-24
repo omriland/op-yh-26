@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useAuth } from '../../lib/auth'
 import { listShiftEvents } from '../../lib/shiftListEvents'
-import type { ShiftBornEventSummary } from '../../lib/shifts'
+import type { ShiftBornEventSummary, ShiftVehicleType } from '../../lib/shifts'
 import {
   SHIFT_REOPEN_BODY,
   SHIFT_REOPEN_BUTTON,
@@ -36,6 +36,8 @@ import { useToast } from '../ui/Toast'
 type ShiftReopenPanelProps = {
   shift: {
     id: string
+    vehicle_type: ShiftVehicleType
+    ends_at: string | null
     odometer_start: number | null
     odometer_end: number | null
     born_events?: ShiftBornEventSummary[] | ShiftBornEventSummary | null
@@ -61,6 +63,8 @@ export function ShiftReopenPanel({ shift, reopenedUntil, onChanged }: ShiftReope
   const now = new Date()
   const bornEvents = listShiftEvents(shift.born_events)
   const logStatus = shiftRecordLogStatus({
+    vehicle_type: shift.vehicle_type,
+    ends_at: shift.ends_at,
     odometer_start: shift.odometer_start,
     odometer_end: shift.odometer_end,
     born_events: bornEvents,
