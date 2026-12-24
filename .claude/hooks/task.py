@@ -208,6 +208,8 @@ def new_task(args):
         return fail("run this inside op-yh-26 or one of its task folders")
     if not SLUG.match(args.slug):
         return fail("the name is lower case words joined by dashes, for example event-filters")
+    if args.slug == SHARED_QA_FOLDER:
+        return fail(f"the name {args.slug} is taken by the private copy of Yahpaz: pick another")
     if not BRANCH.match(args.branch):
         return fail("the branch is <feat|fix|chore|docs>/<slug>, for example feat/event-filters")
     folder = task_folder_for(main, args.slug)

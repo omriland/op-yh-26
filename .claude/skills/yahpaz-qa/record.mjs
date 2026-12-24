@@ -6,6 +6,7 @@
  *   node .claude/skills/yahpaz-qa/record.mjs run [flowId ...]
  *   node .claude/skills/yahpaz-qa/record.mjs confirm <flowId> --seen "<what was seen>"
  *   node .claude/skills/yahpaz-qa/record.mjs confirm <flowId> --reject "<what is wrong>"
+ *   node .claude/skills/yahpaz-qa/record.mjs forget <flowId>
  *   node .claude/skills/yahpaz-qa/record.mjs page
  *   node .claude/skills/yahpaz-qa/record.mjs status
  *
@@ -18,7 +19,8 @@
  * Files, in ~/.local/state/yahpaz-harness/qa/<slug>/ (never in git):
  *   flows/<any>.mjs    the flow scripts, written by the agent
  *   videos/<id>.mp4    H.264; renamed to <id>.rejected.mp4 by --reject
- *   frames/<id>/       01.jpg ... in time order, the last one is the end state;
+ *   frames/<id>/       01.jpg ... in time order, the last one is the end state; they
+ *                      include every screen that stayed 1.5 seconds or more;
  *                      a failed flow has only failure.jpg
  *   publish/           index.html and the passed videos, made by `page`
  *
@@ -62,7 +64,8 @@
  * of the folder recorded over it.
  * Only `confirm --seen` makes a flow "passed". A run replaces the entries of the flows
  * it records and keeps the others, so a reader must compare each flow's own "sha".
- * A run of every flow also drops the entries that no longer have a flow file.
+ * A run of every flow also drops the entries that no longer have a flow file. `forget`
+ * drops one entry of this branch and leaves the files, which another branch may use.
  */
 
 import { execFile } from 'node:child_process'
@@ -83,7 +86,8 @@ const ACTION_LIMIT_MS = 20_000
 const ACTION_DELAY_MS = 450
 const END_HOLD_MS = 2000
 const VIDEO_LIMIT_BYTES = 30 * 1024 * 1024
-const FRAME_COUNT = 6
+const MIN_FRAMES = 6
+const FRAME_GAP_MS = 1500
 const DEVICES = {
   computer: { viewport: { width: 1440, height: 900 }, video: { width: 1440, height: 900 } },
   phone: {
@@ -391,14 +395,19 @@ async function encodeVideo(frames, size, videoFile) {
   if (bytes >= VIDEO_LIMIT_BYTES) throw new Error(`the video is ${bytes} bytes, over the 30 MiB limit`)
 }
 
-/** Frames evenly spread over the flow's time; the last one is the end state. */
+/**
+ * The screen at evenly spread moments, at most FRAME_GAP_MS apart, so a screen that stayed
+ * that long (a flow's pause) is never skipped. The flow's time limit bounds the number.
+ * The last frame is the end state.
+ */
 function saveFrames(frames, framesDir) {
   mkdirSync(framesDir, { recursive: true })
   const first = frames[0].at
   const span = frames.at(-1).at - first
+  const count = Math.max(MIN_FRAMES, Math.ceil(span / FRAME_GAP_MS) + 1)
   const picked = new Set()
-  for (let step = 0; step < FRAME_COUNT; step += 1) {
-    const moment = first + (span * step) / (FRAME_COUNT - 1)
+  for (let step = 0; step < count; step += 1) {
+    const moment = first + (span * step) / (count - 1)
     picked.add(frames.findLast((frame) => frame.at <= moment))
   }
   picked.add(frames.at(-1))
@@ -551,6 +560,15 @@ function confirm(task, flowId, { seen, reject }) {
   log(`${flowId} ${reject ? 'rejected' : 'passed'}`)
 }
 
+/** For an entry that no longer belongs to this branch: a run of named ids never drops one. */
+function forget(task, flowId) {
+  const entry = branchEntry(task)
+  if (!entry.flows[flowId]) throw new Error(`No recording of ${flowId} on ${task.branch}.`)
+  delete entry.flows[flowId]
+  saveBranchEntry(task, entry)
+  log(`${flowId} forgotten on ${task.branch}`)
+}
+
 function status(task) {
   log(`record: ${task.recordFile}`)
   const flows = Object.entries(branchEntry(task).flows)
@@ -589,12 +607,15 @@ function pageSection([id, result]) {
 
 function pageHtml(task, passed) {
   const title = `QA videos: ${escapeHtml(task.slug)}`
+  const about = `Videos of the flows that passed in the Yahpaz task ${task.slug}. `
+    + 'Every video is from a private test copy with made-up data.'
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title>
+<meta name="claude:search" content="${escapeHtml(about)}">
 <style>
 :root { color-scheme: light dark; }
 body { margin: 0 auto; max-width: 60rem; padding: 1rem; font: 1rem/1.5 system-ui, sans-serif;
@@ -647,9 +668,10 @@ async function main() {
   const task = await openTask(values['task-folder'])
   if (command === 'run') return run(task, ids)
   if (command === 'confirm' && ids.length === 1) confirm(task, ids[0], values)
+  else if (command === 'forget' && ids.length === 1) forget(task, ids[0])
   else if (command === 'page') buildPage(task)
   else if (command === 'status') status(task)
-  else throw new Error('Use: record.mjs run [flowId ...] | confirm <flowId> | page | status')
+  else throw new Error('Use: record.mjs run [flowId ...] | confirm <flowId> | forget <flowId> | page | status')
   return 0
 }
 

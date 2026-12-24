@@ -36,6 +36,20 @@ A numbered checklist the person can follow: what to click and what they should s
 work with nothing on screen, what you will check and how you will show the result. The
 final report marks each line done or not done.
 
+Then the flows that are recorded on video before the work counts as done. One block for
+every flow that changes something with a UI component, however small (a colour or wording
+too):
+
+- **Q1 · [Name of the flow]**
+- **Who:** [one test user: מתנדב, אחמ״ש, מנהל משמרות, admin or super admin], on a computer
+  or a phone.
+- **Starts from:** [the screen and what already exists]
+- **Steps:** [what is clicked or typed]
+- **Must be visible at the end:** [the exact text or change that proves it worked]
+- **Data:** [what the private test copy must contain, plus anything the video cannot prove]
+
+If nothing has a UI component, write "No video: no UI component" and the check used instead.
+
 ## 6. Current state
 
 What exists today that this work changes or builds on.
@@ -136,6 +150,8 @@ it, as is, to the yahpaz-build workflow.
 - **Files:** [paths it creates or changes]
 - **Risk:** normal, or high (database, migrations, RLS, sign-in, security, or big). High adds
   the Fable final review and Codex effort xhigh.
+- **QA flows:** the Q ids from section 5 that this pull request must pass, or "None" with
+  the reason. Each Q id belongs to one pull request only.
 - **Tests first:** unit tests (vitest, `src/**/*.test.ts` next to the code: file, the
   behaviour each checks, and what code bug would make it fail). Logic moves into `src/lib/`
   so it can be tested. Written and approved before the build.

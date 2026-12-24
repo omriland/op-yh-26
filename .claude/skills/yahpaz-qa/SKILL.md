@@ -42,7 +42,8 @@ export async function check(page) {}   // must throw or return false unless the 
 
 - `check` looks for the exact text or change that proves the flow, not only that a page loaded.
   When something should disappear or change, `play` first waits until it is there, so the video
-  shows the change and `check` cannot pass on a screen that never had it.
+  shows the change and `check` cannot pass on a screen that never had it. Then it pauses for
+  1.5 seconds (`page.waitForTimeout(1500)`), so the frames show that first screen too.
 - `play` starts on the user's landing screen: `/mine` for responder, `/events` for the others.
   `page.goto('/path')` works. An action waits 20 seconds, a whole flow 2 minutes.
 - `expectedErrors = [{ status, urlIncludes }]` only for an error the flow causes on purpose.
@@ -91,6 +92,13 @@ commit, then record **all** flows and check them again, so every video is from t
 code. After the third round, stop and report what still fails. Never weaken `check` or change
 the expected result to get a pass.
 
+On a stacked branch (`-pr<n>`), and on the branch under it, "all" means that pull request's
+flows only: `run <ids>`.
+
+An entry that no longer belongs to the branch (a flow the person agreed to drop or rename, or
+another pull request's flow recorded here by mistake) blocks `ship`, and `run <ids>` keeps it:
+remove it with `record.mjs forget <id>`. Never forget a flow because it fails.
+
 To see that a `check` can fail, break the feature in a throwaway copy and run the flow there:
 `git worktree add --detach <new temporary folder>/<slug>-broken`, copy `node_modules` into it
 (`cp -Rc`), commit the break on its detached HEAD, copy the flow file to
@@ -111,8 +119,9 @@ The coordinator does this itself, not a sub-agent.
    file name. Leave it private; the person decides about sharing. One file may be 32 MiB and
    one call 64 MiB, so send more videos in further republishes. If the tool refuses the
    folder, publish a copy from the scratchpad.
-3. Save the artifact's slug in `qa/<slug>/artifact.txt`. When videos change, republish to
-   that same slug, so the link stays the same, and remove videos that are no longer in
+3. Save the artifact's slug in `qa/<slug>/artifact.txt`, or `artifact-pr<n>.txt` on a stacked
+   `-pr<n>` branch: each stacked pull request has its own link. When videos change, republish
+   to that same slug, so the link stays the same, and remove videos that are no longer in
    `publish/`.
 
 ## 6. Report
