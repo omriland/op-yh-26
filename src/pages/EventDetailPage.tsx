@@ -71,8 +71,10 @@ import { EventMediaGallery } from '../components/events/EventMediaGallery'
 import { EventEnrichments } from '../components/events/EventEnrichments'
 import { EventLeadLedgerRows } from '../components/events/EventShiftLeadsFields'
 import { JointEventLedgerRow } from '../components/events/JointEventLedgerRow'
+import { EventReportButton } from '../components/events/EventReportButton'
 import { EventFrozenMark } from '../components/events/EventFrozenMark'
 import { EventFrozenNotice } from '../components/events/EventFrozenNotice'
+import { canExportEventReport } from '../lib/eventReport/eventReportModel'
 import { useFreezeViewer } from '../lib/freezeViewer'
 import type { FreezeViewer } from '../lib/eventFreeze'
 import { AssignedVolunteerEditBlockedDialog } from '../components/events/AssignedVolunteerEditBlockedDialog'
@@ -473,7 +475,7 @@ export function EventDetailPage({
         </span>
       </div>
 
-      {canEdit || canDelete || canReopenLog ? (
+      {canEdit || canDelete || canReopenLog || canExportEventReport(roles) ? (
         <div className="detail__actions">
           {canEdit ? (
             <span title={ageLocked && !assignedEditBlocked ? EVENT_EDIT_LOCKED_TOOLTIP : undefined}>
@@ -486,6 +488,7 @@ export function EventDetailPage({
               </Button>
             </span>
           ) : null}
+          <EventReportButton eventId={event.id} />
           {canDelete || canReopenLog ? (
             <OverflowMenu
               open={menuOpen}
