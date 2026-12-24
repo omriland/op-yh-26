@@ -97,7 +97,7 @@ export function buildEventReport(input: EventReportInput): EventReport {
   const reportName = isShiftEvent ? 'דוח אירוע ממשמרת' : 'דוח אירוע'
   return {
     title: `${reportName} ${event.police_event_id?.trim() || 'ללא מספר'}`,
-    subtitle: [formatDate(event.event_date), event.road?.name, event.location?.trim()]
+    subtitle: [formatDate(event.event_date), roadTitle(event.road?.name), event.location?.trim()]
       .filter(Boolean)
       .join(' · '),
     issuedAt: formatIsraelDateTime(input.issuedAt),
@@ -108,6 +108,11 @@ export function buildEventReport(input: EventReportInput): EventReport {
       jpeg: photo.jpeg,
     })),
   }
+}
+
+/** Most roads are stored as a bare number, which says nothing without its label. */
+function roadTitle(name: string | undefined): string | undefined {
+  return name && /^\d+$/.test(name.trim()) ? `כביש ${name.trim()}` : name
 }
 
 function regularEventSections(event: EventDetail): ReportSection[] {

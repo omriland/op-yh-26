@@ -170,6 +170,10 @@ describe('regular event report', () => {
     expect(result.issuedAt).toBe('24.12.2026, 13:30')
   })
 
+  it('names a road that is stored as a bare number', () => {
+    expect(report(eventDetail({ road: { name: '446' } })).subtitle).toBe('20.12.2026 · כביש 446 · מחלף שורק')
+  })
+
   it('lists the event details, with an overnight end marked', () => {
     expect(ledger(report(eventDetail()), 'פרטי האירוע')).toEqual({
       'סוג אירוע': 'תאונה',
