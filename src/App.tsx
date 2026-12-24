@@ -53,7 +53,11 @@ import { ShiftFormPage } from './pages/ShiftFormPage'
 import { ShiftsPage } from './pages/ShiftsPage'
 import { ContactsPage } from './pages/ContactsPage'
 import { SearchPage } from './pages/SearchPage'
-import { useSearchShortcut } from './lib/searchShortcut'
+import type { SearchPageLink } from './components/search/SearchCombobox'
+import { SearchWindow } from './components/search/SearchWindow'
+import { handOffPrepared, type PreparedQuery } from './lib/search/prepareQuery'
+import { searchRoleFor, searchShortcutsFor } from './lib/search/searchRole'
+import type { PersonHit } from './lib/smartSearchApi'
 import { FeedbackBoardPage } from './pages/FeedbackBoardPage'
 import { EventLocationsPage } from './pages/EventLocationsPage'
 import { EventAuditPage } from './pages/EventAuditPage'
@@ -145,6 +149,11 @@ function Gate() {
     boot.personalFileSubjectId,
   )
   const [searchQuery, setSearchQuery] = useState<string | undefined>(boot.searchQuery)
+  const [searchWindowOpen, setSearchWindowOpen] = useState(false)
+  // An old report picked in the search window opens on /search.
+  const [searchReportFk, setSearchReportFk] = useState<string | null>(null)
+  // A person picked in search, for a role without the users page, opens אנשי קשר on them.
+  const [contactsQuery, setContactsQuery] = useState<string | undefined>()
   // A search result opens this user's edit dialog on משתמשים.
   const [editUserId, setEditUserId] = useState<string | undefined>()
   const [navAttention, setNavAttention] = useState<NavAttention>({
@@ -315,7 +324,6 @@ function Gate() {
   const canManagePersonalFiles = personalFileAccess === 'allowed'
   const personalFileCheckPending = (view === 'personal_file' || view === 'personal_files') && personalFileAccess === 'loading'
 
-  useSearchShortcut(isAdmin, () => navigate('search'))
   const [missingKmPopup, setMissingKmPopup] = useState<{ count: number } | null>(null)
   /** אירועים shows only the events the missing-ק״מ alert counts, until the full list is chosen. */
   const [missingKmOnly, setMissingKmOnly] = useState(false)
@@ -478,6 +486,9 @@ function Gate() {
         setPersonalFileSubjectId(parsed.state.personalFileSubjectId)
         if (parsed.state.view !== 'personal_file') setPersonalFileOrigin(undefined)
         setSearchQuery(parsed.state.searchQuery)
+        setSearchWindowOpen(false)
+        setSearchReportFk(null)
+        setContactsQuery(undefined)
         setEditUserId(undefined)
         return
       }
@@ -810,12 +821,6 @@ function Gate() {
     }
 
     if (isAdmin) {
-      list.push({
-        view: 'search',
-        label: 'חיפוש',
-        icon: NAV_ICONS.search,
-        section: isDesktop ? 'ניהול' : undefined,
-      })
       if (isDesktop) {
         for (const segment of ADMIN_SEGMENTS) {
           const settings = segment.id === 'lists'
@@ -1135,6 +1140,8 @@ function Gate() {
     setCockpitEventId(undefined)
     setPersonalFileSubjectId(undefined)
     setSearchQuery(undefined)
+    setSearchReportFk(null)
+    setContactsQuery(undefined)
     setEditUserId(undefined)
     setView(nextState.view)
     setSectionReset(nextState.sectionReset)
@@ -1154,6 +1161,54 @@ function Gate() {
   function goHome() {
     setLegalPage(null)
     navigate(fallbackView)
+  }
+
+  function openSearch() {
+    if (isDesktop) setSearchWindowOpen(true)
+    else navigate('search')
+  }
+
+  function showSearchResults(query: string, prepared?: PreparedQuery) {
+    if (prepared) handOffPrepared(prepared)
+    navigate('search')
+    setSearchQuery(query)
+  }
+
+  function openSearchEvent(eventId: string) {
+    navigate(manages ? 'events' : 'mine')
+    setEventSurface({ kind: 'detail', eventId })
+  }
+
+  function openSearchPerson(person: PersonHit) {
+    if (isAdmin) {
+      navigate('users')
+      setEditUserId(person.id)
+      return
+    }
+    // אנשי קשר leaves out the person who is looking.
+    if (person.id === user?.id) {
+      navigate('profile')
+      return
+    }
+    navigate('contacts')
+    setContactsQuery(person.full_name)
+  }
+
+  const canOpenView = (target: string) => isAllowedView(target as AppView)
+  const searchRole = searchRoleFor(roles)
+  const searchPages: SearchPageLink[] = entries
+    .flatMap((entry) => [entry, ...(entry.children ?? [])])
+    .flatMap((entry) => (entry.view ? [{ view: entry.view, label: entry.label }] : []))
+  const searchProps = {
+    role: searchRole,
+    onOpenEvent: openSearchEvent,
+    onOpenPerson: openSearchPerson,
+    onNavigate: (target: string) => {
+      if (canOpenView(target)) navigate(target as AppView)
+    },
+    pages: searchPages,
+    shortcuts: searchShortcutsFor(searchRole).filter((link) => canOpenView(link.view)),
+    canOpenReports: canOpenView('reports'),
   }
 
   function openNewEventForm() {
@@ -1179,6 +1234,7 @@ function Gate() {
       view={activeView}
       onNavigate={navigate}
       onHome={goHome}
+      onOpenSearch={openSearch}
       entries={entries}
       onCreateEvent={manages ? openNewEventForm : undefined}
       creatingEvent={isSidebarCreateEventCurrent(eventSurface)}
@@ -1391,21 +1447,14 @@ function Gate() {
       ) : activeView === 'search' ? (
         <SearchPage
           key={sectionReset}
+          {...searchProps}
           initialQuery={searchQuery ?? ''}
           onQueryChange={(q) => setSearchQuery(q || undefined)}
-          onOpenEvent={(eventId) => {
-            setView('events')
-            setEventSurface({ kind: 'detail', eventId })
-            setShiftSurface({ kind: 'list' })
-          }}
-          onOpenUser={(userId) => {
-            navigate('users')
-            setEditUserId(userId)
-          }}
+          initialReportFk={searchReportFk}
         />
       ) : activeView === 'contacts' ? (
         <div className={isDesktop ? 'page--wide' : undefined}>
-          <ContactsPage key={sectionReset} />
+          <ContactsPage key={`${sectionReset}:${contactsQuery ?? ''}`} initialQuery={contactsQuery} />
         </div>
       ) : onShifts ? (
         <ShiftsPage
@@ -1484,6 +1533,17 @@ function Gate() {
         userId={user?.id ?? null}
         enabled={missingKmPopup === null && !superAdminChrome.impersonating}
       />
+      {searchWindowOpen && isDesktop ? (
+        <SearchWindow
+          {...searchProps}
+          onClose={() => setSearchWindowOpen(false)}
+          onSubmit={showSearchResults}
+          onOpenArchive={(fk, query) => {
+            showSearchResults(query)
+            setSearchReportFk(fk)
+          }}
+        />
+      ) : null}
     </AppShell>
   )
 }

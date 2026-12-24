@@ -69,6 +69,7 @@ import {
   readSidebarWidth,
   writeSidebarWidth,
 } from '../../lib/sidebarWidth'
+import { searchShortcutLabel, useSearchShortcut } from '../../lib/searchShortcut'
 import { navAttentionAriaSuffix } from '../../lib/navAttention'
 import { MOBILE_MORE_LABEL, splitMobileNav } from '../../lib/mobileNav'
 import { NAV_FLYOUT_MIN_WIDTH, placeNavFlyout } from '../../lib/navFlyoutPlacement'
@@ -127,6 +128,8 @@ type AppShellProps = {
   onNavigate: (view: AppView) => void
   /** Wordmark → role home (unit events / mine / profile). */
   onHome: () => void
+  /** Every role: the search window on desktop, the search page on a phone. */
+  onOpenSearch: () => void
   entries: NavEntry[]
   /** Desktop sidebar — אירוע חדש at the top of כלים לאחמ״ש. Shift create lives on the shifts page. */
   onCreateEvent?: () => void
@@ -148,6 +151,7 @@ export function AppShell({
   view,
   onNavigate,
   onHome,
+  onOpenSearch,
   entries,
   onCreateEvent,
   creatingEvent = false,
@@ -156,6 +160,8 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const isDesktop = useIsDesktop()
+  // On the results page the shortcut focuses the page's own field (SearchCombobox).
+  useSearchShortcut(view !== 'search', onOpenSearch)
 
   return (
     <div
@@ -166,7 +172,7 @@ export function AppShell({
         דילוג לתוכן
       </a>
       {isDesktop ? null : (
-        <TopAppBar view={view} onNavigate={onNavigate} onHome={onHome} />
+        <TopAppBar view={view} onNavigate={onNavigate} onHome={onHome} onOpenSearch={onOpenSearch} />
       )}
       <ImpersonationBar onRestored={onHome} />
       <RolePreviewBar onRestored={onHome} />
@@ -179,6 +185,7 @@ export function AppShell({
             view={view}
             onNavigate={onNavigate}
             onHome={onHome}
+            onOpenSearch={onOpenSearch}
             entries={entries}
             onCreateEvent={onCreateEvent}
             creatingEvent={creatingEvent}
@@ -287,15 +294,28 @@ function TopAppBar({
   view,
   onNavigate,
   onHome,
+  onOpenSearch,
 }: {
   view: AppView
   onNavigate: (view: AppView) => void
   onHome: () => void
+  onOpenSearch: () => void
 }) {
   return (
     <header className="appbar" data-theme="command">
       <BrandMark view={view} onHome={onHome} />
-      <UserChrome onNavigate={onNavigate} onHome={onHome} />
+      <div className="appbar__cluster">
+        <button
+          type="button"
+          className="appbar__search"
+          aria-label="חיפוש"
+          aria-current={view === 'search' ? 'page' : undefined}
+          onClick={onOpenSearch}
+        >
+          <Search size={24} strokeWidth={1.75} aria-hidden="true" />
+        </button>
+        <UserChrome onNavigate={onNavigate} onHome={onHome} />
+      </div>
     </header>
   )
 }
@@ -553,6 +573,7 @@ function Sidebar({
   view,
   onNavigate,
   onHome,
+  onOpenSearch,
   entries,
   onCreateEvent,
   creatingEvent,
@@ -560,6 +581,7 @@ function Sidebar({
   view: AppView
   onNavigate: (view: AppView) => void
   onHome: () => void
+  onOpenSearch: () => void
   entries: NavEntry[]
   onCreateEvent?: () => void
   creatingEvent: boolean
@@ -649,6 +671,20 @@ function Sidebar({
   return (
     <nav className="sidebar" aria-label="ניווט ראשי" data-theme="command" style={{ width }}>
       <BrandMark layout="sidebar" view={view} onHome={onHome} />
+      <button
+        type="button"
+        className="sidebar__search"
+        aria-haspopup="dialog"
+        aria-keyshortcuts="Meta+K Control+K"
+        aria-current={view === 'search' ? 'page' : undefined}
+        onClick={onOpenSearch}
+      >
+        <Search size={20} strokeWidth={1.75} aria-hidden="true" />
+        <span className="sidebar__search-label">חיפוש</span>
+        <kbd className="sidebar__search-keys" dir="ltr" aria-hidden="true">
+          {searchShortcutLabel(navigator.platform)}
+        </kbd>
+      </button>
       <div className="sidebar__nav">
         <SidebarNavItems
           entries={main}

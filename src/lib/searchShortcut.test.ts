@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isSearchShortcut } from './searchShortcut'
+import { isSearchShortcut, searchShortcutLabel } from './searchShortcut'
 
 const base = {
   key: 'k',
@@ -27,5 +27,12 @@ describe('isSearchShortcut', () => {
     expect(isSearchShortcut({ ...base, metaKey: true, altKey: true })).toBe(false)
     expect(isSearchShortcut({ ...base, metaKey: true, shiftKey: true })).toBe(false)
     expect(isSearchShortcut({ ...base, metaKey: true, isComposing: true })).toBe(false)
+  })
+})
+
+describe('searchShortcutLabel', () => {
+  it('names the key this computer has', () => {
+    expect(searchShortcutLabel('MacIntel')).toBe('⌘K')
+    expect(searchShortcutLabel('Win32')).toBe('Ctrl K')
   })
 })

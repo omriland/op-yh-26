@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SmartSearchFilter } from '../../../supabase/functions/_shared/smartSearchFilter'
-import { canUseArchive, filterForRole, searchRoleFor } from './searchRole'
+import { canUseArchive, filterForRole, searchRoleFor, searchShortcutsFor } from './searchRole'
 
 const base: SmartSearchFilter = { intent: 'find', entity: 'both', source: 'both' }
 
@@ -9,7 +9,9 @@ describe('searchRoleFor', () => {
     expect(searchRoleFor(['responder', 'super_admin'])).toBe('admin')
     expect(searchRoleFor(['admin'])).toBe('admin')
     expect(searchRoleFor(['responder', 'shift_lead'])).toBe('lead')
-    expect(searchRoleFor(['responder', 'shift_manager'])).toBe('lead')
+    expect(searchRoleFor(['responder', 'shift_manager', 'shift_lead'])).toBe('lead')
+    // The database gives lead rights to shift_lead only.
+    expect(searchRoleFor(['responder', 'shift_manager'])).toBe('responder')
     expect(searchRoleFor(['responder'])).toBe('responder')
     expect(searchRoleFor([])).toBe('responder')
   })
@@ -54,5 +56,12 @@ describe('filterForRole', () => {
   })
   it('keeps a draft status for a responder, who may be on a draft event', () => {
     expect(filterForRole({ ...base, status: 'draft' }, 'responder').filter.status).toBe('draft')
+  })
+})
+
+describe('searchShortcutsFor', () => {
+  it('offers a responder their own screens and never the unit lists', () => {
+    expect(searchShortcutsFor('responder').map((link) => link.view)).toEqual(['mine', 'my_shifts'])
+    expect(searchShortcutsFor('lead').map((link) => link.view)).not.toContain('mine')
   })
 })

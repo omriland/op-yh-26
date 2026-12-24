@@ -21,11 +21,11 @@ import { Ledger, LedgerRow } from '../components/ui/Ledger'
 import { EventListSkeleton, EventRowsSkeleton } from '../components/ui/Skeleton'
 import { WhatsAppIcon } from '../components/ui/WhatsAppIcon'
 
-export function ContactsPage() {
+export function ContactsPage({ initialQuery = '' }: { initialQuery?: string }) {
   const isDesktop = useIsDesktop()
   const [contacts, setContacts] = useState<UnitContact[] | null>(null)
   const [failed, setFailed] = useState(false)
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useState(initialQuery)
   const [reloadKey, setReloadKey] = useState(0)
   const [sort, setSort] = useState<{ key: ContactSortKey; direction: SortDirection }>({
     key: 'full_name',
