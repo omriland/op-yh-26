@@ -91,6 +91,9 @@ commit, then record **all** flows and check them again, so every video is from t
 code. After the third round, stop and report what still fails. Never weaken `check` or change
 the expected result to get a pass.
 
+On a stacked branch (`-pr<n>`), and on the branch under it, "all" means that pull request's
+flows only: `run <ids>`.
+
 To see that a `check` can fail, break the feature in a throwaway copy and run the flow there:
 `git worktree add --detach <new temporary folder>/<slug>-broken`, copy `node_modules` into it
 (`cp -Rc`), commit the break on its detached HEAD, copy the flow file to
@@ -111,8 +114,9 @@ The coordinator does this itself, not a sub-agent.
    file name. Leave it private; the person decides about sharing. One file may be 32 MiB and
    one call 64 MiB, so send more videos in further republishes. If the tool refuses the
    folder, publish a copy from the scratchpad.
-3. Save the artifact's slug in `qa/<slug>/artifact.txt`. When videos change, republish to
-   that same slug, so the link stays the same, and remove videos that are no longer in
+3. Save the artifact's slug in `qa/<slug>/artifact.txt`, or `artifact-pr<n>.txt` on a stacked
+   `-pr<n>` branch: each stacked pull request has its own link. When videos change, republish
+   to that same slug, so the link stays the same, and remove videos that are no longer in
    `publish/`.
 
 ## 6. Report

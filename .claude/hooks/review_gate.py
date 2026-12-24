@@ -11,9 +11,16 @@ It looks past the same wrappers as danger_guard.py and inside `sh|bash|zsh -c ".
 Pull requests have no file limit in Yahpaz.
 The record is one file per task folder, at `git rev-parse --git-path yahpaz-review.json`
 (inside the git folder of that worktree, so git never tracks it).
+`done` also wants the QA videos (the yahpaz-qa skill). The QA record,
+`git rev-parse --git-path yahpaz-qa.json`, keyed by branch, must hold at least one flow for
+this branch, every flow "passed", and for each flow nothing in APP_PATHS may differ between
+that flow's own commit and HEAD. A record that cannot be read is a refusal.
+--no-video "<reason>" skips this and keeps the reason in the review record. It is only for
+work with no UI component, or the person's clear decision to skip the video.
 Command role (run by the agent, never by the person). The folder is --repo, else the
 current folder:
   review_gate.py done "<one-line outcome, 10 characters or more>" [--repo <task folder>]
+      [--no-video "<reason, 10 characters or more>"]
   review_gate.py status [--repo <task folder>]
   review_gate.py clear [--repo <task folder>]
 `done` is refused in a main folder.
@@ -37,6 +44,17 @@ REPO_FLAGS = ("-R", "--repo")
 HEAD_FLAGS = ("-H", "--head")
 GH_VALUE_FLAGS = REPO_FLAGS + HEAD_FLAGS
 RECORD_NAME = "yahpaz-review.json"
+QA_RECORD_NAME = "yahpaz-qa.json"  # written by .claude/skills/yahpaz-qa/record.mjs
+# A change in any of these since a flow was recorded makes its video old.
+APP_PATHS = (
+    "src",
+    "supabase",
+    "public",
+    "index.html",
+    "package.json",
+    "package-lock.json",
+    "vite.config.ts",
+)
 GH_REPO_ASSIGNMENT = "GH_REPO="
 PrCommand = namedtuple("PrCommand", "words folder env_repo")  # gh words, folder, GH_REPO value
 CRUDE = re.compile(r"\bgh\b.*\bpr\b.*\b(create|new|ready)\b", re.S)
@@ -62,6 +80,14 @@ FROM_MAIN = (
     "Review gate: pull requests are opened from the task folder, never from the main folder. "
     "cd into the task folder (../op-yh-26-<slug>) and run gh there. "
     "Never ask the person to run anything."
+)
+NO_VIDEO_RULE = (
+    '--no-video "<reason>" is only for work with no UI component, or when the person clearly '
+    "said to skip the video for this task."
+)
+RECORD_AGAIN = (
+    "Fix what is wrong, commit, record the flows of this branch again with the yahpaz-qa skill "
+    "and have a different agent check them"
 )
 
 
@@ -255,7 +281,9 @@ def parse_arguments(argv):
     sub = parser.add_subparsers(dest="cmd")
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--repo", default="")
-    sub.add_parser("done", parents=[common]).add_argument("outcome")
+    done = sub.add_parser("done", parents=[common])
+    done.add_argument("outcome")
+    done.add_argument("--no-video")
     sub.add_parser("status", parents=[common])
     sub.add_parser("clear", parents=[common])
     args = parser.parse_args(argv)
@@ -264,13 +292,81 @@ def parse_arguments(argv):
     return args
 
 
-def record_review(folder, outcome_text):
+def read_qa_flows(path, branch):
+    """Return the flows the QA record holds for this branch, {} when none.
+    Raises when there is a record that cannot be read."""
+    if not os.path.exists(path):
+        return {}
+    with open(path, encoding="utf-8") as f:
+        record = json.load(f)
+    if branch not in record:
+        return {}
+    return dict(record[branch]["flows"].items())
+
+
+def flow_problem(folder, head, flow_id, flow):
+    """Return why this flow does not count and what to do next, or None when it does."""
+    status = flow.get("status")
+    if status == "recorded":
+        return (
+            "recorded, but nobody has checked it. Have a different agent look at its frames "
+            f"and run record.mjs confirm {flow_id}."
+        )
+    if status != "passed":
+        return f"{status}: {flow.get('reason')}. {RECORD_AGAIN}."
+    sha = flow.get("sha")
+    if _repo.git_output(folder, "cat-file", "-e", f"{sha}^{{commit}}") is None:
+        return f"old: this folder does not know its commit ({sha}). {RECORD_AGAIN}."
+    # git_output is None when `diff --quiet` finds a difference (or git fails).
+    if _repo.git_output(folder, "diff", "--quiet", sha, head, "--", *APP_PATHS) is None:
+        return f"old: the app changed after its video ({sha[:12]}). {RECORD_AGAIN}."
+    return None
+
+
+def video_refusal(folder, head):
+    """Return why the QA videos of this branch do not allow `done`, or None when they do."""
+    branch = _repo.git_output(folder, "rev-parse", "--abbrev-ref", "HEAD")
+    path = _repo.git_path_of(folder, QA_RECORD_NAME)
+    if branch is None or path is None:
+        return "could not read the git state of this folder"
+    try:
+        flows = read_qa_flows(path, branch)
+        problems = []
+        for flow_id, flow in sorted(flows.items()):
+            problem = flow_problem(folder, head, flow_id, flow)
+            if problem:
+                problems.append(f"\n  {flow_id}: {problem}")
+    except Exception as error:  # any doubt is a refusal
+        return (
+            f"the QA record cannot be read ({type(error).__name__}): {path}\n"
+            "Remove that file, record the flows of this branch again with the yahpaz-qa skill, "
+            "then run done again."
+        )
+    if not flows:
+        return (
+            f"no QA video is recorded for branch {branch}. Record the flows with the yahpaz-qa "
+            "skill, have a different agent check them, then run done again.\n" + NO_VIDEO_RULE
+        )
+    if problems:
+        return (
+            f"the QA videos of branch {branch} are not ready:"
+            + "".join(problems)
+            + "\nThen run done again.\n"
+            + NO_VIDEO_RULE
+        )
+    return None
+
+
+def record_review(folder, outcome_text, no_video_text):
     """Write the review record of this task folder. Return the exit code."""
     if _repo.is_main_checkout(folder):
         return fail("record the review in the task folder, or pass --repo <task folder>")
     outcome = " ".join(outcome_text.split())
     if len(outcome) < 10:
         return fail("done needs a real one-line outcome (10 characters or more)")
+    no_video = None if no_video_text is None else " ".join(no_video_text.split())
+    if no_video is not None and len(no_video) < 10:
+        return fail("--no-video needs a real reason (10 characters or more). " + NO_VIDEO_RULE)
     head = _repo.git_output(folder, "rev-parse", "HEAD")
     dirty = _repo.git_output(folder, "status", "--porcelain", "--untracked-files=no")
     path = _repo.git_path_of(folder, RECORD_NAME)
@@ -278,17 +374,25 @@ def record_review(folder, outcome_text):
         return fail("could not read the git state of this folder")
     if dirty:
         return fail("commit your changes first: the review must cover what will be pushed")
+    if no_video is None:
+        refusal = video_refusal(folder, head)
+        if refusal:
+            return fail(refusal)
     record = {
         "sha": head,
         # timezone.utc, not datetime.UTC: the hook must run on a python3 older than 3.11.
         "reviewed_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),  # noqa: UP017
         "outcome": outcome,
     }
+    if no_video is not None:
+        record["no_video"] = no_video
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w") as f:
         json.dump(record, f, indent=1)
         f.write("\n")
     print("recorded " + head[:12])
+    if no_video is not None:
+        print("recorded without QA videos. " + NO_VIDEO_RULE)
     return 0
 
 
@@ -320,7 +424,7 @@ def command(argv):
     if not _repo.is_yahpaz_repo(folder):
         return fail("not an op-yh-26 folder")
     if args.cmd == "done":
-        return record_review(folder, args.outcome)
+        return record_review(folder, args.outcome, args.no_video)
     if args.cmd == "status":
         return show_record(folder)
     return clear_record(folder)
