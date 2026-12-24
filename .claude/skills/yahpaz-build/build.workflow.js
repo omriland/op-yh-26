@@ -1,7 +1,7 @@
 export const meta = {
   name: 'yahpaz-build',
   description:
-    'Build an approved Yahpaz plan, one pull request at a time: tests first, approval, build, verify and fix, review',
+    'Build an approved Yahpaz plan, one pull request at a time: tests first, approval, build, verify and fix, QA videos, review',
   whenToUse: 'After the person approved a yahpaz-plan plan',
   phases: [
     {
@@ -11,13 +11,15 @@ export const meta = {
     { title: 'Test approval', detail: 'a different agent approves the tests, or sends them back' },
     { title: 'Build', detail: 'one agent per task, in waves by dependency' },
     { title: 'Verify', detail: 'run every check, fix, run again' },
-    { title: 'Review', detail: 'code review, Codex when approved, Fable when the risk is high' },
     { title: 'Commit', detail: 'commit the files of the pull request' },
+    { title: 'QA', detail: 'record one video per flow, a different agent checks it, fix' },
+    { title: 'Review', detail: 'code review, Codex when approved, Fable when the risk is high' },
   ],
 }
 
 const MAX_TEST_ROUNDS = 3
 const MAX_VERIFY_ROUNDS = 3
+const MAX_QA_ROUNDS = 3
 const MODEL = {
   plan: 'opus',
   approve: 'opus',
@@ -28,7 +30,8 @@ const MODEL = {
 }
 const CODEX_MODEL = 'gpt-6-sol'
 const MAIN_BASE = 'origin/infra/bootstrap'
-const STAGES = ['tests', 'build', 'verify', 'review']
+const STAGES = ['tests', 'build', 'verify', 'qa', 'review']
+const FLOW_ID = /\bQ\d+\b/
 
 const TESTS_WRITTEN_SCHEMA = {
   type: 'object',
@@ -53,6 +56,12 @@ const TEST_HASHES_SCHEMA = {
   type: 'object',
   properties: { hashes: { type: 'array', items: { type: 'string' } } },
   required: ['hashes'],
+}
+
+const HEAD_SCHEMA = {
+  type: 'object',
+  properties: { sha: { type: 'string' } },
+  required: ['sha'],
 }
 
 const BRANCH_SCHEMA = {
@@ -140,8 +149,35 @@ const COMMIT_SCHEMA = {
     committed: { type: 'boolean' },
     sha: { type: 'string' },
     reason: { type: 'string' },
+    nothingToCommit: { type: 'boolean' },
   },
   required: ['committed', 'sha', 'reason'],
+}
+
+const QA_RECORDING_SCHEMA = {
+  type: 'object',
+  properties: { blocked: { type: 'boolean' }, reason: { type: 'string' } },
+  required: ['blocked', 'reason'],
+}
+
+const QA_CHECK_SCHEMA = {
+  type: 'object',
+  properties: {
+    flows: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          status: { type: 'string' },
+          reason: { type: 'string' },
+          video: { type: 'string' },
+        },
+        required: ['id', 'status', 'reason', 'video'],
+      },
+    },
+  },
+  required: ['flows'],
 }
 
 // The branches of this run: the task branch and the branch of the last pull request.
@@ -153,6 +189,7 @@ function rulesFor() {
     `Task folder: ${folder}`,
     `Start each command with \`cd ${folder} &&\`. Edit only inside that task folder.`,
     'Never touch the main folder ../op-yh-26. Never push. Never stash. Never use --no-verify.',
+    'Never commit unless your instructions below ask for a commit: the script has its own commit step.',
     `Plan: ${args.planDoc}. Task: ${args.taskSlug}. Session id (for reports only): ${args.sessionId}.`,
     'You are a sub-agent of an approved build. The start question, the plan question and the Codex question were already answered by the person: do not ask them and do not start replies with a name.',
     'If the plan gate blocks an edit, stop and report it. Never run plan_gate.py yourself.',
@@ -191,11 +228,30 @@ function normalizeTasks(pr) {
 }
 
 function stageProblem(pr) {
+  if (pr.startAt === 'review' && Array.isArray(pr.qaFlows) && pr.qaFlows.length > 0) {
+    return `${pr.id} has QA flows, so start it at qa, not review: qa goes on to the review`
+  }
   if (pr.startAt && pr.startAt !== 'tests') {
     const hasTestFiles = Array.isArray(pr.testFiles) && pr.testFiles.length > 0
     return hasTestFiles ? null : `${pr.id} starts at ${pr.startAt}, so it needs testFiles`
   }
   return null
+}
+
+function flowIdOf(block) {
+  const found = typeof block === 'string' ? block.match(FLOW_ID) : null
+  return found ? found[0] : null
+}
+
+function qaFlowsProblem(pr) {
+  if (!Array.isArray(pr.qaFlows)) {
+    return `${pr.id}: qaFlows must be a list, empty when nothing has a UI component`
+  }
+  const ids = pr.qaFlows.map(flowIdOf)
+  if (ids.includes(null)) {
+    return `${pr.id}: every qaFlows entry is a flow block with its Q id`
+  }
+  return new Set(ids).size === ids.length ? null : `${pr.id}: two qaFlows share an id`
 }
 
 function prProblem(pr) {
@@ -217,7 +273,14 @@ function prProblem(pr) {
   } catch (error) {
     return `${pr.id}: ${error.message}`
   }
-  return stageProblem(pr)
+  return stageProblem(pr) || qaFlowsProblem(pr)
+}
+
+// Videos are kept per task under the flow id, so a second pull request would write over them.
+function sharedFlowProblem(prs) {
+  const ids = prs.flatMap((pr) => pr.qaFlows.map(flowIdOf))
+  const shared = ids.find((id, index) => ids.indexOf(id) !== index)
+  return shared ? `${shared} is in two pull requests: each Q id belongs to one` : null
 }
 
 function argsProblem() {
@@ -236,7 +299,7 @@ function argsProblem() {
       return problem
     }
   }
-  return null
+  return sharedFlowProblem(args.prs)
 }
 
 function shouldRun(pr, stage) {
@@ -261,11 +324,11 @@ function stackedBranchName(pr, base) {
   return `${taskBranch}-${pr.id.toLowerCase()}`
 }
 
-function branchPrompt(wanted) {
+function branchPrompt(wanted, base) {
   if (!wanted) {
     return 'Run `git branch --show-current` and return it. Do not switch.'
   }
-  return `Run \`git branch --show-current\`. If it is already ${wanted}, change nothing. If the branch ${wanted} exists, run \`git switch ${wanted}\`. Otherwise run \`git switch -c ${wanted}\`. Return ${wanted}.`
+  return `Run \`git branch --show-current\`. If it is already ${wanted}, change nothing. If the branch ${wanted} exists, run \`git switch ${wanted}\`. Otherwise run \`git switch -c ${wanted} ${base}\`. Never reset or recreate an existing branch. Return ${wanted}.`
 }
 
 async function prepareBranch(work) {
@@ -276,7 +339,7 @@ async function prepareBranch(work) {
     'branch',
     model,
     'Tests first',
-    branchPrompt(wanted),
+    branchPrompt(wanted, work.base),
     BRANCH_SCHEMA
   )
   if (!result) {
@@ -472,13 +535,16 @@ async function verifyRound(pr, stage, round, testHashes) {
   }
 }
 
-function fixFailures(pr, stage, round, failures) {
+function fixFailures(pr, stage, round, failures, note) {
   const lines = failures.map((failure) => `${failure.check}: ${failure.detail}`)
   const prompt = [
     'Fix the code so these checks pass. Do not change the approved tests.',
     `Failures:\n- ${lines.join('\n- ')}`,
+    note,
     `Pull request block:\n${pr.block}`,
-  ].join('\n\n')
+  ]
+    .filter(Boolean)
+    .join('\n\n')
   return askAgent(pr, `fix ${stage} ${round}`, MODEL.build, 'Verify', prompt, TASK_DONE_SCHEMA)
 }
 
@@ -509,12 +575,16 @@ function commitWork(pr, what) {
     `Message: a plain first sentence that says what changed and why, as the history does (see \`git log --oneline -5\`), a short plain body, then a blank line and exactly:\n${args.commitTrailer}`,
     'Never use --no-verify.',
     'After the commit run `git status --porcelain` and confirm no file of this pull request is left. Return committed true with the new sha, or committed false with the reason.',
+    'When no file of this pull request had changed at all, return committed false and nothingToCommit true.',
   ].join('\n')
   return askAgent(pr, `commit ${what}`, MODEL.build, 'Commit', prompt, COMMIT_SCHEMA)
 }
 
-async function commitOrStop(pr, result, what, stoppedAt) {
+async function commitOrStop(pr, result, what, stoppedAt, mayBeEmpty) {
   const commit = await commitWork(pr, what)
+  if (mayBeEmpty && commit && commit.nothingToCommit) {
+    return true
+  }
   if (!commit || !commit.committed) {
     const reason = commit ? commit.reason : 'the commit agent stopped'
     return stopPr(result, stoppedAt, `commit failed: ${reason}`)
@@ -523,7 +593,143 @@ async function commitOrStop(pr, result, what, stoppedAt) {
   return true
 }
 
-// Step g: reviews.
+async function verifyAndCommitFix(pr, result, testHashes, stage, what) {
+  const verified = await verifyAndFix(pr, stage, testHashes)
+  result.checks = verified
+  result.notes = verified.notes
+  if (!verified.passed) {
+    return stopPr(result, 'Verify', `after ${what}: ${failuresText(verified)}`)
+  }
+  return commitOrStop(pr, result, what, 'Commit', true)
+}
+
+// Step g: QA videos. The flow files are kept per task, so only this pull request's ids run.
+function qaFlowIds(pr) {
+  return pr.qaFlows.map(flowIdOf)
+}
+
+function qaFolder() {
+  return `~/.local/state/yahpaz-harness/qa/${args.taskSlug}`
+}
+
+function recordFlows(pr, round, mayEditFlows, failures) {
+  const ids = qaFlowIds(pr).join(' ')
+  const writing = mayEditFlows
+    ? `First write one flow file per block below, ${qaFolder()}/flows/<id>.mjs, as sections 1 and 2 of .claude/skills/yahpaz-qa/SKILL.md say. This is the one place outside the task folder you may write. Keep a file that already matches its block. Never weaken \`check\` and never change the expected result.`
+    : 'Do not write or change any flow file.'
+  const repair =
+    failures.length > 0
+      ? `The last round failed. Where the flow script itself was wrong, repair it:\n${qaFailureLines(failures)}`
+      : ''
+  const prompt = [
+    writing,
+    `Then run \`node .claude/skills/yahpaz-qa/record.mjs run ${ids}\` with exactly these ids: flow files of other pull requests must not run. Use the longest Bash timeout (600000 ms); if that is not enough, run it in the background and wait for it.`,
+    'Change no product code and do not run `confirm`. Exit 0 or 1 means it recorded: return blocked false. Exit 2, or anything else that kept it from recording, is blocked true with the reason.',
+    repair,
+    `Flow blocks:\n${pr.qaFlows.join('\n\n')}`,
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+  return askAgent(pr, `record flows ${round}`, MODEL.build, 'QA', prompt, QA_RECORDING_SCHEMA)
+}
+
+function checkFlows(pr, round) {
+  const prompt = [
+    'You are a different agent from the one that wrote and recorded the flows. Follow section 3 of .claude/skills/yahpaz-qa/SKILL.md for these flows only: ' +
+      `${qaFlowIds(pr).join(', ')}.`,
+    `Flow files: ${qaFolder()}/flows/. Frames: ${qaFolder()}/frames/<id>/.`,
+    'For each flow with status recorded, look at every frame, read `check`, and run `record.mjs confirm` with --seen or --reject. Change no file yourself.',
+    'Then run `node .claude/skills/yahpaz-qa/record.mjs status` and return every one of these flows as {id, status, reason, video}, as it says. A flow it marks "(older commit)" or does not list is status failed.',
+    `Approved flow blocks:\n${pr.qaFlows.join('\n\n')}`,
+  ].join('\n\n')
+  return askAgent(pr, `check flows ${round}`, MODEL.build, 'QA', prompt, QA_CHECK_SCHEMA)
+}
+
+function checkedFlow(id, checked) {
+  const found = checked.find((flow) => flow.id === id)
+  return found || { id: id, status: 'failed', reason: 'the checker did not report it', video: '' }
+}
+
+// One round: record every flow of the pull request, then check it.
+async function recordAndCheck(pr, result, mayEditFlows, failures) {
+  phase('QA')
+  const round = result.qa.rounds + 1
+  result.qa.rounds = round
+  result.qa.flows = []
+  const recording = await recordFlows(pr, round, mayEditFlows, failures)
+  if (!recording || recording.blocked) {
+    const reason = recording ? recording.reason : 'the recording agent stopped'
+    return { blocked: `could not record: ${reason}`, failures: [] }
+  }
+  const check = await checkFlows(pr, round)
+  if (!check) {
+    return { blocked: 'the checking agent stopped', failures: [] }
+  }
+  result.qa.flows = qaFlowIds(pr).map((id) => checkedFlow(id, check.flows))
+  const failed = result.qa.flows.filter((flow) => flow.status !== 'passed')
+  return { blocked: null, failures: failed }
+}
+
+function qaFailureLines(failures) {
+  return failures.map((flow) => `- ${flow.id} ${flow.status}: ${flow.reason}`).join('\n')
+}
+
+function fixQaFailures(pr, round, failures) {
+  const checks = failures.map((flow) => ({
+    check: `QA flow ${flow.id}`,
+    detail: `${flow.status}: ${flow.reason}`,
+  }))
+  const note = [
+    `These failures come from QA videos. Flow files: ${qaFolder()}/flows/. Frames: ${qaFolder()}/frames/<id>/. Never edit a flow file: the recording agent does. When the app is right and the flow script is wrong, change no code.`,
+    `Flow blocks:\n${pr.qaFlows.join('\n\n')}`,
+  ].join('\n\n')
+  return fixFailures(pr, 'flows', round, checks, note)
+}
+
+async function qaStage(pr, result) {
+  if (!shouldRun(pr, 'qa') || pr.qaFlows.length === 0) {
+    return true
+  }
+  let failures = []
+  for (let round = 1; round <= MAX_QA_ROUNDS; round++) {
+    const outcome = await recordAndCheck(pr, result, true, failures)
+    if (outcome.blocked) {
+      return stopPr(result, 'QA', outcome.blocked)
+    }
+    failures = outcome.failures
+    if (failures.length === 0) {
+      return true
+    }
+    log(`${pr.id}: QA round ${round} failed:\n${qaFailureLines(failures)}`)
+    if (round < MAX_QA_ROUNDS) {
+      await fixQaFailures(pr, round, failures)
+      const what = `the QA fixes of round ${round}`
+      if (!(await verifyAndCommitFix(pr, result, result.testHashes, `qa ${round}`, what))) {
+        return false
+      }
+    }
+  }
+  const lines = qaFailureLines(failures)
+  return stopPr(result, 'QA', `still failing after ${MAX_QA_ROUNDS} rounds:\n${lines}`)
+}
+
+// No fixing here: a fix at this point would not be reviewed.
+async function qaAfterReview(pr, result) {
+  if (pr.qaFlows.length === 0) {
+    return true
+  }
+  const outcome = await recordAndCheck(pr, result, false, [])
+  if (outcome.blocked) {
+    return stopPr(result, 'QA', `after the review fixes: ${outcome.blocked}`)
+  }
+  if (outcome.failures.length > 0) {
+    const lines = qaFailureLines(outcome.failures)
+    return stopPr(result, 'QA', `after the review fixes:\n${lines}`)
+  }
+  return true
+}
+
+// Step h: reviews.
 function effortFor(pr) {
   return pr.risk === 'high' ? 'xhigh' : 'high'
 }
@@ -602,13 +808,33 @@ function allFindings(reviewed) {
   return lists.flat()
 }
 
-// Step h: fix findings.
+// Step i: fix findings.
+// Only a pull request with videos needs HEAD: a moved HEAD means they show old code.
+async function readHead(pr, when) {
+  if (pr.qaFlows.length === 0) {
+    return null
+  }
+  const prompt = 'Run `git rev-parse HEAD` and return the full sha. Change nothing.'
+  const head = await askAgent(pr, `head ${when}`, MODEL.lookup, 'Review', prompt, HEAD_SCHEMA)
+  return head ? head.sha : null
+}
+
+// An unknown HEAD counts as neither, so it never passes a check.
+function headMoved(before, after) {
+  return Boolean(before && after) && before !== after
+}
+
+function headStayed(before, after) {
+  return Boolean(before) && before === after
+}
+
 function fixFindings(pr, findings) {
   const lines = findings.map(
     (finding) => `${finding.file}:${finding.line || '?'} [${finding.severity}] ${finding.summary}`
   )
   const prompt = [
     'Fix every finding that is real. You may reject a finding with a reason; say which and why. Do not change the approved tests: if a finding says a test is wrong, reject it and say so.',
+    'Return fixed, the number of findings you fixed, and rejected, one entry per rejected finding with its reason.',
     `Findings:\n- ${lines.join('\n- ')}`,
   ].join('\n\n')
   return askAgent(pr, 'fix findings', MODEL.build, 'Review', prompt, FIX_RESULT_SCHEMA)
@@ -628,20 +854,32 @@ async function confirmFable(pr, result) {
   return stopPr(result, 'Review', 'the final review did not approve after the fixes')
 }
 
-async function applyFixes(pr, result, findings, testHashes) {
-  const fixes = await fixFindings(pr, findings)
-  result.findings.fixed = fixes ? fixes.fixed : 0
-  result.findings.rejected = fixes ? fixes.rejected : []
-  const verified = await verifyAndFix(pr, 'review', testHashes)
-  result.checks = verified
-  result.notes = verified.notes
-  if (!verified.passed) {
-    return stopPr(result, 'Verify', `after the review fixes: ${failuresText(verified)}`)
-  }
-  return commitOrStop(pr, result, 'the review fixes', 'Review')
+function allRejected(fixes, findings) {
+  const reasons = fixes.rejected.filter((reason) => reason.trim())
+  return fixes.fixed === 0 && reasons.length >= findings.length
 }
 
-async function reviewAndFix(pr, result, testHashes) {
+async function applyFixes(pr, result, findings, testHashes, headBefore) {
+  const fixes = await fixFindings(pr, findings)
+  if (!fixes) {
+    return stopPr(result, 'Review', 'the fix agent stopped, so the findings are still open')
+  }
+  result.findings.fixed = fixes.fixed
+  result.findings.rejected = fixes.rejected
+  const committedByFixer = headMoved(headBefore, await readHead(pr, 'after fixes'))
+  const commitsBefore = result.commits.length
+  if (!(await verifyAndCommitFix(pr, result, testHashes, 'review', 'the review fixes'))) {
+    return false
+  }
+  const changed = committedByFixer || result.commits.length > commitsBefore
+  if (changed || allRejected(fixes, findings)) {
+    return true
+  }
+  const counts = `${fixes.fixed} fixed, ${fixes.rejected.length} of ${findings.length} rejected`
+  return stopPr(result, 'Review', `the review fixes changed no code, yet findings are open: ${counts}`)
+}
+
+async function reviewAndFix(pr, result, testHashes, headBefore) {
   const reviewed = await runReviews(pr)
   if (!reviewed.code) {
     return stopPr(result, 'Review', 'the code review did not run')
@@ -656,13 +894,14 @@ async function reviewAndFix(pr, result, testHashes) {
     result.fable = pr.risk === 'high' ? 'approved' : 'not needed'
     return true
   }
-  if (findings.length > 0 && !(await applyFixes(pr, result, findings, testHashes))) {
+  const hasFindings = findings.length > 0
+  if (hasFindings && !(await applyFixes(pr, result, findings, testHashes, headBefore))) {
     return false
   }
   return confirmFable(pr, result)
 }
 
-// Step i: result per pull request.
+// Step j: result per pull request.
 function stopPr(result, stoppedAt, reason) {
   result.ready = false
   result.stoppedAt = stoppedAt
@@ -682,6 +921,7 @@ function newResult(pr) {
     testsApproved: false,
     testFiles: [],
     testHashes: [],
+    qa: { rounds: 0, flows: [] },
     findings: { fixed: 0, rejected: [] },
     codex: 'skipped',
     fable: pr.risk === 'high' ? 'not approved' : 'not needed',
@@ -728,7 +968,9 @@ async function verifyStage(pr, result) {
     return stopPr(result, 'Verify', failuresText(verified))
   }
   phase('Commit')
-  return commitOrStop(pr, result, 'the pull request work', 'Commit')
+  // A pull request restarted here may be committed already.
+  const mayBeEmpty = pr.startAt === 'verify'
+  return commitOrStop(pr, result, 'the pull request work', 'Commit', mayBeEmpty)
 }
 
 async function runPr(pr) {
@@ -739,13 +981,18 @@ async function runPr(pr) {
     stopPr(result, 'Tests first', 'could not prepare the branch')
     return result
   }
-  const stages = [testsStage, buildStage, verifyStage]
+  const stages = [testsStage, buildStage, verifyStage, qaStage]
   for (const stage of stages) {
     if (!(await stage(work, result))) {
       return result
     }
   }
-  result.ready = await reviewAndFix(work, result, result.testHashes)
+  const headBefore = await readHead(work, 'before review')
+  if (!(await reviewAndFix(work, result, result.testHashes, headBefore))) {
+    return result
+  }
+  const videosCurrent = headStayed(headBefore, await readHead(work, 'after review'))
+  result.ready = videosCurrent || (await qaAfterReview(work, result))
   return result
 }
 

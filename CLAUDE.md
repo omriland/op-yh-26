@@ -106,9 +106,11 @@ You run these; the person never does.
   is http://localhost:5175. The Google Maps key allows port 5175 only, so maps and address
   search do not load on a task's link; check those after the merge, or on 5175 when the
   person asks.
-- All tasks use the one real Supabase project (`rtvizpsfvtjowbimugns`); there is no local
-  database. Reading is fine. Writing test data, applying a migration or deploying an edge
-  function by hand changes production: ask the person first.
+- All task links use the one real Supabase project (`rtvizpsfvtjowbimugns`). Reading is
+  fine. Writing test data there, applying a migration or deploying an edge function by hand
+  changes production: ask the person first. The only local database is the private copy with
+  made-up data that `yahpaz-qa` records on.
+- Every change with a UI component ends with the `yahpaz-qa` skill, with or without a plan.
 - Before saying work is finished, run the tests, lint and build in the task folder and report
   the result in plain words.
 
@@ -139,6 +141,7 @@ You run these; the person never does.
   diagrams) and wait for a yes. The build is `yahpaz-build`.
 - `yahpaz-build`: builds an approved plan with a Workflow (tests first, build, verify and
   fix, review), one pull request block at a time.
+- `yahpaz-qa`: record a video of each changed flow on the private copy and send one link.
 - `ship`: only when the person asks for it. Commits, reviews and opens a pull request; merges
   it only on the person's yes, then removes the task folder.
 
@@ -158,7 +161,9 @@ You run these; the person never does.
   `git worktree add/list/prune/remove` are allowed there.
 - **Review gate** stops a pull request from being opened until you have run the `code-review`
   skill on the latest commit of the task folder, fixed what it found and recorded the outcome
-  (the `ship` skill does this). It is per task folder, and never from the main folder.
+  (the `ship` skill does this). Recording also needs passing, current videos, or
+  `--no-video "<reason>"`: only for no UI component, or when the person clearly says to skip.
+  It is per task folder, and never from the main folder.
 - **Lint on edit** lints each edited file with oxlint (and the harness's Python with ruff)
   right after you edit it, fixing what it can. It stops only on errors, like `npm run lint`
   (the project has about 200 old warnings). When it reports problems, fix them before doing
