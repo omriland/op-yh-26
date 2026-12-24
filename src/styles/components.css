@@ -8843,14 +8843,23 @@ html[data-keyboard-open] .event-form__footer {
   min-height: 720px;
 }
 
-/* Phones: the app bar and tab bar step aside and the map fills the shell body. The bars for
-   support, "view as" and notices stay on screen above it, with their stop buttons. */
-.shell:has(.user-map--fullscreen) :is(.appbar, .tabbar) {
+/* Phones: the navigation steps aside and the map fills the shell body. The bars for support
+   and "view as" stay on screen above it, with their stop buttons. */
+.shell:has(.user-map--fullscreen) {
+  padding-block-start: env(safe-area-inset-top, 0px);
+}
+
+.shell:has(.user-map--fullscreen) :is(.appbar, .tabbar, .on-shift-bar, .feedback-fab) {
   display: none;
 }
 
 .shell__body:has(.user-map--fullscreen) {
   position: relative;
+}
+
+/* What the map covers is out of reach for the keyboard and screen readers too. */
+.shell__body:has(.user-map--fullscreen) :is(.sidebar, .shell__main) {
+  visibility: hidden;
 }
 
 .user-map--fullscreen {
@@ -8860,19 +8869,11 @@ html[data-keyboard-open] .event-form__footer {
   min-height: 0;
   border: 0;
   border-radius: 0;
+  visibility: visible;
 }
 
 .user-map--fullscreen .user-map__canvas {
   min-height: 0;
-}
-
-.user-map--fullscreen .user-map__layers,
-.user-map--fullscreen .user-map-legend {
-  top: calc(var(--space-4) + env(safe-area-inset-top, 0px));
-}
-
-.user-map--fullscreen .user-map__fullscreen-btn {
-  top: calc(var(--space-4) + 44px + var(--space-2) + env(safe-area-inset-top, 0px));
 }
 
 .user-map--fullscreen .user-map__layers,
