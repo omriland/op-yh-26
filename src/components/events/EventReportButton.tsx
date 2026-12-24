@@ -1,7 +1,11 @@
 import { useState } from 'react'
 import { FileDown } from 'lucide-react'
 import { useAuth } from '../../lib/auth'
-import { downloadEventReport, EVENT_REPORT_FAILED } from '../../lib/eventReport/eventReportDownload'
+import {
+  downloadEventReport,
+  EVENT_REPORT_FAILED,
+  EVENT_REPORT_REPLACED_LETTERS,
+} from '../../lib/eventReport/eventReportDownload'
 import { canExportEventReport } from '../../lib/eventReport/eventReportModel'
 import { Button } from '../ui/Button'
 import { useToast } from '../ui/Toast'
@@ -21,8 +25,9 @@ export function EventReportButton({ eventId, hasUnsavedChanges = false }: EventR
   async function download() {
     setPreparing(true)
     try {
-      await downloadEventReport(eventId, profile?.full_name ?? '')
+      const { replacedLetters } = await downloadEventReport(eventId, profile?.full_name ?? '')
       show(hasUnsavedChanges ? 'הדוח הורד ללא השינויים שלא נשמרו' : 'הדוח הורד', 'done')
+      if (replacedLetters) show(EVENT_REPORT_REPLACED_LETTERS, 'alert')
     } catch {
       show(EVENT_REPORT_FAILED, 'alert')
     } finally {

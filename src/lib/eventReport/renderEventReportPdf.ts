@@ -2,7 +2,8 @@ import type { PDFImage } from 'pdf-lib'
 import type { EventReport, ReportEntry, ReportPhoto, ReportRow, ReportSection } from './eventReportModel'
 import { CONTENT, INK, PAGE, ReportCanvas, mm, type FontFiles, type TextStyle } from './reportCanvas'
 
-export type EventReportAssets = { fonts: FontFiles; logoSvg: string }
+export type EventReportAssets = { fonts: FontFiles; logoSvg: string; unitLogoPng: Uint8Array | ArrayBuffer }
+export type RenderedEventReport = { pdf: Uint8Array; replacedLetters: boolean }
 
 type SectionOf<K extends ReportSection['kind']> = Extract<ReportSection, { kind: K }>
 
@@ -40,6 +41,7 @@ const LEADER_MIN_WIDTH = mm(9)
 const ENTRY_LABEL_WIDTH = mm(30)
 const ENTRY_ROW_GAP = mm(0.8)
 const ENTRY_GAP = mm(3.5)
+const ISSUE_DETAILS_WIDTH = mm(58)
 const PHOTO_COLUMN_GAP = mm(6)
 const PHOTO_ROW_GAP = mm(6)
 const PHOTO_WIDTH = (CONTENT.width - PHOTO_COLUMN_GAP) / 2
@@ -49,10 +51,10 @@ const PHOTO_CAPTION_GAP = mm(1.5)
 export async function renderEventReportPdf(
   report: EventReport,
   assets: EventReportAssets,
-): Promise<Uint8Array> {
+): Promise<RenderedEventReport> {
   const canvas = await ReportCanvas.create(assets.fonts)
   canvas.setMetadata(report.title, BRAND_NAME)
-  drawLetterhead(canvas, report, assets.logoSvg)
+  drawLetterhead(canvas, assets.logoSvg, await canvas.embedPng(assets.unitLogoPng))
   drawTitle(canvas, report)
   for (const section of report.sections) {
     drawSection(canvas, section)
@@ -60,10 +62,11 @@ export async function renderEventReportPdf(
   }
   if (report.photos.length > 0) await drawPhotoPages(canvas, report.photos)
   drawFooters(canvas, report.title)
-  return canvas.save()
+  return { pdf: await canvas.save(), replacedLetters: canvas.replacedLetters }
 }
 
-function drawLetterhead(canvas: ReportCanvas, report: EventReport, logoSvg: string): void {
+/** The platform's logo and name open the line, the unit's own logo closes it. */
+function drawLetterhead(canvas: ReportCanvas, logoSvg: string, unitLogo: PDFImage): void {
   const top = canvas.cursor
   const logoSize = mm(19)
   canvas.svg(logoSvg, { top, right: CONTENT.start, size: logoSize, color: INK.navy })
@@ -71,27 +74,33 @@ function drawLetterhead(canvas: ReportCanvas, report: EventReport, logoSvg: stri
   canvas.text(BRAND_NAME, { ...STYLE.brand, x: nameStart, baseline: top + mm(9.5) })
   canvas.text(UNIT_NAME, { ...STYLE.unit, x: nameStart, baseline: top + mm(15.5) })
 
+  const unitLogoSize = unitLogo.scaleToFit(CONTENT.width / 3, logoSize)
+  canvas.picture(unitLogo, { x: CONTENT.end, top, ...unitLogoSize })
+
+  canvas.cursor = top + logoSize + mm(5)
+  drawFullRule(canvas, 1.6, INK.navy)
+}
+
+function drawIssueDetails(canvas: ReportCanvas, report: EventReport, top: number): void {
   const issueRows = [
     { label: 'תאריך הפקה', value: report.issuedAt },
     { label: 'הופק על ידי', value: report.issuedBy },
   ]
   const valueWidth = Math.max(...issueRows.map(({ value }) => canvas.measure(value, STYLE.metaValue)))
   issueRows.forEach(({ label, value }, index) => {
-    const baseline = top + mm(8 + index * 5)
+    const baseline = top + index * mm(5)
     const valueStart = CONTENT.end + valueWidth
     canvas.text(value, { ...STYLE.metaValue, x: valueStart, baseline })
-    canvas.text(label, { ...STYLE.metaLabel, x: valueStart + mm(4) + mm(16), baseline })
+    canvas.text(label, { ...STYLE.metaLabel, x: valueStart + mm(20), baseline })
   })
-
-  canvas.cursor = top + logoSize + mm(5)
-  drawFullRule(canvas, 1.6, INK.navy)
 }
 
 function drawTitle(canvas: ReportCanvas, report: EventReport): void {
   canvas.cursor += mm(5.5)
   canvas.text(report.title, { ...STYLE.title, x: CONTENT.start, baseline: canvas.cursor + 19 })
+  drawIssueDetails(canvas, report, canvas.cursor + 19)
   canvas.cursor += 28
-  drawLines(canvas, canvas.wrap(report.subtitle, CONTENT.width, STYLE.subtitle), STYLE.subtitle, CONTENT.start)
+  drawLines(canvas, canvas.wrap(report.subtitle, CONTENT.width - ISSUE_DETAILS_WIDTH, STYLE.subtitle), STYLE.subtitle, CONTENT.start)
   canvas.cursor += mm(4.5)
 }
 
@@ -119,20 +128,25 @@ function drawHeading(canvas: ReportCanvas, heading: string, following: number): 
 
 function drawLedger(canvas: ReportCanvas, { heading, rows }: SectionOf<'ledger'>): void {
   const columnWidth = (CONTENT.width - LEDGER_COLUMN_GAP) / 2
-  drawHeading(canvas, heading, LINE_HEIGHT)
-  for (let index = 0; index < rows.length; index += 2) {
-    const cells = rows.slice(index, index + 2).map((row) => ({
-      row,
-      lines: canvas.wrap(row.value, ledgerValueWidth(canvas, row, columnWidth), STYLE.ledgerValue),
-    }))
-    const height = Math.max(...cells.map(({ lines }) => lines.length)) * LINE_HEIGHT + 2 * LEDGER_ROW_PADDING
+  const cells = rows.map((row) => ({
+    row,
+    lines: canvas.wrap(row.value, ledgerValueWidth(canvas, row, columnWidth), STYLE.ledgerValue),
+  }))
+  for (let index = 0; index < cells.length; index += 2) {
+    const pair = cells.slice(index, index + 2)
+    const height = rowHeight(pair.map(({ lines }) => lines), LEDGER_ROW_PADDING)
+    if (index === 0) drawHeading(canvas, heading, height)
     canvas.ensureSpace(height)
-    cells.forEach(({ row, lines }, column) => {
+    pair.forEach(({ row, lines }, column) => {
       const start = CONTENT.start - column * (columnWidth + LEDGER_COLUMN_GAP)
       drawLedgerCell(canvas, row.label, lines, start, start - columnWidth)
     })
     canvas.cursor += height
   }
+}
+
+function rowHeight(cells: string[][], padding: number): number {
+  return Math.max(...cells.map((lines) => lines.length)) * LINE_HEIGHT + 2 * padding
 }
 
 function ledgerValueWidth(canvas: ReportCanvas, row: ReportRow, columnWidth: number): number {
@@ -159,13 +173,16 @@ type TableColumn = SectionOf<'table'>['columns'][number] & { start: number; end:
 
 function drawTable(canvas: ReportCanvas, { heading, columns, rows, total }: SectionOf<'table'>): void {
   const placed = placeColumns(columns)
-  drawHeading(canvas, heading, TABLE_HEAD_HEIGHT + 2 * LINE_HEIGHT)
-  drawTableHead(canvas, placed)
-  for (const cells of rows) {
-    const wrapped = cells.map((cell, index) =>
+  const wrappedRows = rows.map((cells) =>
+    cells.map((cell, index) =>
       canvas.wrap(cell, placed[index].start - placed[index].end - 2 * CELL_PADDING.inline, STYLE.cell),
-    )
-    const height = Math.max(...wrapped.map((lines) => lines.length)) * LINE_HEIGHT + 2 * CELL_PADDING.block
+    ),
+  )
+  const firstRowHeight = wrappedRows.length > 0 ? rowHeight(wrappedRows[0], CELL_PADDING.block) : 0
+  drawHeading(canvas, heading, TABLE_HEAD_HEIGHT + firstRowHeight)
+  drawTableHead(canvas, placed)
+  for (const wrapped of wrappedRows) {
+    const height = rowHeight(wrapped, CELL_PADDING.block)
     if (canvas.ensureSpace(height)) drawTableHead(canvas, placed)
     wrapped.forEach((lines, index) => {
       lines.forEach((line, lineIndex) => {
@@ -304,7 +321,7 @@ function drawPhotoRow(canvas: ReportCanvas, photos: PlacedPhoto[]): void {
   canvas.ensureSpace(height)
   photos.forEach((photo, column) => {
     const start = CONTENT.start - column * (PHOTO_WIDTH + PHOTO_COLUMN_GAP)
-    canvas.photo(photo.image, {
+    canvas.picture(photo.image, {
       x: start - photo.width,
       top: canvas.cursor,
       width: photo.width,

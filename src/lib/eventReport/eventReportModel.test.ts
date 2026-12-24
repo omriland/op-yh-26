@@ -240,6 +240,11 @@ describe('regular event report', () => {
     expect(table.total).toEqual({ label: 'סה״כ ק״מ', value: '90' })
   })
 
+  it('marks a volunteer who finished after midnight', () => {
+    const late = responder({ ended_at: '2026-12-21T00:20:00' })
+    expect(section(report(eventDetail({ responders: [late] })), 'כוננים', 'table').rows[0][3]).toBe('00:20 (+1)')
+  })
+
   it('counts a zero, skips a missing value, and agrees with the event details', () => {
     const result = report(
       eventDetail({
@@ -424,7 +429,8 @@ describe('shift event report', () => {
   })
 
   it('shows the crew and their one shared report', () => {
-    const result = report(shiftEventDetail(), [{ quantity: 1, kind: { name: 'פרטי' } }])
+    const crew = [responder({ treated: [], treatment_detail: null, treatment_notes: ' ' })]
+    const result = report(shiftEventDetail({ responders: crew }), [{ quantity: 1, kind: { name: 'פרטי' } }])
     expect(section(result, 'צוות המשמרת', 'table').rows).toEqual([['כונן ראשון', '201']])
     expect(section(result, 'תיעוד הטיפול', 'entries').entries).toEqual([
       {
@@ -445,6 +451,21 @@ describe('shift event report', () => {
       }),
     )
     expect(section(result, 'רכבים שטופלו', 'table').rows.map((row) => row[0])).toEqual(['33-333-33', '11-111-11'])
+  })
+
+  it('keeps what a crew member wrote on their own row', () => {
+    const { entries } = section(report(shiftEventDetail()), 'תיעוד הטיפול', 'entries')
+    expect(entries).toHaveLength(2)
+    expect(entries[1]).toEqual({
+      title: 'כונן ראשון',
+      caption: 'או״ק 201',
+      rows: [
+        { label: 'אמצעים', value: 'כן' },
+        { label: 'רכבים שטופלו', value: 'פרטי × 2' },
+        { label: 'פירוט הטיפול', value: 'פינוי לשול' },
+        { label: 'הערות לטיפול', value: '—' },
+      ],
+    })
   })
 
   it('follows summer time', () => {

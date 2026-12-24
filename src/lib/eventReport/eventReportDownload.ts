@@ -6,6 +6,8 @@ import { buildEventReport, eventReportFileName, type EventReportPhoto } from './
 import type { EventReportAssets } from './renderEventReportPdf'
 
 export const EVENT_REPORT_FAILED = 'הפקת הדוח נכשלה. בדקו את החיבור ונסו שוב.'
+export const EVENT_REPORT_REPLACED_LETTERS =
+  'חלק מהטקסט כתוב בשפה שהדוח לא תומך בה, והאותיות הוחלפו בסימני שאלה.'
 
 /** Enough for a sharp half-page print, without a file too big to send. */
 const PHOTO_LONG_EDGE = 1200
@@ -24,8 +26,12 @@ type PhotoRow = {
 /**
  * Builds the report from what is saved now and downloads it. Throws when any part fails
  * to load: an official record must not leave out a photo without saying so.
+ * Tells whether letters the fonts lack were printed as question marks.
  */
-export async function downloadEventReport(eventId: string, issuedBy: string): Promise<void> {
+export async function downloadEventReport(
+  eventId: string,
+  issuedBy: string,
+): Promise<{ replacedLetters: boolean }> {
   const [event, sharedTreated, photos, assets, { renderEventReportPdf }] = await Promise.all([
     fetchEventDetail(eventId),
     fetchSharedTreated(eventId),
@@ -36,7 +42,9 @@ export async function downloadEventReport(eventId: string, issuedBy: string): Pr
   ])
   if (!event) throw new Error('Event not found')
   const report = buildEventReport({ event, sharedTreated, photos, issuedBy, issuedAt: new Date() })
-  saveFile(await renderEventReportPdf(report, assets), eventReportFileName(event))
+  const { pdf, replacedLetters } = await renderEventReportPdf(report, assets)
+  saveFile(pdf, eventReportFileName(event))
+  return { replacedLetters }
 }
 
 async function fetchSharedTreated(eventId: string): Promise<EventResponderDetail['treated']> {
@@ -96,17 +104,19 @@ async function printableJpeg(picture: Blob): Promise<Uint8Array> {
 }
 
 async function fetchReportAssets(): Promise<EventReportAssets> {
-  const [regular, medium, semibold, bold, brand, logo] = await Promise.all([
+  const [regular, medium, semibold, bold, brand, logo, unitLogoPng] = await Promise.all([
     fetchAsset('/fonts/report/report-400.ttf'),
     fetchAsset('/fonts/report/report-500.ttf'),
     fetchAsset('/fonts/report/report-600.ttf'),
     fetchAsset('/fonts/report/report-700.ttf'),
     fetchAsset('/fonts/report/report-brand.ttf'),
     fetchAsset('/favicon.svg'),
+    fetchAsset('/unit-logo.png'),
   ])
   return {
     fonts: { regular, medium, semibold, bold, brand },
     logoSvg: new TextDecoder().decode(logo),
+    unitLogoPng,
   }
 }
 

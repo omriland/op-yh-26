@@ -1,13 +1,14 @@
 """Build the fonts embedded in the event report PDF (public/fonts/report/*.ttf).
 
 A PDF needs one complete TTF per weight, while the site ships split WOFF2 files.
-Each output joins IBM Plex Sans Hebrew (Hebrew + Latin) with JetBrains Mono digits,
-the same pairing as the "Yahpaz Digits" stack on screen. The brand font holds only the
+Each output joins IBM Plex Sans Hebrew (Hebrew + Latin) and IBM Plex Sans (Cyrillic,
+for names typed in Russian) with JetBrains Mono digits, the same pairing as the "Yahpaz Digits" stack on screen. The brand font holds only the
 letters of the name. All sources are SIL Open Font License.
 
 Needs: pip install fonttools brotli
-Usage: python3 scripts/build-report-fonts.py <plex files folder> <suez files folder>
-The folders are `files/` of @fontsource/ibm-plex-sans-hebrew and @fontsource/suez-one.
+Usage: python3 scripts/build-report-fonts.py <plex hebrew> <plex sans> <suez>
+The folders are `files/` of @fontsource/ibm-plex-sans-hebrew, @fontsource/ibm-plex-sans
+and @fontsource/suez-one.
 """
 
 import sys
@@ -49,14 +50,20 @@ def rename(font, name):
             record.string = name.replace(" ", "")
 
 
-def build_weight(weight, plex_folder, work_folder):
+def build_weight(weight, plex_hebrew_folder, plex_sans_folder, work_folder):
     digits = TTFont(FONTS / "jetbrains-mono-latin-variable.woff2")
     digits = instantiateVariableFont(digits, {"wght": weight})
     parts = [keep_characters(digits, DIGITS)]
-    for script in ("hebrew", "latin"):
-        source = plex_folder / f"ibm-plex-sans-hebrew-{script}-{weight}-normal.woff2"
+    taken = set(DIGITS)
+    for source in (
+        plex_hebrew_folder / f"ibm-plex-sans-hebrew-hebrew-{weight}-normal.woff2",
+        plex_hebrew_folder / f"ibm-plex-sans-hebrew-latin-{weight}-normal.woff2",
+        plex_sans_folder / f"ibm-plex-sans-cyrillic-{weight}-normal.woff2",
+    ):
         part = TTFont(source)
-        parts.append(keep_characters(part, set(part.getBestCmap()) - DIGITS))
+        characters = set(part.getBestCmap()) - taken
+        taken |= characters
+        parts.append(keep_characters(part, characters))
     paths = []
     for index, part in enumerate(parts):
         part.flavor = None
@@ -64,7 +71,7 @@ def build_weight(weight, plex_folder, work_folder):
         part.save(path)
         paths.append(str(path))
     # Plex first: line metrics come from the first font.
-    merged = Merger().merge([paths[1], paths[2], paths[0]])
+    merged = Merger().merge([*paths[1:], paths[0]])
     rename(merged, f"Yahpaz Report {weight}")
     merged.save(OUTPUT / f"report-{weight}.ttf")
 
@@ -80,11 +87,11 @@ def build_brand(suez_folder):
 def main():
     import tempfile
 
-    plex_folder, suez_folder = Path(sys.argv[1]), Path(sys.argv[2])
+    plex_hebrew_folder, plex_sans_folder, suez_folder = map(Path, sys.argv[1:4])
     OUTPUT.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as folder:
         for weight in WEIGHTS:
-            build_weight(weight, plex_folder, Path(folder))
+            build_weight(weight, plex_hebrew_folder, plex_sans_folder, Path(folder))
     build_brand(suez_folder)
 
 

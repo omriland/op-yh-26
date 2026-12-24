@@ -64,6 +64,7 @@ export type EventReportInput = {
 const MISSING = '—'
 const NO_TREATED_VEHICLES = 'לא תועדו מספרי רכב.'
 const TREATED_VEHICLES_HEADING = 'רכבים שטופלו'
+const ROUTE_LABEL = 'נתיב נסיעה'
 const TREATMENT_HEADING = 'תיעוד הטיפול'
 
 const israelDateFormatter = new Intl.DateTimeFormat('he-IL', {
@@ -113,7 +114,7 @@ function regularEventSections(event: EventDetail): ReportSection[] {
   const treatedPlates = mergeTreatedPlates(...event.responders.map((row) => row.treated_plates))
   const sections: ReportSection[] = [
     { kind: 'ledger', heading: 'פרטי האירוע', rows: regularEventRows(event) },
-    respondersSection(event.responders),
+    respondersSection(event),
     treatedVehiclesSection(treatedPlates),
     {
       kind: 'entries',
@@ -151,15 +152,15 @@ function regularEventRows(event: EventDetail): ReportRow[] {
   ]
 }
 
-function respondersSection(responders: readonly EventResponderDetail[]): ReportSection {
+function respondersSection({ responders, event_date }: EventDetail): ReportSection {
   return {
     kind: 'table',
     heading: 'כוננים',
     columns: [
-      { label: 'שם', width: 25 },
+      { label: 'שם', width: 23 },
       { label: 'או״ק', width: 9 },
       { label: 'התחלה', width: 10 },
-      { label: 'סיום', width: 12 },
+      { label: 'סיום', width: 14 },
       { label: 'רכב הכונן', width: 16 },
       { label: 'מד אוץ התחלה', width: 16, numeric: true },
       { label: 'מד אוץ סיום', width: 14, numeric: true },
@@ -169,7 +170,7 @@ function respondersSection(responders: readonly EventResponderDetail[]): ReportS
       responderName(responder),
       orMissing(responder.profile?.callsign),
       orMissing(formatTime(responder.started_at)),
-      orMissing(formatTime(responder.ended_at)),
+      orMissing(formatEndTime(responder.ended_at, event_date)),
       responder.vehicle_plate ? formatPlate(responder.vehicle_plate) : MISSING,
       numberOrMissing(responder.odometer_start),
       numberOrMissing(responder.odometer_end),
@@ -184,7 +185,7 @@ function responderTreatmentEntry(responder: EventResponderDetail): ReportEntry {
     title: responderName(responder),
     caption: `או״ק ${orMissing(responder.profile?.callsign)}`,
     rows: [
-      row('נתיב נסיעה', responder.route),
+      row(ROUTE_LABEL, responder.route),
       row('אמצעים', yesOrNo(responder.emergency_means)),
       row(TREATED_VEHICLES_HEADING, treatedCounts(responder.treated)),
       row('פירוט הטיפול', responder.treatment_detail),
@@ -237,9 +238,25 @@ function shiftEventSections({ event, sharedTreated }: EventReportInput): ReportS
             row('הערות', event.treatment_notes),
           ],
         },
+        ...event.responders.filter(hasOwnTreatment).map(crewTreatmentEntry),
       ],
     },
   ]
+}
+
+/** The crew shares one report, but a member can also have filled their own row. */
+function hasOwnTreatment(responder: EventResponderDetail): boolean {
+  return Boolean(
+    responder.treated.length > 0 ||
+      responder.treatment_detail?.trim() ||
+      responder.treatment_notes?.trim(),
+  )
+}
+
+function crewTreatmentEntry(responder: EventResponderDetail): ReportEntry {
+  const entry = responderTreatmentEntry(responder)
+  // The shift holds the route and the vehicle, never one crew member.
+  return { ...entry, rows: entry.rows.filter(({ label }) => label !== ROUTE_LABEL) }
 }
 
 function shiftRows(shift: EventDetail['shift']): ReportRow[] {

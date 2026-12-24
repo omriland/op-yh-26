@@ -16,6 +16,7 @@ const assets: EventReportAssets = {
     brand: publicFile('fonts/report/report-brand.ttf'),
   },
   logoSvg: publicFile('favicon.svg').toString('utf8'),
+  unitLogoPng: publicFile('unit-logo.png'),
 }
 
 function report(sections: ReportSection[], photos: ReportPhoto[] = []): EventReport {
@@ -32,7 +33,8 @@ function report(sections: ReportSection[], photos: ReportPhoto[] = []): EventRep
 const notes = (text: string): ReportSection => ({ kind: 'text', heading: 'הערות', text })
 
 async function pageCount(source: EventReport): Promise<number> {
-  const document = await PDFDocument.load(await renderEventReportPdf(source, assets))
+  const { pdf } = await renderEventReportPdf(source, assets)
+  const document = await PDFDocument.load(pdf)
   return document.getPageCount()
 }
 
@@ -52,7 +54,8 @@ describe('wrapText', () => {
 
 describe('renderEventReportPdf', () => {
   it('makes an A4 PDF titled after the report', async () => {
-    const document = await PDFDocument.load(await renderEventReportPdf(report([notes('שלום')]), assets))
+    const { pdf } = await renderEventReportPdf(report([notes('שלום')]), assets)
+    const document = await PDFDocument.load(pdf)
     expect(document.getTitle()).toBe('דוח אירוע 48213')
     const { width, height } = document.getPage(0).getSize()
     expect(Math.round(width)).toBe(595)
@@ -77,7 +80,11 @@ describe('renderEventReportPdf', () => {
     expect(await pageCount(report([notes('שלום')], Array(20).fill(photo)))).toBeGreaterThan(3)
   })
 
-  it('does not fail on characters the fonts lack', async () => {
-    expect(await pageCount(report([notes('פינוי 🚗\tمرحبا\u200f\r\nסוף')]))).toBe(1)
+  it.each([
+    ['פינוי 🚗\tסוף\u200f\r\nהרכב (BMW i3)', false],
+    ['הנהג Иван', false],
+    ['הנהג محمد', true],
+  ])('tells when letters could not be printed: %s', async (text, replacedLetters) => {
+    expect((await renderEventReportPdf(report([notes(text)]), assets)).replacedLetters).toBe(replacedLetters)
   })
 })

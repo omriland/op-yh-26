@@ -47,6 +47,8 @@ type TextPlacement = TextStyle & {
 export class ReportCanvas {
   /** Distance from the top of the current page to the next thing drawn. */
   cursor = PAGE.marginTop
+  /** True once a letter the fonts lack, such as an Arabic one, was printed as a question mark. */
+  replacedLetters = false
   private page: PDFPage
   private readonly document: PDFDocument
   private readonly fonts: Record<FontName, PDFFont>
@@ -147,11 +149,15 @@ export class ReportCanvas {
     })
   }
 
+  embedPng(png: Uint8Array | ArrayBuffer): Promise<PDFImage> {
+    return this.document.embedPng(png)
+  }
+
   embedPhoto(jpeg: Uint8Array): Promise<PDFImage> {
     return this.document.embedJpg(jpeg)
   }
 
-  photo(image: PDFImage, box: { x: number; top: number; width: number; height: number }): void {
+  picture(image: PDFImage, box: { x: number; top: number; width: number; height: number }): void {
     this.page.drawImage(image, {
       x: box.x,
       y: PAGE.height - box.top - box.height,
@@ -173,10 +179,19 @@ export class ReportCanvas {
     }
   }
 
-  /** The fonts cover Hebrew and Latin. Anything else, such as an emoji, is dropped. */
+  /**
+   * The fonts cover Hebrew, Latin and Russian. A letter of another script becomes a
+   * question mark, so a gap in the record is visible. Emoji and the like are dropped.
+   */
   private printable(text: string, font: FontName): string {
+    const known = this.characters[font]
     return [...text.replace(/\r\n?/g, '\n').replace(/[\t\u00a0]/g, ' ')]
-      .filter((character) => character === '\n' || this.characters[font].has(character.codePointAt(0)!))
+      .map((character) => {
+        if (character === '\n' || known.has(character.codePointAt(0)!)) return character
+        if (!/\p{L}/u.test(character)) return ''
+        this.replacedLetters = true
+        return '?'
+      })
       .join('')
   }
 }
