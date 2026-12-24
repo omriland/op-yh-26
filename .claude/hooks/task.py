@@ -10,7 +10,7 @@ Run by the agent, never by the person, from the main folder or any task folder:
   task.py start <slug>         starts the task's server again (after a reboot, for example)
   task.py stop <slug>          stops the task's server
   task.py destroy <slug> [--force]
-      stops the server, removes the folder and deletes the branch. Refused while the folder
+      stops the server, removes the folder, its QA videos and the branch. Refused while the folder
       has uncommitted changes or the branch's pull request is not merged, unless --force
       (the danger guard asks the person before --force).
 State: ~/.local/state/yahpaz-harness/tasks.json, server logs in .../tasks/<slug>.log.
@@ -24,6 +24,7 @@ import fcntl
 import json
 import os
 import re
+import shutil
 import signal
 import socket
 import subprocess
@@ -34,6 +35,8 @@ import _repo
 TASKS_FILE = os.path.join(_repo.STATE_HOME, "tasks.json")
 LOCK_FILE = TASKS_FILE + ".lock"
 LOG_DIR = os.path.join(_repo.STATE_HOME, "tasks")
+QA_DIR = os.path.join(_repo.STATE_HOME, "qa")  # per task: flow scripts and videos (yahpaz-qa)
+SHARED_QA_FOLDER = "copy"  # in QA_DIR: the private copy of Yahpaz that every task uses
 PORTS = range(5191, 5200)
 SLUG = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 BRANCH = re.compile(r"^(feat|fix|chore|docs)/[a-z0-9]+(-[a-z0-9]+)*$")
@@ -205,6 +208,8 @@ def new_task(args):
         return fail("run this inside op-yh-26 or one of its task folders")
     if not SLUG.match(args.slug):
         return fail("the name is lower case words joined by dashes, for example event-filters")
+    if args.slug == SHARED_QA_FOLDER:
+        return fail(f"the name {args.slug} is taken by the private copy of Yahpaz: pick another")
     if not BRANCH.match(args.branch):
         return fail("the branch is <feat|fix|chore|docs>/<slug>, for example feat/event-filters")
     folder = task_folder_for(main, args.slug)
@@ -321,6 +326,22 @@ def destroy_refusal(main, task):
     return None
 
 
+def delete_qa_folders(slug):
+    """Delete the task's own QA folders, never the private copy beside them.
+
+    The second one holds the videos of the task's deliberately broken throwaway copy.
+    """
+    if slug == SHARED_QA_FOLDER or not SLUG.match(slug):
+        return
+    for name in (slug, f"detached-{slug}-broken"):
+        folder = os.path.join(QA_DIR, name)
+        if not os.path.isdir(folder):
+            continue
+        shutil.rmtree(folder, ignore_errors=True)
+        if os.path.exists(folder):
+            print(f"task: could not delete {folder}", file=sys.stderr)
+
+
 def destroy_task(args):
     main = main_folder()
     if main is None:
@@ -340,6 +361,7 @@ def destroy_task(args):
         if code != 0:
             return fail("could not remove the task folder: " + output.strip())
     run(["git", "branch", "-D", task["branch"]], main)
+    delete_qa_folders(args.slug)
     update_task(args.slug, None)
     print(f"removed {args.slug}")
     return 0

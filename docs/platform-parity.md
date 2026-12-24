@@ -103,6 +103,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 | Feature | Who | Web | Android | iPhone | Notes |
 |---|---|---|---|---|---|
 | Event detail with responders and status | all | ✅ | ✅ | ✅ | |
+| Download an event as a PDF report (`ייצוא דוח`) | admin | ✅ | — | — | Web-only |
 | Photo and video gallery | all | ✅ | ✅ | ✅ | Phones: inside fill and event view |
 | Photo size picked on the phone or computer | all | ✅ up to 50 MB | not checked | not checked | Web 2026-12-20 (was 30 MB, 20 MB before); shrunk to 1600 px, at most 1.5 MB before upload; RAW/DNG refused with a message; videos stay 25 MB |
 | Link a photo to a treated vehicle | responder | ✅ | ✅ | ✅ | Web 2026-11-03 |
@@ -230,6 +231,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 ## Change log
 
 - 2026-12-24: web: plate types for treated vehicles.
+- 2026-12-24: web: a מנהל can download any event as a formal Hebrew PDF with `ייצוא דוח` on the event page and on תיעוד אירוע ממשמרת. It holds the saved details, the volunteers, the treated vehicles and the treatment, then the photos on their own pages. Videos and the event status are left out. Android and iPhone have no such button.
 - 2026-12-20: web and database: a super admin can reopen a finished shift (stamp נסגרה) for logging with `פתיחת המשמרת לתיעוד`, inside the 30 days or after. The crew then edits as in the first 30 days until the window ends, a done event on a shift without hours can be reopened during it, and the shift shows `המשמרת נפתחה לתיעוד עד …`. New columns on `shifts` and two functions, `reopen_shift_for_crew` and `close_shift_reopen`; the window functions the phones also call (`shift_open_for_crew`, `can_edit_shift_as_assigned`, `crew_may_write_event`, `save_shift_born_event_fill`) follow the window. Android and iPhone have no button and show no notice.
 - 2026-12-15: web and database: volunteer status and availability now come from the volunteer system every 5 minutes. A linked person's status is locked on the users page and the profile, and the availability shows its source with a one-occasion override. Android and iPhone get the synced values through the shared database, but have no lock and no source line until the next phone release.
 - 2026-12-14: web and database: a lead can add themselves as a responder on an event they lead. A prompt asks who leads instead: a main lead alone must pick a new main, a main with secondaries gets the earliest-added secondary pre-selected, a secondary just leaves and the main stays. New RPC `lead_self_assign_as_responder`; triggers now refuse one person as both lead and responder on a regular event, shift-born events are exempt, and on them the form keeps self-assignment blocked with a short message. Android and iPhone have no such prompt; a save that adds the lead as responder fails with their generic save error.

@@ -33,8 +33,9 @@ session id from the start context). You run it; the person never does.
    `GATE approve --doc <Doc link> --quote "<their exact words>"`.
 7. Build with the `yahpaz-build` skill, one pull request block at a time, in the plan's order.
 8. yahpaz-build runs the checks (tests, lint, build) and returns a report.
-9. If a screen changed, show the result: open the task's own link (from
-   `python3 .claude/hooks/task.py list`) and share screenshots of the changed screens.
+9. If anything with a UI component changed, send the video link, not screenshots: publish
+   the passed videos as the `yahpaz-qa` skill says. A flow not yet recorded is recorded
+   with that skill first.
 10. Report against the section 5 checklist: each line is "done" or "not done", with why.
     Add the yahpaz-build report (the checks and the review outcome). Put the same report in
     the Doc under a "Result" heading.
