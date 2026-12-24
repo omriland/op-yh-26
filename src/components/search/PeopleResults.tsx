@@ -54,7 +54,7 @@ export function PeopleResults({
                 </span>
               </span>
               <span className="tags">
-                <RoleChip role={person.highest_role} />
+                {person.highest_role ? <RoleChip role={person.highest_role} /> : null}
                 <span className="tag">{volunteerStatusLabel(person.volunteer_status)}</span>
               </span>
               <span className="t-caption text-muted">
@@ -106,7 +106,7 @@ export function PeopleResults({
                 </td>
                 <td className={monoClass(person.callsign)}>{person.callsign}</td>
                 <td>
-                  <RoleChip role={person.highest_role} />
+                  {person.highest_role ? <RoleChip role={person.highest_role} /> : null}
                 </td>
                 <td>{volunteerStatusLabel(person.volunteer_status)}</td>
                 <td className={`table-cell--nowrap ${person.last_active_at ? 'mono' : 'text-muted'}`}>

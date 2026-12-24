@@ -46,12 +46,15 @@ const PLACEHOLDERS = [
 /** The data boundary of this page. The dev harness passes a stub; the app uses the real module. */
 export type SearchApi = Pick<
   typeof smartSearchApi,
-  'interpretQuery' | 'runSearch' | 'reportCounts' | 'reportChipRemoved' | 'fetchFirstNewEventDate'
+  'interpretQuery' | 'fetchSearchVocab' | 'runSearch' | 'reportCounts' | 'reportChipRemoved' | 'fetchFirstNewEventDate'
 >
 
 type Results = Awaited<ReturnType<SearchApi['runSearch']>>
 type SearchEvent = Results['events'][number]
 type ExportKind = 'events' | 'archive'
+
+/** This page is open to admins only. */
+const ADMIN_SEARCH = { role: 'admin' } as const
 
 function countsOf(found: Results): SearchCounts {
   return { events: found.events.length, archive: found.archive.length, people: found.people.length }
@@ -147,12 +150,12 @@ export function SearchPage({
     }
     setLoading(true)
     try {
-      const next = await api.interpretQuery(q)
+      const next = await api.interpretQuery(q, { role: 'admin', vocab: await api.fetchSearchVocab() })
       if (id !== runId.current) return
       setInterpretation(next)
       setFilter(next.filter)
       if (next.error || next.filter.intent === 'unsupported_question') return
-      const found = await api.runSearch(next.filter, SCREEN_CAP)
+      const found = await api.runSearch(next.filter, SCREEN_CAP, ADMIN_SEARCH)
       if (id !== runId.current) return
       setResults(found)
       void next.logId.then((logId) => (logId ? api.reportCounts(logId, countsOf(found)) : undefined)).catch(() => {})
@@ -172,7 +175,7 @@ export function SearchPage({
     setReport(null)
     setLoading(true)
     try {
-      const found = await api.runSearch(next, SCREEN_CAP)
+      const found = await api.runSearch(next, SCREEN_CAP, ADMIN_SEARCH)
       if (id !== runId.current) return
       setResults(found)
       after?.(found)
@@ -223,7 +226,7 @@ export function SearchPage({
     try {
       // Only the side being exported runs, so an events export writes no archive audit row.
       const scoped: SmartSearchFilter = { ...filter, entity: 'events', source: kind === 'events' ? 'new' : 'archive' }
-      const found = await api.runSearch(scoped, EXPORT_CAP)
+      const found = await api.runSearch(scoped, EXPORT_CAP, ADMIN_SEARCH)
       const csv = kind === 'events' ? eventsCsv(found.events) : archiveCsv(found.archive)
       downloadCsv(searchCsvFilename(kind, jerusalemToday()), csv)
       show('הקובץ יוצא', 'done')

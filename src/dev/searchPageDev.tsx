@@ -166,7 +166,7 @@ const api: SearchApi = {
     await wait(500)
     if (state === 'loading') return new Promise(() => {})
     if (state === 'error') throw new Error('dev: search failed')
-    if (state === 'empty') return { events: [], archive: [], people: [] }
+    if (state === 'empty') return { events: [], archive: [], people: [], dropped: [] }
     const many = state === 'cap' || limit > 200
     const events = range(many ? Math.min(limit, 200) : 3).map(event)
     const archive = range(many ? Math.min(limit, 200) : 3).map(archiveRow)
@@ -174,7 +174,11 @@ const api: SearchApi = {
       events: f.source === 'archive' ? [] : events,
       archive: f.source === 'new' ? [] : archive,
       people: f.entity === 'events' || state === 'cap' ? [] : PEOPLE,
+      dropped: [],
     }
+  },
+  async fetchSearchVocab() {
+    return { eventTypes: TYPES, districts: ['שרון'] }
   },
   async reportCounts() {},
   async reportChipRemoved() {},
