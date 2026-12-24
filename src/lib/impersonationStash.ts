@@ -26,8 +26,19 @@ function tabStorage(): StorageLike | null {
  * The stash lives where the sign-in lives (see authStorage.ts). A remembered
  * sign-in is shared by every tab and survives a restart, so the way back must too.
  */
-function stashStorage(): StorageLike | null {
+function preferredStorage(): StorageLike | null {
   return isRememberLoginEnabled() ? defaultRememberLoginStorage() : tabStorage()
+}
+
+/** False when the browser has no such storage, or it is full or blocked. */
+function trySave(storage: StorageLike | null, value: string): boolean {
+  if (!storage) return false
+  try {
+    storage.setItem(STORAGE_KEY, value)
+    return true
+  } catch {
+    return false
+  }
 }
 
 export function readImpersonationStash(): ImpersonationStash | null {
@@ -55,10 +66,13 @@ function removeStoredStash(): void {
   tabStorage()?.removeItem(STORAGE_KEY)
 }
 
-export function writeImpersonationStash(stash: ImpersonationStash): void {
+/** Returns false when it could not be saved, so there would be no way back. */
+export function writeImpersonationStash(stash: ImpersonationStash): boolean {
   removeStoredStash()
-  stashStorage()?.setItem(STORAGE_KEY, JSON.stringify(stash))
+  const value = JSON.stringify(stash)
+  const saved = trySave(preferredStorage(), value) || trySave(tabStorage(), value)
   notifyImpersonationChange()
+  return saved
 }
 
 export function clearImpersonationStash(): void {
@@ -84,12 +98,11 @@ export function subscribeImpersonationChange(listener: () => void): () => void {
 }
 
 /**
- * The stash holds the Super Admin's own sign-in. Once the viewed session is gone,
- * the next person to sign in on this browser must not be offered that account.
+ * The stash holds the Super Admin's own sign-in, so it must not outlive the viewed
+ * session. Only a real sign-out counts: a session that is missing because the
+ * connection dropped comes back. A tab-only sign-in hears other tabs' sign-outs
+ * too, and its stash ends with the tab.
  */
-export function dropImpersonationIfSessionEnded(signedInUserId: string | null): void {
-  const stash = readImpersonationStash()
-  if (!stash) return
-  if (signedInUserId === stash.targetUserId || signedInUserId === stash.actorUserId) return
-  clearImpersonationStash()
+export function forgetImpersonationOnAuthEvent(event: string): void {
+  if (event === 'SIGNED_OUT' && isRememberLoginEnabled()) clearImpersonationStash()
 }

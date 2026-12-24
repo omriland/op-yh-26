@@ -132,7 +132,7 @@ export async function startImpersonation(
     return { error: 'פתיחת הצפייה נכשלה. נסו שוב.' }
   }
 
-  writeImpersonationStash({
+  const wayBackSaved = writeImpersonationStash({
     actorAccessToken: session.access_token,
     actorRefreshToken: session.refresh_token,
     actorUserId: session.user.id,
@@ -141,6 +141,7 @@ export async function startImpersonation(
     targetCallsign: result.target.callsign,
     startedAt: new Date().toISOString(),
   })
+  if (!wayBackSaved) return { error: 'פתיחת הצפייה נכשלה. נסו שוב.' }
 
   const { error: setError } = await supabase.auth.setSession({
     access_token: result.access_token,
@@ -156,8 +157,7 @@ export async function startImpersonation(
 
 /** True when the server refused the saved sign-in, so trying again cannot help. */
 function isSignInRejected(error: { status?: number } | null): boolean {
-  const status = error?.status ?? 0
-  return status >= 400 && status < 500 && status !== 408 && status !== 429
+  return [400, 401, 403].includes(error?.status ?? 0)
 }
 
 /** Restore Super Admin session and audit stop. */

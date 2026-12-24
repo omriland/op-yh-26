@@ -12,8 +12,9 @@ vi.mock('./impersonationStash', () => ({
   clearImpersonationStash: stash.clear,
   writeImpersonationStash: stash.write,
 }))
+vi.mock('./rolePreviewStash', () => ({ clearRolePreviewStash: vi.fn() }))
 
-import { stopImpersonation } from './impersonation'
+import { startImpersonation, stopImpersonation } from './impersonation'
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -42,6 +43,7 @@ describe('stopImpersonation', () => {
 
   it.each([
     ['no connection', { status: 0 }],
+    ['another tab refreshed the sign-in at the same moment', { status: 409 }],
     ['too many requests', { status: 429 }],
     ['server down', { status: 503 }],
     ['no reason given', null],
@@ -59,5 +61,27 @@ describe('stopImpersonation', () => {
     expect(result.error).toContain('התחברו מחדש')
     expect(stash.clear).toHaveBeenCalledTimes(1)
     expect(auth.signOut).toHaveBeenCalledWith({ scope: 'local' })
+  })
+})
+
+describe('startImpersonation', () => {
+  it('does not switch accounts when the way back could not be saved', async () => {
+    stash.read.mockReturnValue(null)
+    stash.write.mockReturnValue(false)
+    auth.getSession.mockResolvedValue({
+      data: { session: { access_token: 'a', refresh_token: 'r', user: { id: 'actor' } } },
+    })
+    invoke.mockResolvedValue({
+      data: {
+        ok: true,
+        access_token: 'target-access',
+        refresh_token: 'target-refresh',
+        target: { id: 'target', full_name: 'תמר אלון', callsign: '902' },
+      },
+      error: null,
+    })
+    const result = await startImpersonation('target')
+    expect(result.error).toContain('נסו שוב')
+    expect(auth.setSession).not.toHaveBeenCalled()
   })
 })

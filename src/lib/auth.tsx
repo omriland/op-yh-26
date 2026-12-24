@@ -27,7 +27,7 @@ import {
 } from './passwordSetup'
 import {
   clearImpersonationStash,
-  dropImpersonationIfSessionEnded,
+  forgetImpersonationOnAuthEvent,
   subscribeImpersonationChange,
 } from './impersonationStash'
 import { effectiveRoles } from './rolePreview'
@@ -328,7 +328,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // database from here, inside verifyOtp's callback, could stall it.
       if (isInviteRedeemInFlight()) return
 
-      dropImpersonationIfSessionEnded(next?.user?.id ?? null)
+      forgetImpersonationOnAuthEvent(event)
 
       if (event === 'PASSWORD_RECOVERY') {
         markPasswordSetupRequired(reasonForRecoveryEvent(getPasswordSetupReason()))
@@ -436,6 +436,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     }
 
+    // A fresh sign-in is its own account, never a "view as" left by someone else.
+    clearImpersonationStash()
+
     // Arm the gate immediately (do not wait for onAuthStateChange ordering).
     if (data.session) {
       const prepared = await prepareSession(data.session, 'SIGNED_IN')
@@ -519,6 +522,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setPasswordSetupReason(getPasswordSetupReason())
       return { error: result.error }
     }
+    clearImpersonationStash()
     // Adopt the session verifyOtp returned. Do not read it back from storage:
     // a session that is not there yet (or no longer) left the button silently.
     const prepared = await prepareSession(result.session)

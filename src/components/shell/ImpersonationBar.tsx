@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useAuth } from '../../lib/auth'
 import { stopImpersonation } from '../../lib/impersonation'
 import {
   readImpersonationStash,
@@ -15,12 +16,13 @@ type ImpersonationBarProps = {
 
 export function ImpersonationBar({ onRestored }: ImpersonationBarProps) {
   const { show } = useToast()
+  const { user } = useAuth()
   const [stash, setStash] = useState<ImpersonationStash | null>(() => readImpersonationStash())
   const [busy, setBusy] = useState(false)
 
   useEffect(() => subscribeImpersonationChange(() => setStash(readImpersonationStash())), [])
 
-  if (!stash) return null
+  if (!stash || user?.id !== stash.targetUserId) return null
 
   async function onStop() {
     setBusy(true)
