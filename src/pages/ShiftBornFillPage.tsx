@@ -60,6 +60,8 @@ import {
   shiftLeadIdToSave,
 } from '../lib/shiftBornFillLead'
 import { JOINT_LOOKUP_FAILED_ERROR, jointConfirmKey, jointSaveDecision } from '../lib/jointEvents'
+import { canExportEventReport } from '../lib/eventReport/eventReportModel'
+import { EventReportButton } from '../components/events/EventReportButton'
 import { EventSaveRulesDialog } from '../components/events/EventSaveRulesDialog'
 import {
   skippedPhotoDigits,
@@ -753,6 +755,14 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
             </div>
             <StampChip label={SHIFT_BORN_CHIP} tone="draft" />
           </div>
+          {canExportEventReport(roles) ? (
+            <div className="detail__actions">
+              <EventReportButton
+                eventId={eventId}
+                hasUnsavedChanges={JSON.stringify(draft) !== JSON.stringify(savedDraftRef.current)}
+              />
+            </div>
+          ) : null}
         </div>
 
         {ctx.event.is_cancelled ? (
