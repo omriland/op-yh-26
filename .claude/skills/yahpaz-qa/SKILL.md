@@ -94,6 +94,10 @@ the expected result to get a pass.
 On a stacked branch (`-pr<n>`), and on the branch under it, "all" means that pull request's
 flows only: `run <ids>`.
 
+An entry that no longer belongs to the branch (a flow the person agreed to drop or rename, or
+another pull request's flow recorded here by mistake) blocks `ship`, and `run <ids>` keeps it:
+remove it with `record.mjs forget <id>`. Never forget a flow because it fails.
+
 To see that a `check` can fail, break the feature in a throwaway copy and run the flow there:
 `git worktree add --detach <new temporary folder>/<slug>-broken`, copy `node_modules` into it
 (`cp -Rc`), commit the break on its detached HEAD, copy the flow file to

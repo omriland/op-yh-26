@@ -6,6 +6,7 @@
  *   node .claude/skills/yahpaz-qa/record.mjs run [flowId ...]
  *   node .claude/skills/yahpaz-qa/record.mjs confirm <flowId> --seen "<what was seen>"
  *   node .claude/skills/yahpaz-qa/record.mjs confirm <flowId> --reject "<what is wrong>"
+ *   node .claude/skills/yahpaz-qa/record.mjs forget <flowId>
  *   node .claude/skills/yahpaz-qa/record.mjs page
  *   node .claude/skills/yahpaz-qa/record.mjs status
  *
@@ -58,7 +59,8 @@
  *   }
  * Only `confirm --seen` makes a flow "passed". A run replaces the entries of the flows
  * it records and keeps the others, so a reader must compare each flow's own "sha".
- * A run of every flow also drops the entries that no longer have a flow file.
+ * A run of every flow also drops the entries that no longer have a flow file. `forget`
+ * drops one entry of this branch and leaves the files, which another branch may use.
  */
 
 import { execFile } from 'node:child_process'
@@ -532,6 +534,15 @@ function confirm(task, flowId, { seen, reject }) {
   log(`${flowId} ${reject ? 'rejected' : 'passed'}`)
 }
 
+/** For an entry that no longer belongs to this branch: a run of named ids never drops one. */
+function forget(task, flowId) {
+  const entry = branchEntry(task)
+  if (!entry.flows[flowId]) throw new Error(`No recording of ${flowId} on ${task.branch}.`)
+  delete entry.flows[flowId]
+  saveBranchEntry(task, entry)
+  log(`${flowId} forgotten on ${task.branch}`)
+}
+
 function status(task) {
   log(`record: ${task.recordFile}`)
   const flows = Object.entries(branchEntry(task).flows)
@@ -630,9 +641,10 @@ async function main() {
   const task = await openTask(values['task-folder'])
   if (command === 'run') return run(task, ids)
   if (command === 'confirm' && ids.length === 1) confirm(task, ids[0], values)
+  else if (command === 'forget' && ids.length === 1) forget(task, ids[0])
   else if (command === 'page') buildPage(task)
   else if (command === 'status') status(task)
-  else throw new Error('Use: record.mjs run [flowId ...] | confirm <flowId> | page | status')
+  else throw new Error('Use: record.mjs run [flowId ...] | confirm <flowId> | forget <flowId> | page | status')
   return 0
 }
 

@@ -47,8 +47,8 @@ You run every step. The person only reads the result, in plain words.
    with them, then run the workflow again with only the remaining PRs, each with `startAt` by
    its `stoppedAt`: Test approval starts at tests; Build at `build`; Verify or Commit at
    `verify`; QA at `qa`; Review at `review`, or at `qa` when it has QA flows (its review
-   fixes may not be on video yet). `qa` goes on to the review. Resume with `resumeFromRunId`
-   only when an agent died.
+   fixes may not be on video yet; the script refuses `review` then). `qa` goes on to the
+   review. Resume with `resumeFromRunId` only when an agent died.
 6. Publish the videos yourself, as step 5 of the `yahpaz-qa` skill says: the workflow does
    not publish. `qa` in each PR's result holds the rounds and each flow's status and video.
    `record.mjs page` shows the current branch only, so each stacked pull request gets its own

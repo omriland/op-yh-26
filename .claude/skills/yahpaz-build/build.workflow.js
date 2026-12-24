@@ -221,6 +221,9 @@ function normalizeTasks(pr) {
 }
 
 function stageProblem(pr) {
+  if (pr.startAt === 'review' && Array.isArray(pr.qaFlows) && pr.qaFlows.length > 0) {
+    return `${pr.id} has QA flows, so start it at qa, not review: qa goes on to the review`
+  }
   if (pr.startAt && pr.startAt !== 'tests') {
     const hasTestFiles = Array.isArray(pr.testFiles) && pr.testFiles.length > 0
     return hasTestFiles ? null : `${pr.id} starts at ${pr.startAt}, so it needs testFiles`
@@ -266,6 +269,13 @@ function prProblem(pr) {
   return stageProblem(pr) || qaFlowsProblem(pr)
 }
 
+// Videos are kept per task under the flow id, so a second pull request would write over them.
+function sharedFlowProblem(prs) {
+  const ids = prs.flatMap((pr) => pr.qaFlows.map(flowIdOf))
+  const shared = ids.find((id, index) => ids.indexOf(id) !== index)
+  return shared ? `${shared} is in two pull requests: each Q id belongs to one` : null
+}
+
 function argsProblem() {
   if (!args || typeof args !== 'object') {
     return 'args must be an object, not a string'
@@ -282,7 +292,7 @@ function argsProblem() {
       return problem
     }
   }
-  return null
+  return sharedFlowProblem(args.prs)
 }
 
 function shouldRun(pr, stage) {
@@ -912,7 +922,9 @@ async function verifyStage(pr, result) {
     return stopPr(result, 'Verify', failuresText(verified))
   }
   phase('Commit')
-  return commitOrStop(pr, result, 'the pull request work', 'Commit')
+  // A pull request restarted here may be committed already.
+  const mayBeEmpty = pr.startAt === 'verify'
+  return commitOrStop(pr, result, 'the pull request work', 'Commit', mayBeEmpty)
 }
 
 async function runPr(pr) {

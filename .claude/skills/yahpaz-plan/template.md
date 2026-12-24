@@ -151,7 +151,7 @@ it, as is, to the yahpaz-build workflow.
 - **Risk:** normal, or high (database, migrations, RLS, sign-in, security, or big). High adds
   the Fable final review and Codex effort xhigh.
 - **QA flows:** the Q ids from section 5 that this pull request must pass, or "None" with
-  the reason.
+  the reason. Each Q id belongs to one pull request only.
 - **Tests first:** unit tests (vitest, `src/**/*.test.ts` next to the code: file, the
   behaviour each checks, and what code bug would make it fail). Logic moves into `src/lib/`
   so it can be tested. Written and approved before the build.

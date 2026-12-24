@@ -351,6 +351,8 @@ def video_refusal(folder, head):
         return (
             f"the QA videos of branch {branch} are not ready:"
             + "".join(problems)
+            + "\nOnly for a flow that no longer belongs to this branch (dropped, renamed or "
+            "recorded here by mistake): record.mjs forget <flowId>."
             + "\nThen run done again.\n"
             + NO_VIDEO_RULE
         )
