@@ -25,7 +25,12 @@ import {
   stripPasswordSetupFromUrl,
   type PasswordSetupReason,
 } from './passwordSetup'
-import { IMPERSONATION_CHANGE_EVENT, clearImpersonationStash } from './impersonationStash'
+import {
+  clearImpersonationStash,
+  dropLeftoverImpersonation,
+  forgetImpersonationOnAuthEvent,
+  subscribeImpersonationChange,
+} from './impersonationStash'
 import { effectiveRoles } from './rolePreview'
 import {
   ROLE_PREVIEW_CHANGE_EVENT,
@@ -300,6 +305,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       if (data.session?.user) {
+        dropLeftoverImpersonation(data.session.user.id)
         const prepared = await prepareSession(data.session)
         if (!mounted) return
         if (prepared.kind === 'signed_out') {
@@ -320,6 +326,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     })()
 
     const { data: sub } = supabase.auth.onAuthStateChange(async (event, next) => {
+      forgetImpersonationOnAuthEvent(event)
+
       // redeemInviteToken adopts the verified session itself. Reading the
       // database from here, inside verifyOtp's callback, could stall it.
       if (isInviteRedeemInFlight()) return
@@ -394,11 +402,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const [impersonationTick, setImpersonationTick] = useState(0)
   const [rolePreviewTick, setRolePreviewTick] = useState(0)
-  useEffect(() => {
-    const onChange = () => setImpersonationTick((n) => n + 1)
-    window.addEventListener(IMPERSONATION_CHANGE_EVENT, onChange)
-    return () => window.removeEventListener(IMPERSONATION_CHANGE_EVENT, onChange)
-  }, [])
+  useEffect(() => subscribeImpersonationChange(() => setImpersonationTick((n) => n + 1)), [])
   useEffect(() => {
     const onChange = () => setRolePreviewTick((n) => n + 1)
     window.addEventListener(ROLE_PREVIEW_CHANGE_EVENT, onChange)
@@ -433,6 +437,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           : 'הכניסה נכשלה. בדקו את החיבור ונסו שוב.',
       }
     }
+
+    // A fresh sign-in is its own account, never a "view as" left by someone else.
+    clearImpersonationStash()
 
     // Arm the gate immediately (do not wait for onAuthStateChange ordering).
     if (data.session) {
@@ -517,6 +524,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setPasswordSetupReason(getPasswordSetupReason())
       return { error: result.error }
     }
+    clearImpersonationStash()
     // Adopt the session verifyOtp returned. Do not read it back from storage:
     // a session that is not there yet (or no longer) left the button silently.
     const prepared = await prepareSession(result.session)
