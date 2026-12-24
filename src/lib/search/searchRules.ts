@@ -136,6 +136,15 @@ function roadMatch(words: string[], i: number): Match | null {
   return { length: 2, apply: (f) => (f.road = n) }
 }
 
+/** The road number in a query, and the words that narrow it further. Null when no road is typed. */
+export function roadInQuery(q: string): Pick<SmartSearchFilter, 'road' | 'text'> | null {
+  const words = q.trim().split(/\s+/).filter(Boolean)
+  const start = words.findIndex((_, i) => roadMatch(words, i) !== null)
+  if (start < 0) return null
+  const others = [...words.slice(0, start), ...words.slice(start + 2)].filter((word) => !FILLER.has(word))
+  return { road: words[start + 1], ...(others.length > 0 ? { text: others.join(' ') } : {}) }
+}
+
 /** 12-345-67 or 123-45-678: a plate typed with its dashes. */
 function plateMatch(words: string[], i: number): Match | null {
   const w = words[i]

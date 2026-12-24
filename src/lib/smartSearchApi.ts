@@ -2,7 +2,7 @@ import type { SmartSearchFilter } from '../../supabase/functions/_shared/smartSe
 import { SMART_SEARCH_MAX_QUERY_CHARS, isPeopleOnly } from '../../supabase/functions/_shared/smartSearchFilter.ts'
 import { EVENT_LIST_SELECT, type EventListItem } from './events'
 import { withResponderFreeze } from './responderFreezeSchema'
-import { parseRules, type RulesVocab } from './search/searchRules'
+import { parseRules, roadInQuery, type RulesVocab } from './search/searchRules'
 import { canUseArchive, filterForRole, type DroppedKey, type SearchRole } from './search/searchRole'
 import { eventsForRole } from './search/searchEvents'
 import { searchQueryVariants } from './searchQuery'
@@ -271,6 +271,11 @@ export async function runSearch(
 
 const RESPONDER_SUGGEST_ROWS = 30
 
+/** The road typed so far, also when it was typed on the English keyboard layout. */
+function typedRoad(text: string) {
+  return searchQueryVariants(text).map(roadInQuery).find((road) => road !== null) ?? null
+}
+
 export type Suggestions = { people: PersonHit[]; events: SearchEvent[] }
 
 /**
@@ -281,24 +286,29 @@ export async function suggest(q: string, role: SearchRole): Promise<Suggestions>
   const text = q.trim()
   if (isBlankQuery(text)) return { people: [], events: [] }
   const peopleOnly = text.length <= 2 && !/^\d+$/.test(text)
-  const lookUp = (entity: SmartSearchFilter['entity'], page: { p_mode: string; p_limit?: number }) =>
-    searchQueryVariants(text).map((variant) =>
-      rpcOrThrow<AppSearchReply>('app_search', {
-        p_filter: filterForRole({ intent: 'find', entity, source: 'new', text: variant }, role).filter,
-        ...page,
-      }),
-    )
+  type Page = { p_mode: string; p_limit?: number }
+  const find = (filter: Partial<SmartSearchFilter>, entity: SmartSearchFilter['entity'], page: Page) =>
+    rpcOrThrow<AppSearchReply>('app_search', {
+      p_filter: filterForRole({ intent: 'find', entity, source: 'new', ...filter }, role).filter,
+      ...page,
+    })
+  const lookUp = (entity: SmartSearchFilter['entity'], page: Page) =>
+    searchQueryVariants(text).map((variant) => find({ text: variant }, entity, page))
   // The database cannot tell which events are released, so a responder's events come in a
   // longer page and are cut to five here. Only 'suggest' forgives a misspelled name.
   const splitForResponder = role === 'responder' && !peopleOnly
-  const replies = await Promise.all(
-    splitForResponder
-      ? [
-          ...lookUp('people', { p_mode: 'suggest' }),
-          ...lookUp('events', { p_mode: 'full', p_limit: RESPONDER_SUGGEST_ROWS }),
-        ]
-      : lookUp(peopleOnly ? 'people' : 'both', { p_mode: 'suggest' }),
-  )
+  const eventsPage: Page = splitForResponder
+    ? { p_mode: 'full', p_limit: RESPONDER_SUGGEST_ROWS }
+    : { p_mode: 'suggest' }
+  // As loose words, "כביש 6" also finds any plate or event number that holds a 6.
+  // Events on the road itself go first, so they keep their place in the five.
+  const road = typedRoad(text)
+  const replies = await Promise.all([
+    ...(road ? [find(road, 'events', eventsPage)] : []),
+    ...(splitForResponder
+      ? [...lookUp('people', { p_mode: 'suggest' }), ...lookUp('events', eventsPage)]
+      : lookUp(peopleOnly ? 'people' : 'both', { p_mode: 'suggest' })),
+  ])
   const people = mergeBy(replies.map((r) => r.people ?? []), (p) => p.id).slice(0, 5)
   const hits = mergeBy(replies.map((r) => r.events ?? []), (e) => e.id)
   const events = hits.length > 0 ? await hydrateEvents(hits, await withResponderFreeze(EVENT_LIST_SELECT)) : []
@@ -309,12 +319,18 @@ export async function suggest(q: string, role: SearchRole): Promise<Suggestions>
 export async function suggestArchive(q: string, session: string): Promise<ArchiveRow[]> {
   const text = q.trim()
   if (text.replace(/\s/g, '').length < 3) return []
-  const reply = await rpcOrThrow<{ rows: ArchiveRow[] }>('app_search_archive', {
-    p_filter: { intent: 'find', entity: 'events', source: 'archive', text },
-    p_session: session,
-    p_limit: 5,
-  })
-  return reply.rows ?? []
+  const find = async (filter: Partial<SmartSearchFilter>) => {
+    const reply = await rpcOrThrow<{ rows: ArchiveRow[] }>('app_search_archive', {
+      p_filter: { intent: 'find', entity: 'events', source: 'archive', ...filter },
+      p_session: session,
+      p_limit: 5,
+    })
+    return reply.rows ?? []
+  }
+  // The audit keeps the last search of a session, so what is shown comes from one search only.
+  const road = typedRoad(text)
+  const onRoad = road ? await find(road) : []
+  return onRoad.length > 0 ? onRoad : find({ text })
 }
 
 /** As many ids as one filter can hold (MAX_PERSON_IDS in smartSearchFilter.ts). */
