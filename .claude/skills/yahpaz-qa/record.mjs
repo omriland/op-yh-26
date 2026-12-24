@@ -196,7 +196,7 @@ async function serveApp(task, copy) {
     root: task.folder,
     configFile: join(task.folder, 'vite.config.ts'),
     envDir: emptyEnvDir,
-    server: { port: copy.appPort, strictPort: true, host: '127.0.0.1' },
+    server: { port: copy.appPort, strictPort: true, host: '127.0.0.1', forwardConsole: false },
     logLevel: 'warn',
   })
   await server.listen()
@@ -330,12 +330,12 @@ async function playFlow(browser, flow, user, copy) {
   const page = await context.newPage()
   const frames = []
   let failure = ''
-  let failureShot = null
+  let failureShot
   try {
     await withTimeLimit(perform(page, flow, user, copy.apiUrl, frames))
   } catch (error) {
     failure = error.message.split('\n').slice(0, 4).join(' ')
-    failureShot = await page.screenshot({ type: 'jpeg', timeout: 5000 }).catch(() => null)
+    failureShot = await page.screenshot({ type: 'jpeg', timeout: 5000 }).catch(() => undefined)
   }
   await context.close()
   const reason = [failure, ...seen.problems].filter(Boolean).join('; ')
@@ -446,7 +446,9 @@ async function recordFlow(task, browser, copy, flow) {
   if (failure) {
     rmSync(files.frames, { recursive: true, force: true })
     mkdirSync(files.frames, { recursive: true })
-    if (failureShot) writeFileSync(join(files.frames, 'failure.jpg'), failureShot)
+    // With no screenshot of the moment it broke, the last thing on screen is the evidence.
+    const lastSeen = failureShot ?? frames.at(-1)?.data
+    if (lastSeen) writeFileSync(join(files.frames, 'failure.jpg'), lastSeen)
   }
   const details = failure ? { reason: failure, network } : { video: files.video, network }
   const status = failure ? 'failed' : 'recorded'
