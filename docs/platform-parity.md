@@ -204,7 +204,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 | Fuel quarter and allocation | admin | ✅ | ✅ | ❌ | iPhone has data code, no screen |
 | Activity summary report | admin | ✅ | ❌ | ❌ | Web 2026-11-24 |
 | Inactive volunteers report | admin | ✅ | ❌ | ❌ | Web 2026-11-24 |
-| Admin search (events, archive, people), CSV | admin | ✅ | — | — | Web-only |
+| Smart search: results while typing, sentences as filters, people and events | all | ✅ | — | — | Web-only. Old-site archive for admins; CSV for lead, admin |
 | Legacy archive, partner API, Telegram partner bot, iOS device approval | admin | ✅ | — | — | Web-only by nature |
 
 ## Admin
@@ -266,6 +266,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 - 2026-11-27: web: event preview on hover in the KM exceptions and duplicate events reports.
 - 2026-11-25: web: save a contact to the phone from the contacts page.
 - 2026-12-20: web: photos up to 50 MB when logging an event (was 30 MB, 20 MB before), RAW/DNG refused with a clear message; Android and iPhone limits not checked.
+- 2026-12-24: web: one search for every role, from the side menu, ⌘K or the phone's top bar. Results while typing, and sentences become filters that can be changed. Each role finds only what it may see. Android and iPhone keep their own searches.
 - 2026-11-25: first full sweep of all three apps.
 - 2026-11-24: web: trip next to end odometer, activity summary and inactive volunteers reports.
 - 2026-11-22: web: shift hours and live shift screen.

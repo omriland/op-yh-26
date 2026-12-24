@@ -4,6 +4,7 @@ import { EVENT_LIST_SELECT, type EventListItem } from './events'
 import { withResponderFreeze } from './responderFreezeSchema'
 import { parseRules, type RulesVocab } from './search/searchRules'
 import { canUseArchive, filterForRole, type DroppedKey, type SearchRole } from './search/searchRole'
+import { eventsForRole } from './search/searchEvents'
 import { searchQueryVariants } from './searchQuery'
 import { jerusalemToday } from './shifts'
 import { directFilter, isBlankQuery, isDirectQuery } from './smartSearch'
@@ -263,9 +264,12 @@ export async function runSearch(
   const hits = mergeBy(results.map((r) => r.main.events ?? []), (e) => e.id).slice(0, limit)
   const archive = mergeBy(results.map((r) => r.archive.rows ?? []), (r) => r.event_fk).slice(0, limit)
   const people = mergeBy(results.map((r) => r.main.people ?? []), (p) => p.id).slice(0, limit)
-  const events = await hydrateEvents(hits, await withResponderFreeze(SEARCH_EVENT_SELECT))
+  const found = await hydrateEvents(hits, await withResponderFreeze(SEARCH_EVENT_SELECT))
+  const events = eventsForRole(found, options.role, jerusalemToday())
   return { events, archive, people, dropped }
 }
+
+const RESPONDER_SUGGEST_ROWS = 30
 
 export type Suggestions = { people: PersonHit[]; events: SearchEvent[] }
 
@@ -276,6 +280,8 @@ export type Suggestions = { people: PersonHit[]; events: SearchEvent[] }
 export async function suggest(q: string, role: SearchRole): Promise<Suggestions> {
   const text = q.trim()
   if (isBlankQuery(text)) return { people: [], events: [] }
+  // The database cannot tell which events are released, so a responder's five are cut here.
+  const page = role === 'responder' ? { p_mode: 'full', p_limit: RESPONDER_SUGGEST_ROWS } : { p_mode: 'suggest' }
   const peopleOnly = text.length <= 2 && !/^\d+$/.test(text)
   const variants = searchQueryVariants(text)
   const replies = await Promise.all(
@@ -285,14 +291,14 @@ export async function suggest(q: string, role: SearchRole): Promise<Suggestions>
           { intent: 'find', entity: peopleOnly ? 'people' : 'both', source: 'new', text: variant },
           role,
         ).filter,
-        p_mode: 'suggest',
+        ...page,
       }),
     ),
   )
   const people = mergeBy(replies.map((r) => r.people ?? []), (p) => p.id).slice(0, 5)
-  const hits = mergeBy(replies.map((r) => r.events ?? []), (e) => e.id).slice(0, 5)
+  const hits = mergeBy(replies.map((r) => r.events ?? []), (e) => e.id)
   const events = hits.length > 0 ? await hydrateEvents(hits, await withResponderFreeze(EVENT_LIST_SELECT)) : []
-  return { people, events }
+  return { people, events: eventsForRole(events, role, jerusalemToday()).slice(0, 5) }
 }
 
 /** Five old-site reports for the panel. Admins only; one audit row per typing session. */

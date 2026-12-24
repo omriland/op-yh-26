@@ -13,6 +13,7 @@ import { __setLegacyFixtureProvider, type LegacyReport } from '../lib/reports/le
 import fixture from '../lib/reports/__fixtures__/legacyReports.sample.json'
 import type { ArchiveRow, Interpretation, PersonHit } from '../lib/smartSearchApi'
 import { ToastProvider } from '../components/ui/Toast'
+import { searchShortcutsFor } from '../lib/search/searchRole'
 import { SearchPage, type SearchApi } from '../pages/SearchPage'
 import type { SmartSearchFilter } from '../../supabase/functions/_shared/smartSearchFilter.ts'
 import '../index.css'
@@ -177,6 +178,15 @@ const api: SearchApi = {
       dropped: [],
     }
   },
+  async suggest() {
+    return { people: PEOPLE, events: range(2).map(event) }
+  },
+  async suggestArchive() {
+    return range(1).map(archiveRow)
+  },
+  async resolvePeople() {
+    return []
+  },
   async fetchSearchVocab() {
     return { eventTypes: TYPES, districts: ['שרון'] }
   },
@@ -240,7 +250,12 @@ createRoot(document.getElementById('root')!).render(
               initialQuery={QUERIES[state]}
               onQueryChange={(q) => console.info('[dev] onQueryChange', q)}
               onOpenEvent={(id) => console.info('[dev] open event', id)}
-              onOpenUser={(id) => console.info('[dev] open user', id)}
+              onOpenPerson={(person) => console.info('[dev] open person', person.id)}
+              onNavigate={(view) => console.info('[dev] navigate', view)}
+              role="admin"
+              pages={[]}
+              shortcuts={searchShortcutsFor('admin')}
+              canOpenReports
               api={api}
             />
           </main>

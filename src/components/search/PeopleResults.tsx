@@ -1,7 +1,7 @@
 import type { KeyboardEvent } from 'react'
 import { highestRoleLabel } from '../../lib/appRoles'
 import type { AppRole } from '../../lib/auth'
-import { formatDateTime, monoClass } from '../../lib/format'
+import { formatDate, formatDateTime, monoClass } from '../../lib/format'
 import type { PersonHit } from '../../lib/smartSearchApi'
 import { presenceFromLastActive } from '../../lib/userPresence'
 import { volunteerStatusLabel } from '../../lib/volunteerStatus'
@@ -16,32 +16,43 @@ function lastActive(person: PersonHit): string {
   return person.last_active_at ? formatDateTime(person.last_active_at) : '—'
 }
 
+function lastShift(person: PersonHit): string {
+  return person.last_shift_date ? `משמרת אחרונה ${formatDate(person.last_shift_date)}` : 'אין משמרת קודמת'
+}
+
 function RoleChip({ role }: { role: string }) {
   const label = highestRoleLabel([role as AppRole])
   return label ? <span className="tag">{label}</span> : null
 }
 
-/** People rows in the משתמשים list style. A row opens that user's edit dialog. */
+/**
+ * People rows in the משתמשים list style. Admins get role and last activity, and a row
+ * opens the edit dialog. Other roles get name, או״ק and status, and a row opens אנשי קשר.
+ */
 export function PeopleResults({
   people,
   asTable,
+  full,
   onOpen,
 }: {
   people: PersonHit[]
   asTable: boolean
-  onOpen: (userId: string) => void
+  /** The admin columns: role and last activity. */
+  full: boolean
+  onOpen: (person: PersonHit) => void
 }) {
+  const showLastShift = people.some((person) => person.last_shift_date !== undefined)
   if (!asTable) {
     return (
       <div className="stack-3">
         {people.map((person) => {
-          const presence = presenceOf(person)
+          const presence = full ? presenceOf(person) : null
           return (
             <button
               key={person.id}
               type="button"
               className="card user-card search-person-card"
-              onClick={() => onOpen(person.id)}
+              onClick={() => onOpen(person)}
             >
               <span className="user-card__identity-btn">
                 {presence ? <UserPresenceDot status={presence} /> : null}
@@ -57,9 +68,12 @@ export function PeopleResults({
                 {person.highest_role ? <RoleChip role={person.highest_role} /> : null}
                 <span className="tag">{volunteerStatusLabel(person.volunteer_status)}</span>
               </span>
-              <span className="t-caption text-muted">
-                פעיל לאחרונה <span className={person.last_active_at ? 'mono' : undefined}>{lastActive(person)}</span>
-              </span>
+              {full ? (
+                <span className="t-caption text-muted">
+                  פעיל לאחרונה <span className={person.last_active_at ? 'mono' : undefined}>{lastActive(person)}</span>
+                </span>
+              ) : null}
+              {showLastShift ? <span className="t-caption text-muted">{lastShift(person)}</span> : null}
             </button>
           )
         })}
@@ -71,7 +85,7 @@ export function PeopleResults({
     if (event.key !== 'Enter' && event.key !== ' ') return
     if (event.target !== event.currentTarget) return
     event.preventDefault()
-    onOpen(person.id)
+    onOpen(person)
   }
 
   return (
@@ -81,21 +95,22 @@ export function PeopleResults({
           <tr>
             <th scope="col">שם מלא</th>
             <th scope="col">או״ק</th>
-            <th scope="col">תפקיד</th>
+            {full ? <th scope="col">תפקיד</th> : null}
             <th scope="col">סטטוס</th>
-            <th scope="col">פעיל לאחרונה</th>
+            {full ? <th scope="col">פעיל לאחרונה</th> : null}
+            {showLastShift ? <th scope="col">משמרת אחרונה</th> : null}
           </tr>
         </thead>
         <tbody>
           {people.map((person) => {
-            const presence = presenceOf(person)
+            const presence = full ? presenceOf(person) : null
             return (
               <tr
                 key={person.id}
                 tabIndex={0}
                 role="button"
-                aria-label={`עריכת ${person.full_name}`}
-                onClick={() => onOpen(person.id)}
+                aria-label={full ? `עריכת ${person.full_name}` : `פתיחת ${person.full_name} באנשי קשר`}
+                onClick={() => onOpen(person)}
                 onKeyDown={onKey(person)}
               >
                 <td>
@@ -105,13 +120,18 @@ export function PeopleResults({
                   </span>
                 </td>
                 <td className={monoClass(person.callsign)}>{person.callsign}</td>
-                <td>
-                  {person.highest_role ? <RoleChip role={person.highest_role} /> : null}
-                </td>
+                {full ? <td>{person.highest_role ? <RoleChip role={person.highest_role} /> : null}</td> : null}
                 <td>{volunteerStatusLabel(person.volunteer_status)}</td>
-                <td className={`table-cell--nowrap ${person.last_active_at ? 'mono' : 'text-muted'}`}>
-                  {lastActive(person)}
-                </td>
+                {full ? (
+                  <td className={`table-cell--nowrap ${person.last_active_at ? 'mono' : 'text-muted'}`}>
+                    {lastActive(person)}
+                  </td>
+                ) : null}
+                {showLastShift ? (
+                  <td className={`table-cell--nowrap ${person.last_shift_date ? 'mono' : 'text-muted'}`}>
+                    {person.last_shift_date ? formatDate(person.last_shift_date) : 'אין'}
+                  </td>
+                ) : null}
               </tr>
             )
           })}

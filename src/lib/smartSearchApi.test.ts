@@ -13,7 +13,7 @@ vi.mock('./responderFreezeSchema', async (orig) => {
   return { ...actual, withResponderFreeze: async (s: string) => s.split(actual.RESPONDER_FREEZE_FIELDS).join('frozen_over_60km,') }
 })
 
-import { interpretQuery as interpretWith, reportChipRemoved, reportCounts, runSearch as runWith } from './smartSearchApi'
+import { interpretQuery as interpretWith, reportChipRemoved, reportCounts, runSearch as runWith, suggest } from './smartSearchApi'
 import type { SmartSearchFilter } from '../../supabase/functions/_shared/smartSearchFilter'
 import { directFilter } from './smartSearch'
 
@@ -214,6 +214,26 @@ describe('runSearch by role', () => {
     const filter = { intent: 'find', entity: 'both', source: 'both', volunteer_status: 'phone_training' } as const
     await runWith(filter, 5, { role: 'admin' })
     expect(sb.rpc.mock.calls.map((c) => c[0])).toEqual(['app_search'])
+  })
+  it('never shows a responder an event that is not released, in the page or in the window', async () => {
+    const open = { id: 'open', event_date: '2026-11-01', origin: 'manual', police_event_id: '9', patrol_callsign: '900', road: { name: '6' }, event_type: { name: 'תאונה' } }
+    const early = { ...open, id: 'early', police_event_id: null }
+    sb.rpc.mockResolvedValue({ data: { events: [{ id: 'open', found_by: 'א' }, { id: 'early', found_by: 'א' }], people: [] }, error: null })
+    sb.inFn.mockResolvedValue({ data: [open, early], error: null })
+    const filter = { intent: 'find', entity: 'events', source: 'new', road: '6' } as const
+    expect((await runSearch(filter, 50, 'responder')).events.map((e) => e.id)).toEqual(['open'])
+    expect((await runSearch(filter, 50, 'lead')).events.map((e) => e.id)).toEqual(['open', 'early'])
+    expect((await suggest('123', 'responder')).events.map((e) => e.id)).toEqual(['open'])
+  })
+  it('finds a responder their released events behind five that are not released', async () => {
+    const event = (id: string, number: string | null) => ({ id, event_date: '2026-11-01', origin: 'manual', police_event_id: number, patrol_callsign: '900', road: { name: '6' }, event_type: { name: 'תאונה' } })
+    const rows = [...['1', '2', '3', '4', '5'].map((id) => event(id, null)), event('open', '9')]
+    sb.rpc.mockImplementation(async (_name: string, args: { p_mode: string; p_limit?: number }) => {
+      const limit = args.p_mode === 'suggest' ? 5 : (args.p_limit ?? 200)
+      return { data: { events: rows.slice(0, limit).map((row) => ({ id: row.id, found_by: 'א' })), people: [] }, error: null }
+    })
+    sb.inFn.mockImplementation(async (_c: string, ids: string[]) => ({ data: rows.filter((row) => ids.includes(row.id)), error: null }))
+    expect((await suggest('123', 'responder')).events.map((e) => e.id)).toEqual(['open'])
   })
   it('passes the typing session to the archive so it audits once', async () => {
     await runWith(directFilter('גשר'), 5, { role: 'admin', session: 's-1' })

@@ -5,8 +5,24 @@ export type SearchRole = 'admin' | 'lead' | 'responder'
 
 export function searchRoleFor(roles: readonly string[]): SearchRole {
   if (roles.includes('admin') || roles.includes('super_admin')) return 'admin'
-  if (roles.includes('shift_lead') || roles.includes('shift_manager')) return 'lead'
+  // shift_manager comes with shift_lead. Alone it has no unit screens, and app_search agrees.
+  if (roles.includes('shift_lead')) return 'lead'
   return 'responder'
+}
+
+/** The destinations an empty search offers. The app drops those this person cannot open. */
+export function searchShortcutsFor(role: SearchRole): { view: string; label: string }[] {
+  if (role === 'responder') {
+    return [
+      { view: 'mine', label: 'האירועים שלי' },
+      { view: 'my_shifts', label: 'המשמרות שלי' },
+    ]
+  }
+  return [
+    { view: 'events', label: 'אירועים' },
+    { view: 'shifts', label: 'משמרות' },
+    { view: 'users', label: 'משתמשים' },
+  ]
 }
 
 /** The old-site archive is admins only; other roles see no trace of it. */
