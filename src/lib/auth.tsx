@@ -25,7 +25,11 @@ import {
   stripPasswordSetupFromUrl,
   type PasswordSetupReason,
 } from './passwordSetup'
-import { IMPERSONATION_CHANGE_EVENT, clearImpersonationStash } from './impersonationStash'
+import {
+  clearImpersonationStash,
+  dropImpersonationIfSessionEnded,
+  subscribeImpersonationChange,
+} from './impersonationStash'
 import { effectiveRoles } from './rolePreview'
 import {
   ROLE_PREVIEW_CHANGE_EVENT,
@@ -324,6 +328,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // database from here, inside verifyOtp's callback, could stall it.
       if (isInviteRedeemInFlight()) return
 
+      dropImpersonationIfSessionEnded(next?.user?.id ?? null)
+
       if (event === 'PASSWORD_RECOVERY') {
         markPasswordSetupRequired(reasonForRecoveryEvent(getPasswordSetupReason()))
       }
@@ -394,11 +400,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const [impersonationTick, setImpersonationTick] = useState(0)
   const [rolePreviewTick, setRolePreviewTick] = useState(0)
-  useEffect(() => {
-    const onChange = () => setImpersonationTick((n) => n + 1)
-    window.addEventListener(IMPERSONATION_CHANGE_EVENT, onChange)
-    return () => window.removeEventListener(IMPERSONATION_CHANGE_EVENT, onChange)
-  }, [])
+  useEffect(() => subscribeImpersonationChange(() => setImpersonationTick((n) => n + 1)), [])
   useEffect(() => {
     const onChange = () => setRolePreviewTick((n) => n + 1)
     window.addEventListener(ROLE_PREVIEW_CHANGE_EVENT, onChange)

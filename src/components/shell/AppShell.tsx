@@ -39,8 +39,8 @@ import {
 import { useAuth } from '../../lib/auth'
 import { stopImpersonation } from '../../lib/impersonation'
 import {
-  IMPERSONATION_CHANGE_EVENT,
   isImpersonating,
+  subscribeImpersonationChange,
 } from '../../lib/impersonationStash'
 import { isMenuOutsideClick } from '../../lib/overlayDismiss'
 import { canStartRolePreview } from '../../lib/rolePreview'
@@ -327,11 +327,7 @@ function UserChrome({
   const anchorRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
 
-  useEffect(() => {
-    const sync = () => setViewingAsOther(isImpersonating())
-    window.addEventListener(IMPERSONATION_CHANGE_EVENT, sync)
-    return () => window.removeEventListener(IMPERSONATION_CHANGE_EVENT, sync)
-  }, [])
+  useEffect(() => subscribeImpersonationChange(() => setViewingAsOther(isImpersonating())), [])
 
   useEffect(() => {
     const sync = () => setPreviewingRole(isRolePreviewing())

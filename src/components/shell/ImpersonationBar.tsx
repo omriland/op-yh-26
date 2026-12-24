@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react'
 import { stopImpersonation } from '../../lib/impersonation'
 import {
-  clearImpersonationStash,
-  IMPERSONATION_CHANGE_EVENT,
   readImpersonationStash,
+  subscribeImpersonationChange,
   type ImpersonationStash,
 } from '../../lib/impersonationStash'
 import { monoClass } from '../../lib/format'
@@ -19,11 +18,7 @@ export function ImpersonationBar({ onRestored }: ImpersonationBarProps) {
   const [stash, setStash] = useState<ImpersonationStash | null>(() => readImpersonationStash())
   const [busy, setBusy] = useState(false)
 
-  useEffect(() => {
-    const sync = () => setStash(readImpersonationStash())
-    window.addEventListener(IMPERSONATION_CHANGE_EVENT, sync)
-    return () => window.removeEventListener(IMPERSONATION_CHANGE_EVENT, sync)
-  }, [])
+  useEffect(() => subscribeImpersonationChange(() => setStash(readImpersonationStash())), [])
 
   if (!stash) return null
 
@@ -34,10 +29,6 @@ export function ImpersonationBar({ onRestored }: ImpersonationBarProps) {
     setStash(readImpersonationStash())
     if (result.error) {
       show(result.error, 'alert')
-      if (result.error.includes('התחברו')) {
-        clearImpersonationStash()
-        setStash(null)
-      }
       return
     }
     show('חזרתם לחשבון שלכם.', 'done')

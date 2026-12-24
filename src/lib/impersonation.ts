@@ -154,6 +154,12 @@ export async function startImpersonation(
   return { error: null }
 }
 
+/** True when the server refused the saved sign-in, so trying again cannot help. */
+function isSignInRejected(error: { status?: number } | null): boolean {
+  const status = error?.status ?? 0
+  return status >= 400 && status < 500 && status !== 408 && status !== 429
+}
+
 /** Restore Super Admin session and audit stop. */
 export async function stopImpersonation(): Promise<{ error: string | null }> {
   const stash = readImpersonationStash()
@@ -161,13 +167,18 @@ export async function stopImpersonation(): Promise<{ error: string | null }> {
     return { error: 'אין צפייה פעילה לשחזור.' }
   }
 
-  const { error: setError } = await supabase.auth.setSession({
+  const { data, error: setError } = await supabase.auth.setSession({
     access_token: stash.actorAccessToken,
     refresh_token: stash.actorRefreshToken,
   })
-  if (setError) {
+  if (isSignInRejected(setError)) {
     clearImpersonationStash()
+    // Without this, the browser would stay signed in as the viewed user.
+    await supabase.auth.signOut({ scope: 'local' })
     return { error: 'השחזור נכשל — התחברו מחדש.' }
+  }
+  if (setError || !data.session) {
+    return { error: 'החזרה לחשבון שלכם נכשלה. בדקו את החיבור ונסו שוב.' }
   }
 
   const targetUserId = stash.targetUserId
