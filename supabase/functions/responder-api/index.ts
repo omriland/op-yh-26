@@ -599,7 +599,7 @@ async function eventPayload(admin: SupabaseClient, assignment: Assignment, userI
 
   const { data: plates } = await admin
     .from("event_treated_plates")
-    .select("id, plate_number, model, color, left_where, manufacturer, logo_slug, sort_order")
+    .select("id, plate_type, plate_number, model, color, left_where, manufacturer, logo_slug, sort_order")
     .eq("event_responder_id", assignment.id)
     .order("sort_order");
 
@@ -825,6 +825,7 @@ async function handleAddPlate(
     .from("event_treated_plates")
     .insert({
       event_responder_id: assignment.id,
+      plate_type: "yellow",
       plate_number: formatPlate(digits),
       model: hit?.model ?? null,
       color: hit?.color ?? null,
@@ -832,7 +833,7 @@ async function handleAddPlate(
       manufacturer: hit?.manufacturer ?? null,
       sort_order: sortOrder,
     })
-    .select("id, plate_number, model, color, left_where, manufacturer, logo_slug, sort_order")
+    .select("id, plate_type, plate_number, model, color, left_where, manufacturer, logo_slug, sort_order")
     .single();
 
   if (error || !data) {

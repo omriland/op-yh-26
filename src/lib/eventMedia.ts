@@ -1,5 +1,6 @@
 import { plateDigits } from './format'
 import { isHeicFile } from './heicImage'
+import { plateTypeFrom, type PlateType } from './plateTypes'
 import { isRawPhotoFile } from './rawImage'
 import { supabase } from './supabase'
 
@@ -240,6 +241,7 @@ export function eventMediaStoragePath(
 
 export type EventMediaPlateOption = {
   id: string
+  plate_type: PlateType
   plate_number: string
   model: string | null
   color: string | null
@@ -403,7 +405,7 @@ export async function listEventMedia(eventId: string): Promise<EventMedia[]> {
 }
 
 export async function listEventMediaPlates(eventId: string): Promise<EventMediaPlateOption[]> {
-  const plateSelect = 'id, plate_number, model, color, logo_slug, event_responder_id, event_id'
+  const plateSelect = 'id, plate_type, plate_number, model, color, logo_slug, event_responder_id, event_id'
   const [eventKeyed, responderKeyed] = await Promise.all([
     supabase.from('event_treated_plates').select(plateSelect).eq('event_id', eventId),
     supabase
@@ -422,6 +424,7 @@ export async function listEventMediaPlates(eventId: string): Promise<EventMediaP
 function mapPlateOptions(
   rows: Array<{
     id?: string
+    plate_type?: string | null
     plate_number?: string | null
     model?: string | null
     color?: string | null
@@ -435,6 +438,7 @@ function mapPlateOptions(
     return [
       {
         id: row.id,
+        plate_type: plateTypeFrom(row.plate_type, row.plate_number),
         plate_number: row.plate_number,
         model: row.model ?? null,
         color: row.color ?? null,

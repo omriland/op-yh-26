@@ -39,7 +39,7 @@ export type Interpretation = {
 /** The client deadline for the AI lane. The function's own AI timeout is 5 s. */
 const INTERPRET_DEADLINE_MS = 6500
 
-const PLATE_FIELDS = 'plate_number, model, manufacturer, sort_order'
+const PLATE_FIELDS = 'plate_type, plate_number, model, manufacturer, sort_order'
 const LIST_RESPONDER_PROFILE = 'profile:profiles(full_name, callsign, vehicles(archived))'
 
 /**
