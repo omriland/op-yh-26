@@ -13,6 +13,7 @@ import { __setLegacyFixtureProvider, type LegacyReport } from '../lib/reports/le
 import fixture from '../lib/reports/__fixtures__/legacyReports.sample.json'
 import type { ArchiveRow, Interpretation, PersonHit } from '../lib/smartSearchApi'
 import { ToastProvider } from '../components/ui/Toast'
+import { searchShortcutsFor } from '../lib/search/searchRole'
 import { SearchPage, type SearchApi } from '../pages/SearchPage'
 import type { SmartSearchFilter } from '../../supabase/functions/_shared/smartSearchFilter.ts'
 import '../index.css'
@@ -166,7 +167,7 @@ const api: SearchApi = {
     await wait(500)
     if (state === 'loading') return new Promise(() => {})
     if (state === 'error') throw new Error('dev: search failed')
-    if (state === 'empty') return { events: [], archive: [], people: [] }
+    if (state === 'empty') return { events: [], archive: [], people: [], dropped: [] }
     const many = state === 'cap' || limit > 200
     const events = range(many ? Math.min(limit, 200) : 3).map(event)
     const archive = range(many ? Math.min(limit, 200) : 3).map(archiveRow)
@@ -174,7 +175,20 @@ const api: SearchApi = {
       events: f.source === 'archive' ? [] : events,
       archive: f.source === 'new' ? [] : archive,
       people: f.entity === 'events' || state === 'cap' ? [] : PEOPLE,
+      dropped: [],
     }
+  },
+  async suggest() {
+    return { people: PEOPLE, events: range(2).map(event) }
+  },
+  async suggestArchive() {
+    return range(1).map(archiveRow)
+  },
+  async resolvePeople() {
+    return []
+  },
+  async fetchSearchVocab() {
+    return { eventTypes: TYPES, districts: ['שרון'] }
   },
   async reportCounts() {},
   async reportChipRemoved() {},
@@ -236,7 +250,12 @@ createRoot(document.getElementById('root')!).render(
               initialQuery={QUERIES[state]}
               onQueryChange={(q) => console.info('[dev] onQueryChange', q)}
               onOpenEvent={(id) => console.info('[dev] open event', id)}
-              onOpenUser={(id) => console.info('[dev] open user', id)}
+              onOpenPerson={(person) => console.info('[dev] open person', person.id)}
+              onNavigate={(view) => console.info('[dev] navigate', view)}
+              role="admin"
+              pages={[]}
+              shortcuts={searchShortcutsFor('admin')}
+              canOpenReports
               api={api}
             />
           </main>
