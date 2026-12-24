@@ -132,6 +132,11 @@ begin
     returning plate_type into new.plate_type;
 
     new.plate_type := coalesce(new.plate_type, public.treated_plate_type_from_letters(v_number));
+  else
+    -- The sender knows the type, so an older one held for these digits no longer counts.
+    delete from public.event_treated_plate_type_holds
+    where owner_id = coalesce(new.event_responder_id, new.event_id)
+      and regexp_replace(plate_number, '[^0-9]', '', 'g') = regexp_replace(v_number, '[^0-9]', '', 'g');
   end if;
 
   new.plate_number := public.normalize_treated_plate(new.plate_type, v_number);

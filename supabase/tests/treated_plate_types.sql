@@ -104,6 +104,10 @@ create function public.checked_shift_born_lead_change(uuid, uuid, uuid) returns 
 insert into public.events (id) values ('00000000-0000-0000-0000-0000000000e0');
 insert into public.event_treated_plates (event_id, plate_number)
 values ('00000000-0000-0000-0000-0000000000e0', '12-345-67');
+insert into public.event_treated_plates (event_id, plate_number, sort_order) values
+  ('00000000-0000-0000-0000-0000000000e0', '76-543', 1),
+  ('00000000-0000-0000-0000-0000000000e0', '123-456', 2),
+  ('00000000-0000-0000-0000-0000000000e0', '713-86-301', 3);
 
 \ir ../migrations/20261103190000_media_plate_links_survive_save.sql
 \ir ../migrations/20261224120000_treated_plate_types.sql
@@ -164,7 +168,8 @@ declare
   saved_at timestamptz;
 begin
   -- 1. Plates saved before the migration are yellow and keep their number.
-  perform pg_temp.same(pg_temp.plates_of('00000000-0000-0000-0000-0000000000e0'), 'yellow 12-345-67', 'old plate');
+  perform pg_temp.same(pg_temp.plates_of('00000000-0000-0000-0000-0000000000e0'), 
+    'yellow 12-345-67, yellow 76-543, yellow 123-456, yellow 713-86-301', 'old plates');
   raise notice 'check 1 ok';
 
   -- 2. Each type is stored with its letters, from bare digits or from the full number.
@@ -257,17 +262,43 @@ begin
   delete from public.events where id = (select event_id from public.event_responders where id = other);
   assert pg_temp.plates_of(shift_event) is null and pg_temp.plates_of(other) is null, 'plates must go with the event';
   raise notice 'check 10 ok';
+
+  -- 11. A plate corrected to yellow by a typed save stays yellow after an old app's save.
+  other := pg_temp.new_report();
+  insert into public.event_treated_plates (event_responder_id, plate_type, plate_number) values (other, 'engineering', '123456');
+  delete from public.event_treated_plates where event_responder_id = other;
+  insert into public.event_treated_plates (event_responder_id, plate_type, plate_number) values (other, 'yellow', '123456');
+  perform pg_temp.save_from_old_app(other);
+  perform pg_temp.same(pg_temp.plates_of(other), 'yellow 123456', 'corrected to yellow');
+  raise notice 'check 11 ok';
+
+  -- 12. Changing the type or the number of a saved plate rewrites the number.
+  update public.event_treated_plates set plate_type = 'military' where event_responder_id = other;
+  perform pg_temp.same(pg_temp.plates_of(other), 'military צ-123456', 'type changed');
+  update public.event_treated_plates set plate_number = '777' where event_responder_id = other;
+  perform pg_temp.same(pg_temp.plates_of(other), 'military צ-777', 'number changed');
+  raise notice 'check 12 ok';
 end $$;
 
--- 11. A signed-in client saves plates without any access to the held types.
+-- 13. A signed-in client on an old app keeps the types, without any access to where they are held.
+insert into public.events (id) values ('00000000-0000-0000-0000-0000000000e1');
+insert into public.event_treated_plates (event_id, plate_type, plate_number)
+values ('00000000-0000-0000-0000-0000000000e1', 'engineering', '4445556');
 set role authenticated;
 do $$
+declare
+  removed int;
 begin
   assert not has_table_privilege('public.event_treated_plate_type_holds', 'select'), 'holds must not be readable';
-  delete from public.event_treated_plates where plate_type = 'police';
-  insert into public.event_treated_plates (event_responder_id, plate_type, plate_number)
-  select event_responder_id, null, 'צ-4444' from public.event_treated_plates where event_responder_id is not null limit 1;
-  assert exists (select 1 from public.event_treated_plates where plate_type = 'military' and plate_number = 'צ-4444');
+  delete from public.event_treated_plates where event_id = '00000000-0000-0000-0000-0000000000e1';
+  get diagnostics removed = row_count;
+  assert removed = 1, 'the plate must be there to remove';
+  insert into public.event_treated_plates (event_id, plate_number)
+  values ('00000000-0000-0000-0000-0000000000e1', '4445556');
 end $$;
 reset role;
-do $$ begin raise notice 'check 11 ok'; end $$;
+do $$
+begin
+  perform pg_temp.same(pg_temp.plates_of('00000000-0000-0000-0000-0000000000e1'), 'engineering 4445556', 'signed-in client');
+  raise notice 'check 13 ok';
+end $$;
