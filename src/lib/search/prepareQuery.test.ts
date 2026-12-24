@@ -40,6 +40,20 @@ describe('editPreparedQuery', () => {
     expect(resolvePeople).not.toHaveBeenCalled()
     expect(edited.ambiguity).toEqual(prepared.ambiguity)
   })
+  it('keeps a request for an export when a filter is changed', async () => {
+    const wanted: SmartSearchFilter = { ...base, intent: 'export', road: '6' }
+    const request = { ...prepared, filter: wanted, interpretation: { ...prepared.interpretation, filter: wanted } }
+    const edited = await editPreparedQuery(request, { ...wanted, district: 'צפון' }, 'admin', { resolvePeople: vi.fn() })
+    expect(edited.filter.intent).toBe('export')
+    expect(edited.interpretation.filter.intent).toBe('export')
+  })
+  it('turns a counting question into a search once a filter is changed', async () => {
+    const count: SmartSearchFilter = { ...base, intent: 'unsupported_question', road: '6' }
+    const question = { ...prepared, filter: count, interpretation: { ...prepared.interpretation, filter: count } }
+    const edited = await editPreparedQuery(question, { ...count, district: 'צפון' }, 'admin', { resolvePeople: vi.fn() })
+    expect(edited.filter).toMatchObject({ intent: 'find', road: '6', district: 'צפון' })
+    expect(edited.interpretation.filter.intent).toBe('find')
+  })
 })
 
 describe('prepareQuery', () => {

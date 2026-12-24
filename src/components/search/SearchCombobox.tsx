@@ -27,6 +27,7 @@ import { StampChip } from '../ui/StampChip'
 import { SearchFilterBar } from './SearchFilterBar'
 
 const DEBOUNCE_MS = 150
+const CLOSE_AFTER_TAP_MS = 100
 const SKELETON_AFTER_MS = 300
 const GROUP_SIZE = 5
 const PREVIEW_CAP = 200
@@ -166,6 +167,8 @@ export function SearchCombobox({
   const inputRef = useRef<HTMLInputElement>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const requestId = useRef(0)
+  /** From a press outside the open panel until the panel closes for it. */
+  const pressedOutside = useRef(false)
   const sessionRef = useRef<string | null>(null)
   const [state, setState] = useState<ComboboxState>({ open: variant === 'window', active: -1, query })
   // The highlighted option by key: late results insert rows above it and shift its index.
@@ -266,11 +269,33 @@ export function SearchCombobox({
   // A click outside closes the panel. The window handles its own backdrop.
   useEffect(() => {
     if (!state.open || inWindow) return
+    // Closing moves the results up on a phone, so it waits until the tap has landed on
+    // what the person touched. A scroll never sends pointerup, and leaves the panel open.
+    const isOutside = (event: PointerEvent) => !rootRef.current?.contains(event.target as Node)
+    let closeTimer: number | undefined
     function onPointerDown(event: PointerEvent) {
-      if (!rootRef.current?.contains(event.target as Node)) close()
+      pressedOutside.current = isOutside(event)
+    }
+    function endPress() {
+      pressedOutside.current = false
+    }
+    function onPointerUp(event: PointerEvent) {
+      if (!pressedOutside.current || !isOutside(event)) return endPress()
+      closeTimer = window.setTimeout(() => {
+        endPress()
+        close()
+      }, CLOSE_AFTER_TAP_MS)
     }
     document.addEventListener('pointerdown', onPointerDown)
-    return () => document.removeEventListener('pointerdown', onPointerDown)
+    document.addEventListener('pointerup', onPointerUp)
+    document.addEventListener('pointercancel', endPress)
+    return () => {
+      window.clearTimeout(closeTimer)
+      endPress()
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('pointerup', onPointerUp)
+      document.removeEventListener('pointercancel', endPress)
+    }
   }, [state.open, inWindow, close])
 
   function remember(q: string) {
@@ -756,10 +781,14 @@ export function SearchCombobox({
       className={['search-combobox', `search-combobox--${variant}`].join(' ')}
       onBlur={(event) => {
         // No related target is a click on plain text, or any button in Safari: not a way out.
+        // A press outside closes the panel by itself, once it has landed.
+        if (pressedOutside.current) return
         const next = event.relatedTarget as Node | null
         if (!inWindow && state.open && next && !rootRef.current?.contains(next)) close()
       }}
       onKeyDown={(event) => {
+        // A press on a scrollbar or a right click may never report its end.
+        pressedOutside.current = false
         // Escape inside the panel (a chip, a button) closes it and returns to the field.
         if (event.key === 'Escape' && event.target !== inputRef.current && state.open) {
           event.preventDefault()

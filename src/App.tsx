@@ -1185,6 +1185,11 @@ function Gate() {
       setEditUserId(person.id)
       return
     }
+    // אנשי קשר leaves out the person who is looking.
+    if (person.id === user?.id) {
+      navigate('profile')
+      return
+    }
     navigate('contacts')
     setContactsQuery(person.full_name)
   }

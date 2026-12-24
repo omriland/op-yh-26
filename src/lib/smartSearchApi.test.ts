@@ -235,6 +235,13 @@ describe('runSearch by role', () => {
     sb.inFn.mockImplementation(async (_c: string, ids: string[]) => ({ data: rows.filter((row) => ids.includes(row.id)), error: null }))
     expect((await suggest('123', 'responder')).events.map((e) => e.id)).toEqual(['open'])
   })
+  it('looks people up for a responder in the mode that forgives a misspelled name', async () => {
+    sb.rpc.mockImplementation(async (_name: string, args: { p_mode: string; p_filter: { entity: string } }) => {
+      const found = args.p_mode === 'suggest' && args.p_filter.entity === 'people'
+      return { data: { events: [], people: found ? [{ id: 'yossi' }] : [] }, error: null }
+    })
+    expect((await suggest('יוסו', 'responder')).people.map((p) => p.id)).toEqual(['yossi'])
+  })
   it('passes the typing session to the archive so it audits once', async () => {
     await runWith(directFilter('גשר'), 5, { role: 'admin', session: 's-1' })
     expect(sb.rpc).toHaveBeenCalledWith('app_search_archive', expect.objectContaining({ p_session: 's-1' }))

@@ -280,20 +280,24 @@ export type Suggestions = { people: PersonHit[]; events: SearchEvent[] }
 export async function suggest(q: string, role: SearchRole): Promise<Suggestions> {
   const text = q.trim()
   if (isBlankQuery(text)) return { people: [], events: [] }
-  // The database cannot tell which events are released, so a responder's five are cut here.
-  const page = role === 'responder' ? { p_mode: 'full', p_limit: RESPONDER_SUGGEST_ROWS } : { p_mode: 'suggest' }
   const peopleOnly = text.length <= 2 && !/^\d+$/.test(text)
-  const variants = searchQueryVariants(text)
-  const replies = await Promise.all(
-    variants.map((variant) =>
+  const lookUp = (entity: SmartSearchFilter['entity'], page: { p_mode: string; p_limit?: number }) =>
+    searchQueryVariants(text).map((variant) =>
       rpcOrThrow<AppSearchReply>('app_search', {
-        p_filter: filterForRole(
-          { intent: 'find', entity: peopleOnly ? 'people' : 'both', source: 'new', text: variant },
-          role,
-        ).filter,
+        p_filter: filterForRole({ intent: 'find', entity, source: 'new', text: variant }, role).filter,
         ...page,
       }),
-    ),
+    )
+  // The database cannot tell which events are released, so a responder's events come in a
+  // longer page and are cut to five here. Only 'suggest' forgives a misspelled name.
+  const splitForResponder = role === 'responder' && !peopleOnly
+  const replies = await Promise.all(
+    splitForResponder
+      ? [
+          ...lookUp('people', { p_mode: 'suggest' }),
+          ...lookUp('events', { p_mode: 'full', p_limit: RESPONDER_SUGGEST_ROWS }),
+        ]
+      : lookUp(peopleOnly ? 'people' : 'both', { p_mode: 'suggest' }),
   )
   const people = mergeBy(replies.map((r) => r.people ?? []), (p) => p.id).slice(0, 5)
   const hits = mergeBy(replies.map((r) => r.events ?? []), (e) => e.id)

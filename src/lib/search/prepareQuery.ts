@@ -41,9 +41,15 @@ export async function prepareQuery(
   return { query, interpretation, filter, ambiguity, dropped: roled.dropped }
 }
 
+/** A counting question becomes a search; a request for an export stays one. */
+function asSearch(filter: SmartSearchFilter): SmartSearchFilter {
+  return filter.intent === 'unsupported_question' ? { ...filter, intent: 'find' } : filter
+}
+
 /**
  * A filter the person changed by hand. A new name is matched to people again, and the
- * choice between several people goes away with the name it belonged to.
+ * choice between several people goes away with the name it belonged to. A counting
+ * question becomes a search, since the person is now choosing what to find.
  */
 export async function editPreparedQuery(
   prepared: PreparedQuery,
@@ -51,11 +57,15 @@ export async function editPreparedQuery(
   role: SearchRole,
   api: Pick<SearchApi, 'resolvePeople'>,
 ): Promise<PreparedQuery> {
-  const roled = filterForRole(next, role)
+  const roled = filterForRole(asSearch(next), role)
+  const interpretation: Interpretation = {
+    ...prepared.interpretation,
+    filter: asSearch(prepared.interpretation.filter),
+  }
   const picked = (roled.filter.person_ids?.length ?? 0) > 0
-  if (picked) return { ...prepared, filter: roled.filter, dropped: roled.dropped }
+  if (picked) return { ...prepared, interpretation, filter: roled.filter, dropped: roled.dropped }
   const { filter, ambiguity } = await resolvePersonInFilter(roled.filter, role, (name) => api.resolvePeople(name, role))
-  return { ...prepared, filter, ambiguity, dropped: roled.dropped }
+  return { ...prepared, interpretation, filter, ambiguity, dropped: roled.dropped }
 }
 
 /** The panel parsed a sentence; the results page picks it up instead of parsing again. */

@@ -1,8 +1,9 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Plus, X } from 'lucide-react'
 import type { SmartSearchFilter } from '../../../supabase/functions/_shared/smartSearchFilter.ts'
-import { VOLUNTEER_STATUS_VALUES } from '../../../supabase/functions/_shared/smartSearchFilter.ts'
+import { isPeopleOnly, VOLUNTEER_STATUS_VALUES } from '../../../supabase/functions/_shared/smartSearchFilter.ts'
 import { monoClass } from '../../lib/format'
+import { describesEvents, roadFromInput, withEventDetail } from '../../lib/search/filterEdits'
 import { pickAllPeople, pickPerson, type PersonAmbiguity } from '../../lib/search/personResolution'
 import type { RulesVocab } from '../../lib/search/searchRules'
 import { canUseArchive, type DroppedKey, type SearchRole } from '../../lib/search/searchRole'
@@ -39,10 +40,16 @@ const ADD_LABELS: Record<AddableKey, string> = {
   source: 'מקור',
 }
 
-function addableKeys(role: SearchRole): AddableKey[] {
+const PEOPLE_KEYS: AddableKey[] = ['volunteer_status', 'no_shift']
+const EVENT_KEYS: AddableKey[] = ['dates', 'road', 'event_type', 'district', 'plate', 'source']
+
+function addableKeys(role: SearchRole, filter: SmartSearchFilter): AddableKey[] {
   const keys: AddableKey[] = ['dates', 'road', 'event_type', 'district', 'plate', 'person', 'text']
-  if (role !== 'responder') keys.push('volunteer_status', 'no_shift')
+  if (role !== 'responder') keys.push(...PEOPLE_KEYS)
   if (canUseArchive(role)) keys.push('source')
+  // The search cannot combine the two kinds, so the other kind would be a chip that does nothing.
+  if (isPeopleOnly(filter)) return keys.filter((key) => !EVENT_KEYS.includes(key))
+  if (describesEvents(filter)) return keys.filter((key) => !PEOPLE_KEYS.includes(key))
   return keys
 }
 
@@ -288,7 +295,7 @@ export function SearchFilterBar({
           <RangeEditor
             from={filter.date_from}
             to={filter.date_to}
-            onApply={(from, to) => apply({ ...filter, date_from: from, date_to: to })}
+            onApply={(from, to) => apply(withEventDetail(filter, { date_from: from, date_to: to }))}
           />
         )
       case 'no_shift':
@@ -302,7 +309,17 @@ export function SearchFilterBar({
           />
         )
       case 'road':
-        return <TextEditor label="מספר כביש" initial={filter.road ?? ''} inputMode="numeric" onApply={(v) => apply({ ...filter, road: v })} />
+        return (
+          <TextEditor
+            label="מספר כביש"
+            initial={filter.road ?? ''}
+            inputMode="numeric"
+            onApply={(v) => {
+              const road = roadFromInput(v)
+              if (road) apply(withEventDetail(filter, { road }))
+            }}
+          />
+        )
       case 'plate':
         return (
           <TextEditor
@@ -311,7 +328,7 @@ export function SearchFilterBar({
             inputMode="numeric"
             onApply={(v) => {
               const digits = v.replace(/\D/g, '')
-              if (digits.length >= 3) apply({ ...filter, plate: digits })
+              if (digits.length >= 3) apply(withEventDetail(filter, { plate: digits }))
             }}
           />
         )
@@ -360,7 +377,7 @@ export function SearchFilterBar({
           <Options
             options={vocab.eventTypes.map((name) => ({ value: name, label: name }))}
             value={filter.event_type}
-            onPick={(v) => apply({ ...filter, event_type: v })}
+            onPick={(v) => apply(withEventDetail(filter, { event_type: v }))}
           />
         ) : (
           <p className="t-caption text-muted">טעינת סוגי האירוע נכשלה. רעננו את הדף ונסו שוב.</p>
@@ -370,7 +387,7 @@ export function SearchFilterBar({
           <Options
             options={vocab.districts.map((name) => ({ value: name, label: name }))}
             value={filter.district}
-            onPick={(v) => apply({ ...filter, district: v })}
+            onPick={(v) => apply(withEventDetail(filter, { district: v }))}
           />
         ) : (
           <p className="t-caption text-muted">טעינת המחוזות נכשלה. רעננו את הדף ונסו שוב.</p>
@@ -500,7 +517,7 @@ export function SearchFilterBar({
           </div>
           {open === 'add' ? (
             <div className="search-pop__options">
-              {addableKeys(role).map((key) => (
+              {addableKeys(role, filter).map((key) => (
                 <button
                   key={key}
                   type="button"
@@ -513,7 +530,8 @@ export function SearchFilterBar({
               ))}
             </div>
           ) : (
-            editor(open)
+            // Keyed, so one editor never keeps what was typed in another.
+            <Fragment key={open}>{editor(open)}</Fragment>
           )}
         </div>
       ) : null}
