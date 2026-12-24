@@ -320,6 +320,15 @@ function Gate() {
   const [missingKmOnly, setMissingKmOnly] = useState(false)
   const viewerId = user?.id
 
+  // Another person, or another screen (a menu click, browser Back), starts from the full list.
+  const onEventsView = (view ?? fallbackView) === 'events'
+  useEffect(() => {
+    if (!onEventsView) setMissingKmOnly(false)
+  }, [onEventsView])
+  useEffect(() => {
+    setMissingKmOnly(false)
+  }, [viewerId])
+
   useEffect(() => {
     if (!session || !viewerId || loginOtp.state !== 'ok' || passwordSetupReason) return
     if (!canSeeMissingKmAlert(roles) || readMissingKmPopupDismissed()) return
@@ -1160,6 +1169,8 @@ function Gate() {
     setLegalPage(null)
     setView('events')
     setEventCreateNonce((n) => n + 1)
+    // A new event is too recent for the short list, so it would look lost there.
+    setMissingKmOnly(false)
     setEventSurface({ kind: 'form' })
     setShiftSurface({ kind: 'list' })
   }
