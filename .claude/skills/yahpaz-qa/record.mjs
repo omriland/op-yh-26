@@ -64,7 +64,7 @@ import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { parseArgs, promisify } from 'node:util'
+import { parseArgs, promisify, stripVTControlCharacters } from 'node:util'
 import { chromium } from 'playwright-core'
 import { assertLocalUrl, readCopy, rebuild, TEST_USERS, withCopyLock } from './test-copy.mjs'
 
@@ -334,7 +334,7 @@ async function playFlow(browser, flow, user, copy) {
   try {
     await withTimeLimit(perform(page, flow, user, copy.apiUrl, frames))
   } catch (error) {
-    failure = error.message.split('\n').slice(0, 4).join(' ')
+    failure = stripVTControlCharacters(error.message).split('\n').slice(0, 4).join(' ').trim()
     failureShot = await page.screenshot({ type: 'jpeg', timeout: 5000 }).catch(() => undefined)
   }
   await context.close()
