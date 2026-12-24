@@ -28,12 +28,24 @@ export function capturePasswordSetupIntentFromUrl(): void {
   )
 }
 
+/** Access token the page was opened with, kept in memory for this page load only. */
+let linkAccessToken: string | null = null
+
+/**
+ * True when this session is the one the emailed link just signed in. The stored
+ * reason is not proof: a dead link sets it too, and leaves an older session.
+ */
+export function isSessionFromLink(session: { access_token: string }): boolean {
+  return linkAccessToken !== null && session.access_token === linkAccessToken
+}
+
 /** Pure helper — used by capturePasswordSetupIntentFromUrl and unit tests. */
 export function capturePasswordSetupIntent(hash: string, search: string): void {
   const hashParams = new URLSearchParams(hash.replace(/^#/, ''))
   const queryParams = new URLSearchParams(
     search.startsWith('?') ? search.slice(1) : search,
   )
+  linkAccessToken = hashParams.get('access_token')
   const type = hashParams.get('type') ?? queryParams.get('type')
   const hasAuthPayload =
     hashParams.has('access_token') ||

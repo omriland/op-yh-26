@@ -53,6 +53,7 @@ export function LoginPage({
   const [confirmPassword, setConfirmPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [passwordAlreadySet, setPasswordAlreadySet] = useState(false)
 
   // App may remount props without remounting state (same <LoginPage /> type).
   useEffect(() => {
@@ -130,7 +131,8 @@ export function LoginPage({
       setError(result.error)
       return
     }
-    captureEvent('password_set')
+    captureEvent('password_set', { already_set: result.alreadySet })
+    setPasswordAlreadySet(result.alreadySet)
     setPassword('')
     setConfirmPassword('')
     setMode('password-set')
@@ -159,6 +161,27 @@ export function LoginPage({
       : passwordSetupReason === 'admin_reset'
         ? 'החלפת סיסמה'
         : 'השלמת הרשמה'
+  const passwordSetText =
+    passwordSetupReason === 'invite'
+      ? {
+          eyebrow: 'ההרשמה הושלמה',
+          stamp: 'משתמש נוצר בהצלחה',
+          title: 'ההרשמה הושלמה',
+          body: `ברוכים הבאים ל${PLATFORM_NAME}. ההרשמה הושלמה — אפשר להמשיך למערכת.`,
+        }
+      : passwordAlreadySet
+        ? {
+            eyebrow: setupEyebrow,
+            stamp: 'מוגדרת',
+            title: 'זו כבר הסיסמה שלכם',
+            body: 'הסיסמה שהקלדתם כבר מוגדרת לחשבון. אפשר להמשיך איתה למערכת, או לבחור סיסמה אחרת.',
+          }
+        : {
+            eyebrow: setupEyebrow,
+            stamp: 'נשמר',
+            title: 'הסיסמה נשמרה',
+            body: 'הסיסמה עודכנה בהצלחה. אפשר להמשיך למערכת.',
+          }
 
   return (
     <div
@@ -399,25 +422,16 @@ export function LoginPage({
           {mode === 'password-set' ? (
             <div className="login__form login__form--setup">
               <SetupWelcome
-                eyebrow="ההרשמה הושלמה"
+                eyebrow={passwordSetText.eyebrow}
                 name={displayName}
                 callsign={callsign}
               />
 
               <div className="login-setup__success">
-                <StampChip
-                  label={
-                    passwordSetupReason === 'invite' ? 'משתמש נוצר בהצלחה' : 'נשמר'
-                  }
-                  tone="done"
-                />
-                <h2 className="t-section">
-                  {passwordSetupReason === 'invite' ? 'ההרשמה הושלמה' : 'הסיסמה נשמרה'}
-                </h2>
+                <StampChip label={passwordSetText.stamp} tone="done" />
+                <h2 className="t-section">{passwordSetText.title}</h2>
                 <p className="t-body" role="status">
-                  {passwordSetupReason === 'invite'
-                    ? `ברוכים הבאים ל${PLATFORM_NAME}. ההרשמה הושלמה — אפשר להמשיך למערכת.`
-                    : 'הסיסמה עודכנה בהצלחה. אפשר להמשיך למערכת.'}
+                  {passwordSetText.body}
                 </p>
               </div>
 
@@ -430,6 +444,13 @@ export function LoginPage({
                 >
                   המשך למערכת
                 </Button>
+                {passwordAlreadySet && passwordSetupReason !== 'invite' ? (
+                  <div className="login__links">
+                    <Button variant="ghost" onClick={() => goTo('set-password')}>
+                      בחירת סיסמה אחרת
+                    </Button>
+                  </div>
+                ) : null}
               </div>
             </div>
           ) : null}

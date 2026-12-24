@@ -1,28 +1,37 @@
-import type { PasswordSetupReason } from './passwordSetup'
-
-const SAME_PASSWORD_AS_ADMIN_CHOSE =
-  'זו הסיסמה שכבר מוגדרת לחשבון. בחרו סיסמה אחרת.'
+const SAME_AS_ADMIN_PASSWORD = 'זו הסיסמה שכבר מוגדרת לחשבון. בחרו סיסמה אחרת.'
 const PASSWORD_TOO_WEAK =
   'הסיסמה אינה עומדת בדרישות. יש לכלול: 8 תווים לפחות, אות גדולה ותו מיוחד (למשל !).'
 const SAVE_FAILED = 'שמירת הסיסמה נכשלה. נסו שוב.'
 
+type PasswordSaveError = { code?: string; message: string } | null
+
+export type PasswordUpdateResult = {
+  error: string | null
+  /** The typed password was in place before this save. */
+  alreadySet: boolean
+}
+
 /**
- * What to tell the member after a password save was refused, or null when the
- * password they typed is in place.
- *
- * The server refuses a password that is already set. That happens when it was
- * just saved from another tab, or when the reply to the first save was lost, so
- * for a reset or an invite it is a success. After an admin chose the password,
- * the member must pick a different one.
+ * The server refuses a password that is already set. That also happens when it
+ * was just saved from another tab, or when the reply to the first save was lost.
  */
-export function passwordUpdateError(
-  error: { code?: string; message: string } | null,
-  reason: PasswordSetupReason | null,
-): string | null {
-  if (!error) return null
-  if (error.code === 'same_password') {
-    return reason === 'admin_reset' ? SAME_PASSWORD_AS_ADMIN_CHOSE : null
+export function isPasswordAlreadySet(error: PasswordSaveError): boolean {
+  return error?.code === 'same_password'
+}
+
+/**
+ * What to tell the member after a password save. A password that is already set
+ * works, so it is not an error, unless an admin chose it and the member still
+ * has to replace it.
+ */
+export function describePasswordUpdate(
+  error: PasswordSaveError,
+  mustReplaceCurrent: boolean,
+): PasswordUpdateResult {
+  if (!error) return { error: null, alreadySet: false }
+  if (isPasswordAlreadySet(error)) {
+    return { error: mustReplaceCurrent ? SAME_AS_ADMIN_PASSWORD : null, alreadySet: true }
   }
-  if (/weak|least|characters|short/i.test(error.message)) return PASSWORD_TOO_WEAK
-  return SAVE_FAILED
+  const tooWeak = /weak|least|characters|short/i.test(error.message)
+  return { error: tooWeak ? PASSWORD_TOO_WEAK : SAVE_FAILED, alreadySet: false }
 }

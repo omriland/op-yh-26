@@ -4,6 +4,7 @@ import {
   clearPasswordSetupIntent,
   getPasswordSetupReason,
   inviteLinkForOtherAccount,
+  isSessionFromLink,
   markPasswordSetupRequired,
   readAuthTokenFromSearch,
   readInviteTokenFromSearch,
@@ -32,6 +33,27 @@ function stubSessionStorage() {
     },
   })
 }
+
+describe('isSessionFromLink', () => {
+  it('knows the session the reset link signed in', () => {
+    stubSessionStorage()
+    capturePasswordSetupIntent('#access_token=fresh&type=recovery', '?set_password=1')
+    expect(isSessionFromLink({ access_token: 'fresh' })).toBe(true)
+  })
+
+  it('does not take an older stored session for the one from the link', () => {
+    stubSessionStorage()
+    capturePasswordSetupIntent('#access_token=dead&type=recovery', '?set_password=1')
+    expect(isSessionFromLink({ access_token: 'older' })).toBe(false)
+  })
+
+  it('is false for a link that carries no session, even when it asks for a reset', () => {
+    stubSessionStorage()
+    capturePasswordSetupIntent('', '?type=recovery&code=x')
+    expect(getPasswordSetupReason()).toBe('recovery')
+    expect(isSessionFromLink({ access_token: 'older' })).toBe(false)
+  })
+})
 
 describe('capturePasswordSetupIntent', () => {
   it('arms invite intent from branded token_hash query', () => {
