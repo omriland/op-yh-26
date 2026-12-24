@@ -42,10 +42,12 @@ import { captureEvent, identifyPosthogUser, resetPosthogUser } from './posthog'
 import { identifyDatadogUser, resetDatadogUser } from './datadog'
 import { shouldClearInviteOnPasswordSignIn } from './adminUserStatus'
 import { passwordStrengthError } from './passwordRules'
+import { passwordUpdateError } from './passwordUpdateResult'
 import {
   ensureRememberSessionUntil,
   isRememberLoginEnabled,
   isRememberSessionExpired,
+  restartRememberSession,
 } from './rememberLogin'
 import { clearPersonalVehiclePromptDismissed } from './personalVehiclePrompt'
 import { supabase } from './supabase'
@@ -278,6 +280,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void (async () => {
       // Stash token only — never verifyOtp on load (email scanners burn OTPs).
       stashAuthTokenFromUrl()
+      // A reset link already signed the member in (nothing left to redeem). This
+      // must run before the auth listener, which signs an expired login out.
+      if (getPasswordSetupReason() === 'recovery' && !hasRedeemableInvite()) {
+        restartRememberSession()
+      }
       if (!mounted) return
 
       const { data } = await supabase.auth.getSession()
@@ -468,15 +475,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (strengthError) return { error: strengthError }
 
     const { data: updated, error } = await supabase.auth.updateUser({ password })
-    if (error) {
-      if (/weak|least|characters|short/i.test(error.message)) {
-        return {
-          error:
-            'הסיסמה אינה עומדת בדרישות. יש לכלול: 8 תווים לפחות, אות גדולה ותו מיוחד (למשל !).',
-        }
-      }
-      return { error: 'שמירת הסיסמה נכשלה. נסו שוב.' }
-    }
+    const saveError = passwordUpdateError(error, getPasswordSetupReason())
+    if (saveError) return { error: saveError }
 
     // updateUser already has the user. A follow-up getUser() can miss the
     // session that was just rotated, and then the invite flag never clears.
@@ -525,6 +525,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return { error: result.error }
     }
     clearImpersonationStash()
+    restartRememberSession()
     // Adopt the session verifyOtp returned. Do not read it back from storage:
     // a session that is not there yet (or no longer) left the button silently.
     const prepared = await prepareSession(result.session)
