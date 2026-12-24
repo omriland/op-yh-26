@@ -8578,7 +8578,12 @@ html[data-keyboard-open] .event-form__footer {
   z-index: 5;
 }
 
+/* Above volunteer labels, below events: an event stays tappable when the volunteer arrives. */
 .user-map-pin.user-map-pin--live {
+  z-index: 2;
+}
+
+.user-map-pin.user-map-pin--event {
   z-index: 3;
 }
 
