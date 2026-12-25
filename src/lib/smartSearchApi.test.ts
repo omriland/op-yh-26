@@ -13,7 +13,7 @@ vi.mock('./responderFreezeSchema', async (orig) => {
   return { ...actual, withResponderFreeze: async (s: string) => s.split(actual.RESPONDER_FREEZE_FIELDS).join('frozen_over_60km,') }
 })
 
-import { interpretQuery as interpretWith, reportChipRemoved, reportCounts, runSearch as runWith, suggest } from './smartSearchApi'
+import { interpretQuery as interpretWith, reportChipRemoved, reportCounts, runSearch as runWith, suggest, suggestArchive } from './smartSearchApi'
 import type { SmartSearchFilter } from '../../supabase/functions/_shared/smartSearchFilter'
 import { directFilter } from './smartSearch'
 
@@ -250,6 +250,77 @@ describe('runSearch by role', () => {
     const r = await runSearch({ ...directFilter(''), entity: 'people', volunteer_status: 'active_volunteer' }, 50, 'responder')
     expect(r.dropped.map((d) => d.key)).toEqual(['volunteer_status'])
     expect(sb.rpc.mock.calls[0][1].p_filter).not.toHaveProperty('volunteer_status')
+  })
+})
+
+type SearchArgs = { p_mode?: string; p_filter: { text?: string; road?: string; entity: string } }
+
+describe('suggestions for a road', () => {
+  const event = (id: string, road: string) => ({ id, event_date: '2026-11-01', origin: 'manual', police_event_id: '9', patrol_callsign: '900', road: { name: road }, event_type: { name: 'תאונה' } })
+  const rows = [event('plate-with-6', '1'), event('both', '6'), event('on-road-6', '6')]
+  const hit = (id: string, found_by: string) => ({ id, found_by })
+
+  beforeEach(() => {
+    sb.rpc.mockImplementation(async (_name: string, { p_filter }: SearchArgs) => {
+      const events = p_filter.road === '6'
+        ? [hit('both', 'כביש 6'), hit('on-road-6', 'כביש 6')]
+        : p_filter.text ? [hit('plate-with-6', 'לוחית 46'), hit('both', 'לוחית 66')] : []
+      return { data: { events: p_filter.entity === 'people' ? [] : events, people: [] }, error: null }
+    })
+    sb.inFn.mockImplementation(async (_c: string, ids: string[]) => ({ data: rows.filter((row) => ids.includes(row.id)), error: null }))
+  })
+
+  it.each(['admin', 'lead', 'responder'] as const)('puts events on the road before events that only hold its number (%s)', async (role) => {
+    const { events } = await suggest('כביש 6', role)
+    expect(events.map((e) => [e.id, e.found_by])).toEqual([
+      ['both', 'כביש 6'],
+      ['on-road-6', 'כביש 6'],
+      ['plate-with-6', 'לוחית 46'],
+    ])
+  })
+
+  it('narrows the road by the words around it', async () => {
+    await suggest('אירועים בכביש 6 גשר', 'lead')
+    const roadCalls = sb.rpc.mock.calls.filter((c) => c[1].p_filter.road)
+    expect(roadCalls.map((c) => c[1].p_filter)).toEqual([{ intent: 'find', entity: 'events', source: 'new', road: '6', text: 'גשר' }])
+  })
+
+  it('reads the road typed on the English keyboard layout', async () => {
+    const { events } = await suggest('fcha 6', 'lead')
+    expect(events[0].id).toBe('both')
+  })
+
+  it('still shows the loose matches when the road search fails', async () => {
+    const answer = sb.rpc.getMockImplementation()!
+    sb.rpc.mockImplementation(async (name: string, args: SearchArgs) =>
+      args.p_filter.road ? { data: null, error: { message: 'timeout' } } : answer(name, args),
+    )
+    expect((await suggest('כביש 6', 'lead')).events.map((e) => e.id)).toEqual(['plate-with-6', 'both'])
+  })
+
+  it('searches the words alone when no road number is typed', async () => {
+    await suggest('כביש', 'lead')
+    expect(sb.rpc.mock.calls.some((c) => c[1].p_filter.road)).toBe(false)
+  })
+})
+
+describe('archive suggestions for a road', () => {
+  const archiveFilter = async (text: string) => {
+    sb.rpc.mockResolvedValue({ data: { rows: [{ event_fk: 'old' }] }, error: null })
+    expect(await suggestArchive(text, 's-1')).toEqual([{ event_fk: 'old' }])
+    expect(sb.rpc).toHaveBeenCalledTimes(1)
+    expect(sb.rpc.mock.calls[0][1].p_session).toBe('s-1')
+    return sb.rpc.mock.calls[0][1].p_filter
+  }
+
+  it('looks for reports on the road, in one audited search', async () => {
+    const filter = await archiveFilter('כביש 6 גשר')
+    expect(filter).toEqual({ intent: 'find', entity: 'events', source: 'archive', road: '6', text: 'גשר' })
+  })
+
+  it('looks for the words when no road number is typed', async () => {
+    const filter = await archiveFilter('כביש החוף')
+    expect(filter).toEqual({ intent: 'find', entity: 'events', source: 'archive', text: 'כביש החוף' })
   })
 })
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseRules } from './searchRules'
+import { parseRules, roadInQuery } from './searchRules'
 
 const vocab = { eventTypes: ['תאונה', 'תקוע', 'גרירה כבדה'], districts: ['צפון', 'מרכז', 'דרום'] }
 // Sunday 8 Nov 2026.
@@ -105,5 +105,18 @@ describe('parseRules coverage', () => {
   it('is not covered when nothing matched', () => {
     expect(rules('סוזוקי')).toMatchObject({ covered: false, leftovers: ['סוזוקי'] })
     expect(rules('אירועים').covered).toBe(false)
+  })
+})
+
+describe('roadInQuery', () => {
+  it.each([
+    ['כביש 6', { road: '6' }],
+    ['אירועים בכביש 40', { road: '40' }],
+    ['תאונה בכביש 6 גשר', { road: '6', text: 'תאונה גשר' }],
+  ])('reads the road in %s', (q, expected) => {
+    expect(roadInQuery(q)).toEqual(expected)
+  })
+  it.each(['', 'כביש', 'כביש החוף', '6', 'כביש 12345', 'כביש 6 כביש 40'])('finds no single road number in "%s"', (q) => {
+    expect(roadInQuery(q)).toBeNull()
   })
 })
