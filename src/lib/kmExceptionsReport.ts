@@ -1,3 +1,4 @@
+import { fetchAllPages } from './fetchAllPages'
 import { supabase } from './supabase'
 import { RESPONDER_FREEZE_FIELDS, withResponderFreeze } from './responderFreezeSchema'
 import type { ParticipationStatus } from './status'
@@ -105,7 +106,7 @@ const KM_EXCEPTION_SELECT = `
   event_type:event_types(name),
   road:roads(name),
   shift_lead:profiles!events_shift_lead_id_fkey(full_name, callsign),
-  responders:event_responders(
+  responders:event_responders!inner(
     status,
     total_km,
     ${RESPONDER_FREEZE_FIELDS}
@@ -117,15 +118,16 @@ export async function fetchKmExceptionRows(from?: string, to?: string): Promise<
   let query = supabase
     .from('events')
     .select(await withResponderFreeze(KM_EXCEPTION_SELECT))
+    .gte('responders.total_km', KM_EXCEPTION_THRESHOLD)
     .order('event_date', { ascending: false })
+    .order('id')
 
   if (from) query = query.gte('event_date', from)
   if (to) query = query.lte('event_date', to)
 
-  const { data, error } = await query
-  if (error) throw new Error(error.message)
+  const events = await fetchAllPages((first, last) => query.range(first, last))
   return buildKmExceptionRows(
-    (data ?? []) as unknown as KmExceptionEventSource[],
+    events as unknown as KmExceptionEventSource[],
     from && to ? { from, to } : undefined,
   )
 }

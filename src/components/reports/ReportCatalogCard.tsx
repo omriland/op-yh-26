@@ -11,6 +11,7 @@ import {
   GitCompareArrows,
   Users,
 } from 'lucide-react'
+import { caseCountLabel, type ReportCaseCount } from '../../lib/reports/caseCounts'
 
 const OPEN_LABEL = 'לפתיחת הדוח'
 
@@ -39,6 +40,8 @@ type ReportCatalogCardProps = {
   /** Force a palette slot (Fuel Mgmt uses white `default` only). */
   variant?: ReportCatalogVariant
   ctaLabel?: string
+  /** Only for reports that show how many cases wait in them. */
+  caseCount?: ReportCaseCount
 }
 
 export function reportCatalogIcon(id: string): LucideIcon {
@@ -57,6 +60,7 @@ export function ReportCatalogCard({
   onOpen,
   variant: forcedVariant,
   ctaLabel = OPEN_LABEL,
+  caseCount,
 }: ReportCatalogCardProps) {
   const Icon = reportCatalogIcon(id)
   const variant = forcedVariant ?? reportCatalogVariant(index)
@@ -70,6 +74,7 @@ export function ReportCatalogCard({
       <span className="report-catalog-card__copy">
         <span className="report-catalog-card__title t-section">{title}</span>
         <span className="report-catalog-card__includes t-body">{includes}</span>
+        {caseCount ? <CaseCountLine caseCount={caseCount} /> : null}
         <span className="report-catalog-card__cta t-body-strong">
           {ctaLabel}
           <ChevronLeft size={16} strokeWidth={1.75} aria-hidden="true" />
@@ -82,5 +87,20 @@ export function ReportCatalogCard({
         aria-hidden="true"
       />
     </button>
+  )
+}
+
+function CaseCountLine({ caseCount }: { caseCount: ReportCaseCount }) {
+  if (caseCount.state === 'loading') {
+    return <span className="report-catalog-card__count t-body">סופר מקרים…</span>
+  }
+  if (caseCount.state === 'failed') {
+    return <span className="report-catalog-card__count t-body">לא הצלחנו לספור את המקרים</span>
+  }
+  return (
+    <span className="report-catalog-card__count">
+      <span className="t-section">{caseCountLabel(caseCount.count)}</span>{' '}
+      <span className="t-body">{caseCount.period}</span>
+    </span>
   )
 }

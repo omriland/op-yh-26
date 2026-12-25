@@ -1,3 +1,4 @@
+import { fetchAllPages } from './fetchAllPages'
 import { jointEventNumber } from './jointEvents'
 import { supabase } from './supabase'
 
@@ -233,12 +234,11 @@ export async function fetchDuplicateClusters(from?: string, to?: string): Promis
     .from('events')
     .select(DUPLICATE_SELECT)
     .order('event_date', { ascending: false })
+    .order('id')
 
   if (from) query = query.gte('event_date', from)
   if (to) query = query.lte('event_date', to)
 
-  const { data, error } = await query
-
-  if (error) throw new Error(error.message)
-  return buildDuplicateClusters(flattenEvents((data ?? []) as unknown as EventQueryRow[]))
+  const events = await fetchAllPages((first, last) => query.range(first, last))
+  return buildDuplicateClusters(flattenEvents(events as unknown as EventQueryRow[]))
 }

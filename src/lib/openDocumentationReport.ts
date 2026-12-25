@@ -1,3 +1,4 @@
+import { fetchAllPages } from './fetchAllPages'
 import type { ReportViewer } from './reports/types'
 import type { EventStatus, ParticipationStatus } from './status'
 import { supabase } from './supabase'
@@ -125,14 +126,14 @@ export async function loadOpenDocumentationReport(
     .gte('event_date', from)
     .lte('event_date', to)
     .order('event_date', { ascending: false })
+    .order('id')
 
   if (!viewer.isAdmin) {
     query = query.eq('shift_lead_id', viewer.userId)
   }
 
-  const { data, error } = await query
-  if (error) throw new Error(error.message)
-  return buildOpenDocumentationRows((data ?? []) as unknown as OpenDocumentationEventSource[], {
+  const events = await fetchAllPages((first, last) => query.range(first, last))
+  return buildOpenDocumentationRows(events as unknown as OpenDocumentationEventSource[], {
     from,
     to,
     viewer,
