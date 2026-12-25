@@ -34,7 +34,7 @@ export const SHIFT_KIND_OPTIONS: { value: ShiftKind; label: string }[] = [
 
 export function defaultShiftHours(kind: ShiftKind): { start: string; end: string } | null {
   if (kind === 'morning') return { start: '07:00', end: '15:00' }
-  if (kind === 'midday') return { start: '15:00', end: '23:00' }
+  if (kind === 'midday') return { start: '15:00', end: '21:00' }
   return null
 }
 

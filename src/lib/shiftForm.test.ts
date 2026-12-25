@@ -403,7 +403,7 @@ describe('fillDefaultShiftHours', () => {
     })
     expect(fillDefaultShiftHours({ start_time: '', end_time: '' }, 'midday')).toEqual({
       start_time: '15:00',
-      end_time: '23:00',
+      end_time: '21:00',
     })
   })
 
