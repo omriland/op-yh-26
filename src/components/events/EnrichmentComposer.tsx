@@ -145,7 +145,6 @@ export function EnrichmentComposer({
   }
 
   function clearDraft() {
-    forgetEnrichmentDraft(draftKey)
     images.forEach((image) => URL.revokeObjectURL(image.previewUrl))
     setImages([])
     setDraft('')
@@ -157,6 +156,8 @@ export function EnrichmentComposer({
     const checked = validateEnrichmentDraft(draft, images.length)
     if (!checked.ok || busy) return
     setSaving(true)
+    // Not offered again to someone who leaves and returns while it is being sent.
+    forgetEnrichmentDraft(draftKey)
     let sent: SendEnrichmentResult
     try {
       sent = await sendEnrichment({
@@ -170,6 +171,7 @@ export function EnrichmentComposer({
       setSaving(false)
     }
     if (!sent.ok) {
+      saveEnrichmentDraft(draftKey, { text: draft, images })
       show(sent.error, 'alert')
       return
     }
