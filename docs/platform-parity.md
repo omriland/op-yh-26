@@ -200,7 +200,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 | KM exceptions | lead, admin | ✅ | ✅ | ✅ | |
 | KM discrepancy | lead, admin | ✅ | ✅ | ✅ | |
 | Duplicate events | lead, admin | ✅ | ✅ | ✅ | |
-| Case count on the cards of open documentation, KM exceptions and duplicates | lead, admin | ✅ | ❌ | ❌ | Web 2026-12-25. Counts the period the report opens on: the current month for open documentation, 90 days for the other two |
+| Case count on the cards of open documentation, KM exceptions and duplicates | lead, admin | ✅ | ❌ | ❌ | Web 2026-12-25. Counts the last 90 days, the period these reports open on |
 | Event preview on hover in KM exceptions and duplicates | admin | ✅ | — | — | Desktop only, web since 2026-11-27 |
 | Fuel summary table | lead, admin | ✅ | ✅ | ✅ | |
 | Fuel quarter and allocation | admin | ✅ | ✅ | ❌ | iPhone has data code, no screen |
@@ -233,7 +233,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 
 ## Change log
 
-- 2026-12-25: web: the reports page shows how many cases wait in open documentation, KM exceptions and duplicate events, for the period each report opens on; a pair or trio of duplicates is one case. The three reports now also read past the first 1,000 events, so older cases in a long period are no longer missed. Android and iPhone have no such count, not checked for the 1,000 limit.
+- 2026-12-25: web: the reports page shows how many cases wait in open documentation, KM exceptions and duplicate events, for the last 90 days; the open documentation report now opens on 90 days instead of the current month; a pair or trio of duplicates is one case. The three reports now also read past the first 1,000 events, so older cases in a long period are no longer missed. Android and iPhone have no such count, not checked for the 1,000 limit.
 - 2026-12-24: web: on phones and tablets the map page has a `מפה במסך מלא` button that opens the map over the whole screen. It closes with `יציאה ממסך מלא` or the phone's back button. On Android the browser's own bars hide too; an iPhone keeps them, because its browser does not let a page hide them. Computers and the cockpit map keep Google's fullscreen button. The Android and iPhone apps are not changed.
 - 2026-12-24: web: on the map and the cockpit map, the whole volunteer label carries the status in color, with an icon: active, private-car training and phone training each differ, unavailable is dashed gray, and the legend matches. A volunteer on the way has a solid green label that no other volunteer label covers. Android and iPhone not changed.
 - 2026-12-24: web: resetting a password no longer shows `שמירת הסיסמה נכשלה` when that password is already saved (second tab, or a retry after a lost reply); it says `זו כבר הסיסמה שלכם` and offers to go on or choose another, and a reset link works after the 30 days of `זכור אותי` ran out. Android and iPhone not checked for the same problem.

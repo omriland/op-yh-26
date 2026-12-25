@@ -44,13 +44,14 @@ describe('REPORT_KINDS', () => {
     expect(REPORT_KINDS.find((kind) => kind.id === 'duplicate_events')?.hasPeriodPicker).toBe(true)
   })
 
-  it('opens exactly three reports on the last 90 days', () => {
+  it('opens exactly four reports on the last 90 days', () => {
     expect(
       REPORT_KINDS.filter((kind) => kind.defaultRecentDays !== undefined).map((kind) => [
         kind.id,
         kind.defaultRecentDays,
       ]),
     ).toEqual([
+      ['open_documentation', 90],
       ['km_discrepancy', 90],
       ['km_exceptions', 90],
       ['duplicate_events', 90],

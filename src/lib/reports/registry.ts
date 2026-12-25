@@ -99,6 +99,7 @@ const openDocumentation: ReportKind = {
   audience: 'admin_and_shift_lead',
   hasDateRange: true,
   hasPeriodPicker: true,
+  defaultRecentDays: 90,
   searchPlaceholder: 'מתנדב, אירוע או מיקום',
   csvFilename: 'אירועים-פתוחים-לתיעוד.csv',
   columns: [
