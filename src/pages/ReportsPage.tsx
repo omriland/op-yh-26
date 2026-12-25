@@ -21,7 +21,7 @@ export function ReportsPage({ asTable, onOpenEvent }: ReportsPageProps) {
   const [reportId, setReportId] = useState<string | null>(null)
   const [showLegacy, setShowLegacy] = useState(false)
   const [query, setQuery] = useState('')
-  const kinds = useMemo(() => visibleReportKinds(REPORT_KINDS, roles), [roles])
+  const kinds = visibleReportKinds(REPORT_KINDS, roles)
   const kind = reportId ? reportKindById(reportId) : undefined
   const allowed = Boolean(kind && kinds.some((item) => item.id === kind.id))
   const filtered = useMemo(() => filterReportCatalog(kinds, query), [kinds, query])

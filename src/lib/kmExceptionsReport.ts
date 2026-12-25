@@ -117,7 +117,7 @@ const KM_EXCEPTION_SELECT = `
 export async function fetchKmExceptionRows(from?: string, to?: string): Promise<KmExceptionRow[]> {
   let query = supabase
     .from('events')
-    .select(await withResponderFreeze(KM_EXCEPTION_SELECT))
+    .select<string, KmExceptionEventSource>(await withResponderFreeze(KM_EXCEPTION_SELECT))
     .gte('responders.total_km', KM_EXCEPTION_THRESHOLD)
     .order('event_date', { ascending: false })
     .order('id')
@@ -126,8 +126,5 @@ export async function fetchKmExceptionRows(from?: string, to?: string): Promise<
   if (to) query = query.lte('event_date', to)
 
   const events = await fetchAllPages((first, last) => query.range(first, last))
-  return buildKmExceptionRows(
-    events as unknown as KmExceptionEventSource[],
-    from && to ? { from, to } : undefined,
-  )
+  return buildKmExceptionRows(events, from && to ? { from, to } : undefined)
 }

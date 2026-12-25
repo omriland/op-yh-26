@@ -96,6 +96,18 @@ function toMember(src: DuplicateParticipationSource): DuplicateMember {
   }
 }
 
+/** Only one volunteer's events on one date can match, so a long period is compared in small lists. */
+function duplicateCandidates(sources: DuplicateParticipationSource[]): Iterable<number[]> {
+  const indexesByVolunteerDay = new Map<string, number[]>()
+  for (const [index, source] of sources.entries()) {
+    const volunteerDay = `${source.responder_id}:${source.event_date}`
+    const indexes = indexesByVolunteerDay.get(volunteerDay) ?? []
+    indexes.push(index)
+    indexesByVolunteerDay.set(volunteerDay, indexes)
+  }
+  return indexesByVolunteerDay.values()
+}
+
 /** Union-find clusters of matching participations (transitive). */
 export function buildDuplicateClusters(
   sources: DuplicateParticipationSource[],
@@ -114,9 +126,11 @@ export function buildDuplicateClusters(
     if (ri !== rj) parent[ri] = rj
   }
 
-  for (let i = 0; i < n; i++) {
-    for (let j = i + 1; j < n; j++) {
-      if (pairMatches(sources[i]!, sources[j]!)) union(i, j)
+  for (const candidates of duplicateCandidates(sources)) {
+    for (const [position, i] of candidates.entries()) {
+      for (const j of candidates.slice(position + 1)) {
+        if (pairMatches(sources[i]!, sources[j]!)) union(i, j)
+      }
     }
   }
 
