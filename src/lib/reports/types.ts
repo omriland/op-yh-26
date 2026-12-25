@@ -95,6 +95,8 @@ export type ReportKind = {
   hasPeriodPicker?: boolean
   /** Opening period of the period picker; without it the report opens on the current month. */
   defaultRecentDays?: 7 | 30 | 90
+  /** Shows a case count on the catalog card: each row is a case, or each group of rows is. */
+  caseCount?: 'rows' | 'groups'
   searchPlaceholder?: string
   csvFilename: string
   columns: ReportColumn[]

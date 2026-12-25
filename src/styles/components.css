@@ -6213,6 +6213,11 @@ html[data-keyboard-open] .event-form__footer {
   white-space: pre-line;
 }
 
+.report-catalog-card__count {
+  display: block;
+  padding-block-start: var(--space-1);
+}
+
 .report-catalog-card__cta {
   display: inline-flex;
   align-items: center;

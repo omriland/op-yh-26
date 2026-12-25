@@ -5,6 +5,7 @@ import { Button } from '../components/ui/Button'
 import { ReportCatalogCard } from '../components/reports/ReportCatalogCard'
 import { ReportRunner } from '../components/reports/ReportRunner'
 import { LegacyReportArchive } from '../components/reports/LegacyReportArchive'
+import { useReportCaseCounts } from '../components/reports/useReportCaseCounts'
 import { useAuth } from '../lib/auth'
 import { canViewLegacyEventArchive, visibleReportKinds } from '../lib/reports/access'
 import { filterReportCatalog } from '../lib/reports/librarySearch'
@@ -33,6 +34,7 @@ export function ReportsPage({ asTable, onOpenEvent }: ReportsPageProps) {
     }),
     [profile?.id, user?.id, isAdmin],
   )
+  const caseCounts = useReportCaseCounts(kinds, viewer, reportId === null && !showLegacy)
 
   if (allowed && kind) {
     return (
@@ -98,6 +100,7 @@ export function ReportsPage({ asTable, onOpenEvent }: ReportsPageProps) {
                     title={item.title}
                     includes={item.includes}
                     index={index}
+                    caseCount={caseCounts[item.id]}
                     onOpen={() => setReportId(item.id)}
                   />
                 </li>

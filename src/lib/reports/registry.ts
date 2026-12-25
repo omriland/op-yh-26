@@ -93,11 +93,13 @@ function eventsByResponderTableRow(row: EventsByResponderRow): ReportTableRow {
 
 const openDocumentation: ReportKind = {
   id: 'open_documentation',
+  caseCount: 'rows',
   title: 'אירועים שהוזנו ע״י אחמ״ש ולא נסגרו ע״י מתנדב',
   includes: 'אירועים שהוזנו על ידי אחמ״ש ומתנדב טרם השלים את התיעוד שלהם',
   audience: 'admin_and_shift_lead',
   hasDateRange: true,
   hasPeriodPicker: true,
+  defaultRecentDays: 90,
   searchPlaceholder: 'מתנדב, אירוע או מיקום',
   csvFilename: 'אירועים-פתוחים-לתיעוד.csv',
   columns: [
@@ -247,6 +249,7 @@ const kmDiscrepancy: ReportKind = {
 
 const kmExceptions: ReportKind = {
   id: 'km_exceptions',
+  caseCount: 'rows',
   previewEventOnHover: true,
   title: 'חריגי ק״מ',
   includes: `אירועים עם ${KM_EXCEPTION_THRESHOLD} ק״מ ומעלה`,
@@ -310,6 +313,7 @@ const kmExceptions: ReportKind = {
 
 const duplicateEvents: ReportKind = {
   id: 'duplicate_events',
+  caseCount: 'groups',
   previewEventOnHover: true,
   title: 'אירועים כפולים',
   includes: 'אירועים עם אותו המתנדב, באותו מקום בחלון זמן של חצי שעה',
