@@ -28,16 +28,20 @@ type EventEnrichmentsProps = {
   eventId: string
   /** Look for new העשרות this often while the page is visible. Omit to load once. */
   refreshEveryMs?: number
-  /** Called when the event has an העשרה, or one starts being sent. */
-  onInUse?: () => void
+  /**
+   * Whether the event has an העשרה, or one is being written. `false` comes only
+   * after the server answered that there is none.
+   */
+  onContentChange?: (hasContent: boolean) => void
 }
 
 /** העשרות: plain-text comments on an event, any time, with an optional gold star. */
-export function EventEnrichments({ eventId, refreshEveryMs, onInUse }: EventEnrichmentsProps) {
+export function EventEnrichments({ eventId, refreshEveryMs, onContentChange }: EventEnrichmentsProps) {
   const { show } = useToast()
   const [items, setItems] = useState<EventEnrichment[]>([])
   const [loadState, setLoadState] = useState<LoadState>('loading')
   const [reloadKey, setReloadKey] = useState(0)
+  const [hasDraft, setHasDraft] = useState(false)
   const [busyGoldIds, setBusyGoldIds] = useState<ReadonlySet<string>>(new Set())
   const pendingGoldRef = useRef(new Map<string, boolean>())
 
@@ -67,10 +71,11 @@ export function EventEnrichments({ eventId, refreshEveryMs, onInUse }: EventEnri
     }
   }, [refreshEveryMs])
 
-  const hasItems = items.length > 0
+  const hasContent = items.length > 0 || hasDraft
+  const contentIsKnown = hasContent || loadState === 'ready'
   useEffect(() => {
-    if (hasItems) onInUse?.()
-  }, [hasItems, onInUse])
+    if (contentIsKnown) onContentChange?.(hasContent)
+  }, [contentIsKnown, hasContent, onContentChange])
 
   const reload = useCallback(() => {
     setLoadState('loading')
@@ -167,7 +172,7 @@ export function EventEnrichments({ eventId, refreshEveryMs, onInUse }: EventEnri
         </ul>
       ) : null}
 
-      <EnrichmentComposer key={eventId} eventId={eventId} onSending={onInUse} onAdded={reload} />
+      <EnrichmentComposer key={eventId} eventId={eventId} onDraftChange={setHasDraft} onAdded={reload} />
     </section>
   )
 }

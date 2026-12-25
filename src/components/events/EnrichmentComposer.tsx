@@ -41,11 +41,12 @@ function growInput(element: HTMLTextAreaElement) {
 /** The form that adds an העשרה: text, up to 5 images, or both. */
 export function EnrichmentComposer({
   eventId,
-  onSending,
+  onDraftChange,
   onAdded,
 }: {
   eventId: string
-  onSending?: () => void
+  /** Whether something was typed or attached and not yet saved. */
+  onDraftChange?: (hasDraft: boolean) => void
   onAdded: () => void
 }) {
   const { show } = useToast()
@@ -73,6 +74,11 @@ export function EnrichmentComposer({
       imagesRef.current.forEach((image) => URL.revokeObjectURL(image.previewUrl))
     }
   }, [])
+
+  const hasDraft = draft.trim() !== '' || images.length > 0 || preparing > 0
+  useEffect(() => {
+    onDraftChange?.(hasDraft)
+  }, [hasDraft, onDraftChange])
 
   const busy = saving || preparing > 0
   const capReached = images.length + preparing >= ENRICHMENT_IMAGES_MAX
@@ -137,7 +143,6 @@ export function EnrichmentComposer({
     const checked = validateEnrichmentDraft(draft, images.length)
     if (!checked.ok || busy) return
     setSaving(true)
-    onSending?.()
     let sent: SendEnrichmentResult
     try {
       sent = await sendEnrichment({

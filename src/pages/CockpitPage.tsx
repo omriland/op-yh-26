@@ -335,7 +335,7 @@ export function CockpitPage({ selectedEventId, onSelectEvent }: CockpitPageProps
         }
         return
       }
-      if (confirmDeleteTarget) return
+      if (confirmDeleteTarget || document.querySelector('[aria-modal="true"]')) return
       if (mapOpen && event.key === 'Escape' && !isCockpitTypingTarget(event.target)) {
         event.preventDefault()
         closeMap()
