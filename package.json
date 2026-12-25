@@ -47,5 +47,10 @@
     "typescript": "~6.0.2",
     "vite": "^8.2.6",
     "vitest": "^4.1.12"
+  },
+  "overrides": {
+    "posthog-js": {
+      "fflate": "^0.8.4"
+    }
   }
 }
