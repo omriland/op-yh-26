@@ -50,6 +50,10 @@ describe('picking a condition by hand', () => {
     expect(next.conditions).toEqual([mine, condition('origin', 'is', 'regular')])
     expect(chosenValue(next, 'origin')).toBe('regular')
   })
+  it('takes the place of a "not" on the same value, which would leave nothing to find', () => {
+    const next = withConditionValue(search(mine, condition('origin', 'is_not', 'shift')), 'origin', 'shift')
+    expect(next.conditions).toEqual([mine, shiftOnly])
+  })
   it('changes only the chip that was opened, and keeps its "not"', () => {
     const notLead = condition('mine', 'is_not', 'lead')
     const edited = withEditedCondition(search(mine, notLead), 0, 'lead')

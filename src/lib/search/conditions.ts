@@ -71,9 +71,12 @@ export function chosenValue(filter: SmartSearchFilter, field: ConditionField): s
   return condition?.values.length === 1 ? condition.values[0] : undefined
 }
 
-/** Adds a condition picked from the menu, in place of an earlier plain one on the same field. */
+/** Adds a condition picked from the menu, in place of an earlier plain one on the same field and of a "not" on the same value. */
 export function withConditionValue(filter: SmartSearchFilter, field: ConditionField, value: string): SmartSearchFilter {
-  const others = (filter.conditions ?? []).filter((c) => c.field !== field || c.op !== 'is')
+  const others = (filter.conditions ?? [])
+    .filter((c) => c.field !== field || c.op !== 'is')
+    .map((c) => (c.field === field ? { ...c, values: c.values.filter((v) => v !== value) } : c))
+    .filter((c) => c.values.length > 0)
   return withEventDetail(filter, { conditions: [...others, { field, op: 'is', values: [value] }] })
 }
 

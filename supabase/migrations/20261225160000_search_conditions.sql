@@ -61,6 +61,7 @@ as $$
 $$;
 
 -- Every word of the name begins a word of the person's name or call sign: רון is not שרון.
+-- A hyphen splits words; quote marks are left out, however they were typed.
 create or replace function public.app_search_name_matches(p_person text, p_name text)
 returns boolean
 language sql
@@ -68,9 +69,9 @@ immutable
 set search_path = public
 as $$
   select coalesce(bool_and(
-    strpos(' ' || lower(translate(public.app_search_strip_niqqud(p_person), '-־"״', '    ')), ' ' || word) > 0), false)
+    strpos(' ' || lower(translate(public.app_search_strip_niqqud(p_person), '-־"״''׳', '  ')), ' ' || word) > 0), false)
   from regexp_split_to_table(
-    btrim(lower(translate(public.app_search_strip_niqqud(p_name), '-־"״', '    '))), '\s+') as word
+    btrim(lower(translate(public.app_search_strip_niqqud(p_name), '-־"״''׳', '  '))), '\s+') as word
   where word <> '';
 $$;
 

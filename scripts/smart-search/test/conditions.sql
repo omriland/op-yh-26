@@ -182,6 +182,12 @@ end $$;
 
 reset role;
 do $$ begin
+  if not public.app_search_name_matches('ג''ורג'' בן-דוד C9', 'ג׳ורג׳ דוד') or not public.app_search_name_matches('ג׳ורג׳ כהן', 'גורג')
+    or public.app_search_name_matches('אהרון שרון', 'רון') then
+    raise exception 'names: quote marks and hyphens';
+  end if;
+end $$;
+do $$ begin
   if has_function_privilege('anon', 'public.app_search_condition_events(jsonb, date, date)', 'execute')
     or has_function_privilege('anon', 'public.app_search(jsonb, text, int)', 'execute') then
     raise exception 'anon can run the search';
