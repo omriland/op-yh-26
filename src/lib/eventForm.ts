@@ -683,14 +683,15 @@ export function isAbandonedEmptyEventDraft(
 /**
  * The id to drop when leaving: only this lead's untouched empty insert (see
  * isAbandonedEmptyEventDraft). Anything typed, a changed date, another lead's
- * event, or a row that was never saved → null, so nothing is deleted.
+ * event, an event with העשרות, or a row that was never saved → null, so nothing is deleted.
  */
 export function abandonedEmptyEventIdToDiscard(
   draft: EventFormDraft | null | undefined,
   initialEventDate: string,
   viewerId: string | undefined | null,
+  hasEnrichments = false,
 ): string | null {
-  if (!draft?.id || !viewerId) return null
+  if (!draft?.id || !viewerId || hasEnrichments) return null
   if (!isAbandonedEmptyEventDraft(draft, initialEventDate, viewerId)) return null
   if (isForeignShiftLeadEvent({ viewerId, shiftLeadId: draft.shift_lead_id })) return null
   return draft.id
@@ -708,9 +709,15 @@ export function cockpitPageHideDiscardId(input: {
   draft: EventFormDraft | null | undefined
   initialEventDate: string
   viewerId: string | undefined | null
+  hasEnrichments?: boolean
 }): string | null {
   if (input.variant !== 'cockpit' || input.persisted || input.previewing) return null
-  return abandonedEmptyEventIdToDiscard(input.draft, input.initialEventDate, input.viewerId)
+  return abandonedEmptyEventIdToDiscard(
+    input.draft,
+    input.initialEventDate,
+    input.viewerId,
+    input.hasEnrichments,
+  )
 }
 
 let abandonEmptyEventHandler: (() => Promise<boolean>) | null = null

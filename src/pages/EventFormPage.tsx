@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, ChevronRight, Info, Plus, Search, Trash2, UserRound } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { fieldsMatchQuery, sortByCallsignForNumericQuery } from '../lib/searchQuery'
@@ -122,7 +122,13 @@ import {
   needsPlacesLocation,
   shouldClearLocationOnDistrictChange,
 } from '../lib/systemDistricts'
-import { COCKPIT_AUTOSAVE_MS, COCKPIT_CLICK_TO_EDIT } from '../lib/cockpit'
+import {
+  COCKPIT_AUTOSAVE_MS,
+  COCKPIT_CLICK_TO_EDIT,
+  COCKPIT_ENRICHMENTS_REFRESH_MS,
+} from '../lib/cockpit'
+import { eventMayHaveEnrichments } from '../lib/eventEnrichments'
+import { EventEnrichments } from '../components/events/EventEnrichments'
 import { LocationPlacesField } from '../components/events/LocationPlacesField'
 import { EventShiftLeadsFields } from '../components/events/EventShiftLeadsFields'
 import { EVENT_FORM_LEADS_SECTION } from '../lib/eventShiftLeads'
@@ -261,6 +267,11 @@ export function EventFormPage({
   const [confirmDelete, setConfirmDelete] = useState(false)
   /** Set once מחיקה is confirmed: no save may write the event again. */
   const discardedRef = useRef(false)
+  /** Whether the event has an העשרה, saved or being written. Null until the server answered. */
+  const hasEnrichmentsRef = useRef<boolean | null>(null)
+  const rememberHasEnrichments = useCallback((hasEnrichments: boolean) => {
+    hasEnrichmentsRef.current = hasEnrichments
+  }, [])
   const [removeTarget, setRemoveTarget] = useState<ResponderDraft | null>(null)
   const [notifyPrompt, setNotifyPrompt] = useState<{
     issues: SaveRuleIssue[]
@@ -634,12 +645,27 @@ export function EventFormPage({
     onCancel({ discarded: true })
   }
 
+  function untouchedEmptyEventId(): string | null {
+    return abandonedEmptyEventIdToDiscard(
+      draftRef.current,
+      initialDateRef.current,
+      user?.id,
+      hasEnrichmentsRef.current === true,
+    )
+  }
+
   async function discardIfAbandonedEmpty(): Promise<boolean> {
     const current = draftRef.current
-    const eventId = abandonedEmptyEventIdToDiscard(current, initialDateRef.current, user?.id)
+    const eventId = untouchedEmptyEventId()
     if (!current || !eventId) return false
     // Leaving does not wait for this delete; hide the row from a list fetched meanwhile.
     rememberDiscardedEventId(eventId)
+    const mayHaveEnrichments = await eventMayHaveEnrichments(eventId)
+    // Asked again: the form stays open while the server answers.
+    if (mayHaveEnrichments || untouchedEmptyEventId() !== eventId) {
+      forgetDiscardedEventId(eventId)
+      return false
+    }
     const result = await deleteEvent(eventId)
     if (!result.ok) {
       forgetDiscardedEventId(eventId)
@@ -1425,7 +1451,9 @@ export function EventFormPage({
       () => {
         const current = draftRef.current
         return Boolean(
-          current && isAbandonedEmptyEventDraft(current, initialDateRef.current, user?.id),
+          current &&
+            !hasEnrichmentsRef.current &&
+            isAbandonedEmptyEventDraft(current, initialDateRef.current, user?.id),
         )
       },
     )
@@ -1483,6 +1511,8 @@ export function EventFormPage({
           draft: current,
           initialEventDate: initialDateRef.current,
           viewerId: user?.id,
+          // There is no time left to ask the server, so "not known yet" keeps the event.
+          hasEnrichments: hasEnrichmentsRef.current !== false,
         })
         if (discardId && deleteEventOnUnload(discardId, accessTokenRef.current)) {
           rememberDiscardedEventId(discardId)
@@ -2470,6 +2500,15 @@ export function EventFormPage({
         </button>
       ) : null}
       </div>
+      {variant === 'cockpit' && draft.id ? (
+        <div className="event-form__enrichments" data-theme="field">
+          <EventEnrichments
+            eventId={draft.id}
+            refreshEveryMs={COCKPIT_ENRICHMENTS_REFRESH_MS}
+            onContentChange={rememberHasEnrichments}
+          />
+        </div>
+      ) : null}
 
       <LeadSelfAssignDialog
         open={selfAssignPromptOpen}

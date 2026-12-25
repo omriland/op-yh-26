@@ -93,8 +93,8 @@ describe('defaultShiftHours', () => {
     expect(defaultShiftHours('morning')).toEqual({ start: '07:00', end: '15:00' })
   })
 
-  it('gives midday 15:00-23:00', () => {
-    expect(defaultShiftHours('midday')).toEqual({ start: '15:00', end: '23:00' })
+  it('gives midday 15:00-21:00', () => {
+    expect(defaultShiftHours('midday')).toEqual({ start: '15:00', end: '21:00' })
   })
 
   it('gives null for kinds without fixed hours', () => {
