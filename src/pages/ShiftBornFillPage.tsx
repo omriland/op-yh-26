@@ -967,7 +967,7 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
 
         {readOnly ? null : (
           <FormStickyFooter>
-            <div className="event-form__footer-actions">
+            <div className="event-form__footer-actions event-form__footer-actions--side-by-side">
               <Button loading={completing} loadingLabel="שומר…" onClick={() => void onComplete()}>
                 סיום דיווח
               </Button>
