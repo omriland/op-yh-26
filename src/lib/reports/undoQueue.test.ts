@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import {
   UNDO_WINDOW_MS,
   createUndoQueue,
@@ -10,9 +10,9 @@ import {
 import type { ReportTableRow } from './types'
 
 function handlers(): UndoHandlers & {
-  onCommitted: ReturnType<typeof vi.fn>
-  onFailed: ReturnType<typeof vi.fn>
-  onUndone: ReturnType<typeof vi.fn>
+  onCommitted: Mock<UndoHandlers['onCommitted']>
+  onFailed: Mock<UndoHandlers['onFailed']>
+  onUndone: Mock<UndoHandlers['onUndone']>
 } {
   return { onCommitted: vi.fn(), onFailed: vi.fn(), onUndone: vi.fn() }
 }

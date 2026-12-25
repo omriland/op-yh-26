@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 
 const { from } = vi.hoisted(() => ({ from: vi.fn() }))
 vi.mock('../supabase', () => ({ supabase: { from } }))
@@ -22,7 +22,7 @@ const gapRow: ReportTableRow = {
 const siblingRow: ReportTableRow = { id: 'e1:a2', eventId: 'e1', assignmentId: 'a2', actionValue: 5, values: [] }
 const otherEventRow: ReportTableRow = { id: 'e2:a3', eventId: 'e2', assignmentId: 'a3', actionValue: 9, values: [] }
 
-function handlers(): UndoHandlers & { [key in keyof UndoHandlers]: ReturnType<typeof vi.fn> } {
+function handlers(): UndoHandlers & { [key in keyof UndoHandlers]: Mock<UndoHandlers[key]> } {
   return { onCommitted: vi.fn(), onFailed: vi.fn(), onUndone: vi.fn() }
 }
 
