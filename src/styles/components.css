@@ -7658,6 +7658,24 @@ html[data-keyboard-open] .event-form__footer {
   gap: var(--space-2);
 }
 
+/* Report screens on a phone: finish and draft share one row, so more of the report shows.
+   A third button (reopen) takes a full row below them. */
+@media (max-width: 1024px) {
+  .event-form__footer-actions--side-by-side {
+    flex-flow: row wrap;
+  }
+
+  .event-form__footer-actions--side-by-side .btn {
+    flex: 1 1 0;
+    min-width: 0;
+    padding-inline: var(--space-2);
+  }
+
+  .event-form__footer-actions--side-by-side .btn:nth-child(3) {
+    flex-basis: 100%;
+  }
+}
+
 /* Secondary weight: the form's quieter action, still read as destructive. */
 .event-form__footer-actions .event-form__delete {
   color: var(--status-alert);
