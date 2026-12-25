@@ -643,7 +643,8 @@ export function SearchCombobox({
       run: () => {
         remember(q)
         close()
-        handOff()
+        // The results page itself only opens the report; from the window, a search starts behind it.
+        if (inWindow) handOff()
         onOpenArchive(row.event_fk, q)
       },
     }

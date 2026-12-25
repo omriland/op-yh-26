@@ -112,6 +112,11 @@ describe('expanding to the old site', () => {
     expect((await prepareQuery('פגיעה בגג', { role: 'admin', vocab }, api)).filter).toEqual({ ...asked, source: 'archive' })
     expect((await prepareQuery('פגיעה בגג', { role: 'lead', vocab }, api)).filter).toEqual(plain)
   })
+  it('a search for volunteers stays out of the old site, and every part left out is named', () => {
+    const { filter, dropped } = filterForRole({ ...search(mine), source: 'new', damage_location: 'גג', volunteer_status: 'active_volunteer' }, 'admin')
+    expect(filter).toEqual({ intent: 'find', entity: 'events', source: 'new', volunteer_status: 'active_volunteer' })
+    expect(dropped.map((d) => d.key)).toEqual(['damage_location', 'people_conditions'])
+  })
   it('choosing the new site alone lets go of the place of damage, and says so', () => {
     const { filter, dropped } = filterForRole({ ...plain, damage_location: 'גג' }, 'admin')
     expect(filter).toEqual(plain)

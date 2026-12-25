@@ -34,7 +34,7 @@ export function canUseArchive(role: SearchRole): boolean {
 
 /** A search for a place of damage goes to the old site by itself: no other reports have it. */
 export function startsInArchive(filter: SmartSearchFilter, role: SearchRole): boolean {
-  return canUseArchive(role) && Boolean(filter.damage_location) && filter.source === 'new' && !hasConditions(filter)
+  return Boolean(filter.damage_location) && canExpandToArchive(filter, role)
 }
 
 /** Whether הרחבת החיפוש לאתר הישן can add anything: old reports hold no people and none of the conditions. */
@@ -75,8 +75,6 @@ export const DROPPED_LABELS: Record<DroppedKey['key'], string> = {
 
 /** The part of a search that nothing can answer together with the rest. */
 function conditionClash(filter: SmartSearchFilter): 'archive_conditions' | 'people_conditions' | 'damage_location' | null {
-  // Only old reports say where the damage was.
-  if (filter.damage_location && filter.source === 'new') return 'damage_location'
   if (!hasConditions(filter)) return null
   if (filter.source === 'archive') return 'archive_conditions'
   if (isPeopleOnly(filter)) return 'people_conditions'
@@ -114,6 +112,11 @@ export function filterForRole(
       next.conditions = conditionsWithoutKm(next.conditions)
       if (next.conditions.length === 0) delete next.conditions
     }
+  }
+  // Only old reports say where the damage was.
+  if (next.damage_location && next.source === 'new') {
+    dropped.push({ key: 'damage_location', reason: DROPPED_REASONS.damage_location })
+    delete next.damage_location
   }
   const clash = conditionClash(next)
   if (clash) {
