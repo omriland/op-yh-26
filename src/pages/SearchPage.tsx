@@ -110,6 +110,7 @@ export function SearchPage({
     const id = ++runId.current
     setPrepared(next)
     setExpanding(false)
+    setResolvingEdit(false)
     setFailed(false)
     setResults(null)
     if (next.interpretation.error || next.interpretation.filter.intent === 'unsupported_question') {
@@ -132,6 +133,7 @@ export function SearchPage({
   async function search(q: string, forceModel = false) {
     const id = ++runId.current
     setExpanding(false)
+    setResolvingEdit(false)
     setFailed(false)
     setPrepared(null)
     setResults(null)
@@ -165,7 +167,9 @@ export function SearchPage({
     const logId = prepared.interpretation.logId
     setExpanding(false)
     setResolvingEdit(true)
-    const edited = await editPreparedQuery(prepared, next, role, api).finally(() => setResolvingEdit(false))
+    const edited = await editPreparedQuery(prepared, next, role, api).finally(() => {
+      if (id === runId.current) setResolvingEdit(false)
+    })
     if (id !== runId.current) return
     void rerun(edited, () => {
       if (removed) void logId.then((id) => (id ? api.reportChipRemoved(id) : undefined)).catch(() => {})
@@ -334,6 +338,9 @@ export function SearchPage({
       return (
         <section key={section} className="search-section" aria-label="אירועים">
           <SectionHead title={`אירועים · נמצאו ${results.events.length}`} action={exportButton('events')} />
+          {prepared?.filter.damage_location ? (
+            <p className="t-caption text-muted">מיקום הנזק רשום רק באתר הישן, ולכן האירועים מהאתר החדש לא סוננו לפיו.</p>
+          ) : null}
           {capCaption(results.events.length)}
           {eventRows(results.events)}
         </section>

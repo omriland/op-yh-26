@@ -13,7 +13,7 @@ import type { SmartSearchFilter } from '../../../supabase/functions/_shared/smar
 import { useAuth } from '../../lib/auth'
 import { formatDate, monoClass } from '../../lib/format'
 import { comboboxInput, comboboxKeyDown, isHandled, type ComboboxState } from '../../lib/search/comboboxKeys'
-import { editPreparedQuery, handOffExpansion, prepareQuery, type PreparedQuery, type SearchApi } from '../../lib/search/prepareQuery'
+import { editPreparedQuery, handOffExpansion, handOffPrepared, prepareQuery, type PreparedQuery, type SearchApi } from '../../lib/search/prepareQuery'
 import { addRecentSearch, clearRecentSearches, readRecentSearches } from '../../lib/search/recentSearches'
 import { searchEventStamp } from '../../lib/search/searchEvents'
 import type { RulesVocab } from '../../lib/search/searchRules'
@@ -249,10 +249,14 @@ export function SearchCombobox({
 
   const close = useCallback(() => {
     requestId.current += 1
+    resolvingEdit.current = false
     sessionRef.current = null
     setActiveKey(null)
     // The answer it waits for was just dropped, so it would show as loading forever.
-    setSentence((current) => (current && isSentenceLoading(current) ? null : current))
+    setSentence((current) => {
+      if (!current || isSentenceLoading(current)) return null
+      return current.status === 'ready' && current.archive === 'loading' ? { ...current, archive: undefined } : current
+    })
     if (onDismiss) onDismiss()
     else setState((s) => ({ ...s, open: false, active: -1 }))
   }, [onDismiss])
@@ -293,12 +297,24 @@ export function SearchCombobox({
     setRecent(addRecentSearch(q, user?.id))
   }
 
+  /** The full results of a typed text open with the old site too, if the person asked for it here. */
+  function handOffTypedExpansion(q: string) {
+    const isAsked = archiveLookup?.status === 'found' || archiveLookup?.status === 'loading'
+    if (isAsked && archiveLookup.query === q.trim()) handOffExpansion(q)
+  }
+
+  /** A sentence as it was asked, with the old site when that search is still on its way. */
+  function askedSentence(current: Extract<Sentence, { status: 'ready' }>): PreparedQuery {
+    if (current.archive !== 'loading') return current.prepared
+    return { ...current.prepared, filter: { ...current.prepared.filter, source: 'both' } }
+  }
+
   function submit(q: string, prepared?: PreparedQuery) {
     if (isBlankQuery(q)) return
     remember(q)
     close()
     setSentence(null)
-    if (!prepared && archiveLookup?.status === 'found' && archiveLookup.query === q.trim()) handOffExpansion(q)
+    if (!prepared) handOffTypedExpansion(q)
     onSubmit(q.trim(), prepared)
   }
 
@@ -314,6 +330,7 @@ export function SearchCombobox({
   const runPreview = useCallback(
     async (prepared: PreparedQuery) => {
       const id = ++requestId.current
+      resolvingEdit.current = false
       setSentence({ status: 'ready', prepared, results: null, failed: false })
       const unsupported = prepared.interpretation.filter.intent === 'unsupported_question'
       if (unsupported || prepared.interpretation.error) return
@@ -384,7 +401,7 @@ export function SearchCombobox({
     resolvingEdit.current = true
     void editPreparedQuery(sentence.prepared, next, role, api)
       .finally(() => {
-        resolvingEdit.current = false
+        if (id === requestId.current) resolvingEdit.current = false
       })
       .then((prepared) => {
         if (id === requestId.current) void runPreview(prepared)
@@ -429,7 +446,7 @@ export function SearchCombobox({
             id: 'archive',
             title: 'ארכיון האתר הישן',
             extra: `נמצאו ${results.archive.length >= PREVIEW_CAP ? `${PREVIEW_CAP}+` : results.archive.length}`,
-            options: results.archive.slice(0, GROUP_SIZE).map((row) => archiveOption(row, prepared.query)),
+            options: results.archive.slice(0, GROUP_SIZE).map((row) => archiveOption(row, prepared.query, () => handOffPrepared(prepared))),
           })
         }
       }
@@ -442,7 +459,7 @@ export function SearchCombobox({
             kind: 'results',
             title: 'הצגת כל התוצאות',
             sub: 'עמוד החיפוש, עם המסננים',
-            run: () => submit(prepared.query, prepared),
+            run: () => submit(prepared.query, askedSentence(sentence)),
           },
           ...(results && canExpandToArchive(prepared.filter, role)
             ? [
@@ -540,7 +557,7 @@ export function SearchCombobox({
       list.push({
         id: 'archive',
         title: 'ארכיון האתר הישן',
-        options: lookup.rows.slice(0, GROUP_SIZE).map((row) => archiveOption(row, text)),
+        options: lookup.rows.slice(0, GROUP_SIZE).map((row) => archiveOption(row, text, () => handOffTypedExpansion(text))),
       })
     }
     const matchingPages =
@@ -605,7 +622,8 @@ export function SearchCombobox({
     }
   }
 
-  function archiveOption(row: ArchiveRow, q: string): Option {
+  /** `handOff` keeps the old site in the results behind the report. */
+  function archiveOption(row: ArchiveRow, q: string, handOff: () => void): Option {
     return {
       key: `a-${row.event_fk}`,
       kind: 'archive',
@@ -625,6 +643,7 @@ export function SearchCombobox({
       run: () => {
         remember(q)
         close()
+        handOff()
         onOpenArchive(row.event_fk, q)
       },
     }
@@ -659,7 +678,7 @@ export function SearchCombobox({
         break
       case 'submit':
       case 'results':
-        submit(query, sentence?.status === 'ready' ? sentence.prepared : undefined)
+        submit(query, sentence?.status === 'ready' ? askedSentence(sentence) : undefined)
         break
       case 'close':
         close()
@@ -774,7 +793,7 @@ export function SearchCombobox({
       )
     }
     const foundCount = current
-      ? current.people.length + current.events.length
+      ? current.people.length + current.events.length + (archiveLookup?.query === text ? archiveLookup.rows.length : 0)
       : 0
     const waiting = !current
     if (waiting && foundCount === 0 && skeleton) {

@@ -3,7 +3,7 @@ import type * as smartSearchApi from '../smartSearchApi'
 import type { Interpretation } from '../smartSearchApi'
 import { resolvePersonInFilter, type PersonAmbiguity } from './personResolution'
 import type { RulesVocab } from './searchRules'
-import { filterForRole, type DroppedKey, type SearchRole } from './searchRole'
+import { filterForRole, startsInArchive, type DroppedKey, type SearchRole } from './searchRole'
 
 /** The data boundary of the search UI. The dev harness passes a stub; the app uses the real module. */
 export type SearchApi = Pick<
@@ -34,7 +34,8 @@ export async function prepareQuery(
   api: SearchApi,
 ): Promise<PreparedQuery> {
   const interpretation = await api.interpretQuery(query, options)
-  const roled = filterForRole(interpretation.filter, options.role)
+  const asked = interpretation.filter
+  const roled = filterForRole(startsInArchive(asked, options.role) ? { ...asked, source: 'archive' } : asked, options.role)
   const { filter, ambiguity } = await resolvePersonInFilter(roled.filter, options.role, (name) =>
     api.resolvePeople(name, options.role),
   )

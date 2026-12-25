@@ -3,7 +3,7 @@ import type { ConditionField, ConditionOp, SearchCondition } from '../../../supa
 import type { SmartSearchFilter } from '../../../supabase/functions/_shared/smartSearchFilter'
 import { chipsForFilter, removeChip, sectionOrder } from '../smartSearch'
 import { chosenValue, conditionLabel, withConditionValue, withEditedCondition } from './conditions'
-import { handOffExpansion, takeExpansion } from './prepareQuery'
+import { handOffExpansion, prepareQuery, takeExpansion, type SearchApi } from './prepareQuery'
 import { canExpandToArchive, filterForRole } from './searchRole'
 
 const condition = (field: ConditionField, op: ConditionOp, ...values: string[]): SearchCondition => ({ field, op, values })
@@ -102,9 +102,20 @@ describe('expanding to the old site', () => {
     expect(canExpandToArchive({ ...plain, entity: 'people' }, 'admin')).toBe(false)
     expect(canExpandToArchive({ ...plain, conditions: [mine] }, 'admin')).toBe(false)
   })
-  it('a place of damage, written only in old reports, brings the old site by itself', () => {
-    expect(filterForRole({ ...plain, damage_location: 'גג' }, 'admin').filter.source).toBe('both')
-    expect(filterForRole({ ...plain, damage_location: 'גג' }, 'lead').filter).toEqual(plain)
+  it('a place of damage, written only in old reports, is searched there from the start', async () => {
+    const asked: SmartSearchFilter = { ...plain, damage_location: 'גג' }
+    const api = {
+      interpretQuery: async () => ({ filter: asked, lane: 'ai', logId: Promise.resolve(null) }),
+      resolvePeople: async () => [],
+    } as unknown as SearchApi
+    const vocab = { eventTypes: [], districts: [], vehicleKinds: [] }
+    expect((await prepareQuery('פגיעה בגג', { role: 'admin', vocab }, api)).filter).toEqual({ ...asked, source: 'archive' })
+    expect((await prepareQuery('פגיעה בגג', { role: 'lead', vocab }, api)).filter).toEqual(plain)
+  })
+  it('choosing the new site alone lets go of the place of damage, and says so', () => {
+    const { filter, dropped } = filterForRole({ ...plain, damage_location: 'גג' }, 'admin')
+    expect(filter).toEqual(plain)
+    expect(dropped.map((d) => d.key)).toEqual(['damage_location'])
   })
   it('the full results open expanded once, only for the text that was expanded', () => {
     handOffExpansion(' גשר ')

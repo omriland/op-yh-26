@@ -32,6 +32,11 @@ export function canUseArchive(role: SearchRole): boolean {
   return role === 'admin'
 }
 
+/** A search for a place of damage goes to the old site by itself: no other reports have it. */
+export function startsInArchive(filter: SmartSearchFilter, role: SearchRole): boolean {
+  return canUseArchive(role) && Boolean(filter.damage_location) && filter.source === 'new' && !hasConditions(filter)
+}
+
 /** Whether הרחבת החיפוש לאתר הישן can add anything: old reports hold no people and none of the conditions. */
 export function canExpandToArchive(filter: SmartSearchFilter, role: SearchRole): boolean {
   return (
@@ -54,7 +59,7 @@ export const DROPPED_REASONS: Record<DroppedKey['key'], string> = {
   km: 'החיפוש לפי ק״מ זמין למנהלים ולאחמ״שים',
   archive_conditions: 'בארכיון אין את הפרטים האלה, ולכן התנאים הנוספים לא נכללו בחיפוש',
   people_conditions: 'התנאים הנוספים שייכים לאירועים, ולכן לא נכללו בחיפוש מתנדבים',
-  damage_location: 'מיקום הנזק רשום רק בארכיון, ולכן לא נכלל בחיפוש עם התנאים האלה',
+  damage_location: 'מיקום הנזק רשום רק באתר הישן, ולכן לא נכלל בחיפוש הזה',
   archive: 'באתר הישן אין את הפרטים האלה, ולכן החיפוש נעשה רק באתר החדש',
 }
 
@@ -68,8 +73,10 @@ export const DROPPED_LABELS: Record<DroppedKey['key'], string> = {
   archive: 'האתר הישן',
 }
 
-/** The part of a search with conditions that nothing can answer together with the rest. */
+/** The part of a search that nothing can answer together with the rest. */
 function conditionClash(filter: SmartSearchFilter): 'archive_conditions' | 'people_conditions' | 'damage_location' | null {
+  // Only old reports say where the damage was.
+  if (filter.damage_location && filter.source === 'new') return 'damage_location'
   if (!hasConditions(filter)) return null
   if (filter.source === 'archive') return 'archive_conditions'
   if (isPeopleOnly(filter)) return 'people_conditions'
@@ -108,8 +115,6 @@ export function filterForRole(
       if (next.conditions.length === 0) delete next.conditions
     }
   }
-  // Only old reports say where the damage was, so without them this filter would do nothing.
-  if (next.damage_location && next.source === 'new' && !hasConditions(next)) next.source = 'both'
   const clash = conditionClash(next)
   if (clash) {
     dropped.push({ key: clash, reason: DROPPED_REASONS[clash] })
