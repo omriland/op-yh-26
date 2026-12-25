@@ -22,7 +22,7 @@ describe('parser eval set', () => {
   })
   it('covers people, shift coverage, the archive and counting questions', () => {
     const keys = new Set(set.cases.flatMap((c) => Object.keys(c.expect)))
-    for (const k of ['volunteer_status', 'no_shift_from', 'person_role', 'source', 'intent', 'damage_location'])
+    for (const k of ['volunteer_status', 'no_shift_from', 'person_role', 'source', 'intent', 'damage_location', 'conditions'])
       expect(keys.has(k), k).toBe(true)
   })
 })

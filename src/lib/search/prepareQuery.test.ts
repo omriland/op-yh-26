@@ -63,7 +63,7 @@ describe('prepareQuery', () => {
       interpretQuery: async () => ({ filter, lane: 'ai', logId: Promise.resolve(null) }),
       resolvePeople: vi.fn(async () => dani),
     } as unknown as SearchApi
-    const result = await prepareQuery('q', { role: 'responder', vocab: { eventTypes: [], districts: [] } }, api)
+    const result = await prepareQuery('q', { role: 'responder', vocab: { eventTypes: [], districts: [], vehicleKinds: [] } }, api)
     expect(api.resolvePeople).toHaveBeenCalledWith('דני', 'responder')
     expect(result.filter).not.toHaveProperty('volunteer_status')
     expect(result.filter.source).toBe('new')

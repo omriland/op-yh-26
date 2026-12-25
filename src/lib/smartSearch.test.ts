@@ -9,7 +9,7 @@ import {
   sectionOrder,
 } from './smartSearch.ts'
 
-const base: SmartSearchFilter = { intent: 'find', entity: 'both', source: 'both' }
+const base: SmartSearchFilter = { intent: 'find', entity: 'both', source: 'new' }
 
 describe('isBlankQuery', () => {
   it('treats whitespace and punctuation only as blank', () => {
@@ -82,8 +82,8 @@ describe('chipsForFilter', () => {
   })
   it('renders flags and source', () => {
     expect(chipsForFilter({ ...base, damaged: true }).map((c) => c.label)).toEqual(['עם נזק'])
-    expect(chipsForFilter({ ...base, source: 'archive' }).map((c) => c.label)).toEqual(['ארכיון בלבד'])
-    expect(chipsForFilter({ ...base, source: 'new' }).map((c) => c.label)).toEqual(['אירועים חדשים בלבד'])
+    expect(chipsForFilter({ ...base, source: 'archive' }).map((c) => c.label)).toEqual(['האתר הישן בלבד'])
+    expect(chipsForFilter({ ...base, source: 'both' }).map((c) => c.label)).toEqual(['כולל האתר הישן'])
     expect(chipsForFilter({ ...base, include_cancelled: true }).map((c) => c.label)).toEqual(['כולל מבוטלים'])
   })
   it('renders text, person, plate, status, damage location', () => {
@@ -106,7 +106,7 @@ describe('removeChip', () => {
   it('removes both dates for the dates chip', () => {
     expect(removeChip({ ...base, date_from: 'a', date_to: 'b', road: '6' }, 'dates')).toEqual({ ...base, road: '6' })
   })
-  it('resets source to both', () => {
+  it('goes back to the new site when the source is removed', () => {
     expect(removeChip({ ...base, source: 'archive' }, 'source')).toEqual(base)
   })
   it('removes person together with its role', () => {
@@ -116,14 +116,14 @@ describe('removeChip', () => {
 
 describe('sectionOrder', () => {
   it('puts events first by default', () => {
-    expect(sectionOrder(base, '2026-08-09')).toEqual(['events', 'archive', 'people'])
+    expect(sectionOrder({ ...base, source: 'both' }, '2026-08-09')).toEqual(['events', 'archive', 'people'])
   })
   it('puts archive first when date_to precedes the first new event', () => {
-    expect(sectionOrder({ ...base, date_to: '2026-01-31' }, '2026-08-09')).toEqual(['archive', 'events', 'people'])
+    expect(sectionOrder({ ...base, source: 'both', date_to: '2026-01-31' }, '2026-08-09')).toEqual(['archive', 'events', 'people'])
   })
   it('keeps events first when date_to is not earlier or unknown', () => {
-    expect(sectionOrder({ ...base, date_to: '2026-09-01' }, '2026-08-09')[0]).toBe('events')
-    expect(sectionOrder({ ...base, date_to: '2026-01-31' }, null)[0]).toBe('events')
+    expect(sectionOrder({ ...base, source: 'both', date_to: '2026-09-01' }, '2026-08-09')[0]).toBe('events')
+    expect(sectionOrder({ ...base, source: 'both', date_to: '2026-01-31' }, null)[0]).toBe('events')
   })
   it('narrows by entity and source', () => {
     expect(sectionOrder({ ...base, entity: 'people' }, null)).toEqual(['people'])

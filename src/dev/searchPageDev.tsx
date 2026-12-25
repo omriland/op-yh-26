@@ -188,7 +188,7 @@ const api: SearchApi = {
     return []
   },
   async fetchSearchVocab() {
-    return { eventTypes: TYPES, districts: ['שרון'] }
+    return { eventTypes: TYPES, districts: ['שרון'], vehicleKinds: ['פרטי ומסחרי עד 4 טון'] }
   },
   async reportCounts() {},
   async reportChipRemoved() {},

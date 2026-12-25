@@ -13,11 +13,11 @@ import type { SmartSearchFilter } from '../../../supabase/functions/_shared/smar
 import { useAuth } from '../../lib/auth'
 import { formatDate, monoClass } from '../../lib/format'
 import { comboboxInput, comboboxKeyDown, isHandled, type ComboboxState } from '../../lib/search/comboboxKeys'
-import { editPreparedQuery, prepareQuery, type PreparedQuery, type SearchApi } from '../../lib/search/prepareQuery'
+import { editPreparedQuery, handOffExpansion, handOffPrepared, prepareQuery, type PreparedQuery, type SearchApi } from '../../lib/search/prepareQuery'
 import { addRecentSearch, clearRecentSearches, readRecentSearches } from '../../lib/search/recentSearches'
 import { searchEventStamp } from '../../lib/search/searchEvents'
 import type { RulesVocab } from '../../lib/search/searchRules'
-import { canUseArchive, type SearchRole } from '../../lib/search/searchRole'
+import { canExpandToArchive, canUseArchive, type SearchRole } from '../../lib/search/searchRole'
 import { useSearchShortcut } from '../../lib/searchShortcut'
 import { isBlankQuery } from '../../lib/smartSearch'
 import * as smartSearchApi from '../../lib/smartSearchApi'
@@ -34,7 +34,7 @@ const PREVIEW_CAP = 200
 
 export type SearchPageLink = { view: string; label: string }
 
-type OptionKind = 'recent' | 'clear-recent' | 'shortcut' | 'person' | 'event' | 'archive' | 'page' | 'results' | 'parse'
+type OptionKind = 'recent' | 'clear-recent' | 'shortcut' | 'person' | 'event' | 'archive' | 'page' | 'results' | 'parse' | 'expand-archive'
 
 type Option = {
   key: string
@@ -51,15 +51,22 @@ type Instant = {
   query: string
   people: PersonHit[]
   events: SearchEvent[]
-  archive: ArchiveRow[] | null
-  /** Only the archive has answered so far; people and events are still on their way. */
-  waitingForSystem: boolean
   failed: boolean
+}
+
+/** The old-site search the person asked for from the window, for one typed text. */
+type ArchiveLookup = { query: string; status: 'loading' | 'found' | 'none' | 'failed'; rows: ArchiveRow[] }
+
+const ARCHIVE_HINT = 'דוחות מהאתר הישן, עשוי לקחת כמה שניות'
+const ARCHIVE_LOOKUP_NOTES: Record<Exclude<ArchiveLookup['status'], 'found'>, string> = {
+  loading: 'מחפשים באתר הישן…',
+  none: 'לא נמצאו דוחות מתאימים באתר הישן',
+  failed: 'החיפוש באתר הישן נכשל. אפשר לנסות שוב.',
 }
 
 type Sentence =
   | { status: 'loading'; query: string }
-  | { status: 'ready'; prepared: PreparedQuery; results: SearchResults | null; failed: boolean }
+  | { status: 'ready'; prepared: PreparedQuery; results: SearchResults | null; failed: boolean; archive?: 'loading' | 'failed' }
 
 function isSentenceLoading(sentence: Sentence): boolean {
   if (sentence.status === 'loading') return true
@@ -75,6 +82,7 @@ const ICONS: Record<OptionKind, ReactNode> = {
   person: <UserRound aria-hidden="true" />,
   event: <FileText aria-hidden="true" />,
   archive: <FileText aria-hidden="true" />,
+  'expand-archive': <FileText aria-hidden="true" />,
   page: <SquareArrowOutUpLeft aria-hidden="true" />,
   results: <Search aria-hidden="true" />,
   parse: <Wand2 aria-hidden="true" />,
@@ -167,6 +175,8 @@ export function SearchCombobox({
   const inputRef = useRef<HTMLInputElement>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const requestId = useRef(0)
+  /** A changed name is being looked up; the filter on screen is still the old one. */
+  const resolvingEdit = useRef(false)
   /** From a press outside the open panel until the panel closes for it. */
   const pressedOutside = useRef(false)
   const sessionRef = useRef<string | null>(null)
@@ -176,8 +186,9 @@ export function SearchCombobox({
   const [recent, setRecent] = useState<string[]>(() => readRecentSearches(user?.id))
   const [instant, setInstant] = useState<Instant | null>(null)
   const [skeleton, setSkeleton] = useState(false)
+  const [archiveLookup, setArchiveLookup] = useState<ArchiveLookup | null>(null)
   const [sentence, setSentence] = useState<Sentence | null>(null)
-  const [vocab, setVocab] = useState<RulesVocab>({ eventTypes: [], districts: [] })
+  const [vocab, setVocab] = useState<RulesVocab>({ eventTypes: [], districts: [], vehicleKinds: [] })
   const [addRequest, setAddRequest] = useState(0)
   const showArchive = canUseArchive(role)
   const text = query.trim()
@@ -221,47 +232,31 @@ export function SearchCombobox({
         .suggest(text, role)
         .then((found) => {
           if (id !== requestId.current) return
-          setInstant((current) => ({
-            query: text,
-            people: found.people,
-            events: found.events,
-            archive: current?.query === text ? current.archive : null,
-            waitingForSystem: false,
-            failed: false,
-          }))
+          setInstant({ query: text, people: found.people, events: found.events, failed: false })
           setSkeleton(false)
         })
         .catch(() => {
           if (id !== requestId.current) return
-          setInstant({ query: text, people: [], events: [], archive: null, waitingForSystem: false, failed: true })
+          setInstant({ query: text, people: [], events: [], failed: true })
           setSkeleton(false)
         })
-      if (showArchive && text.replace(/\s/g, '').length >= 3) {
-        api
-          .suggestArchive(text, session())
-          .then((rows) => {
-            if (id !== requestId.current) return
-            setInstant((current) =>
-              current && current.query === text
-                ? { ...current, archive: rows }
-                : { query: text, people: [], events: [], archive: rows, waitingForSystem: true, failed: false },
-            )
-          })
-          .catch(() => {})
-      }
     }, DEBOUNCE_MS)
     return () => {
       window.clearTimeout(timer)
       window.clearTimeout(skeletonTimer)
     }
-  }, [text, state.open, sentence, role, api, showArchive, session])
+  }, [text, state.open, sentence, role, api])
 
   const close = useCallback(() => {
     requestId.current += 1
+    resolvingEdit.current = false
     sessionRef.current = null
     setActiveKey(null)
     // The answer it waits for was just dropped, so it would show as loading forever.
-    setSentence((current) => (current && isSentenceLoading(current) ? null : current))
+    setSentence((current) => {
+      if (!current || isSentenceLoading(current)) return null
+      return current.status === 'ready' && current.archive === 'loading' ? { ...current, archive: undefined } : current
+    })
     if (onDismiss) onDismiss()
     else setState((s) => ({ ...s, open: false, active: -1 }))
   }, [onDismiss])
@@ -302,11 +297,24 @@ export function SearchCombobox({
     setRecent(addRecentSearch(q, user?.id))
   }
 
+  /** The full results of a typed text open with the old site too, if the person asked for it here. */
+  function handOffTypedExpansion(q: string) {
+    const isAsked = archiveLookup?.status === 'found' || archiveLookup?.status === 'loading'
+    if (isAsked && archiveLookup.query === q.trim()) handOffExpansion(q)
+  }
+
+  /** A sentence as it was asked, with the old site when that search is still on its way. */
+  function askedSentence(current: Extract<Sentence, { status: 'ready' }>): PreparedQuery {
+    if (current.archive !== 'loading') return current.prepared
+    return { ...current.prepared, filter: { ...current.prepared.filter, source: 'both' } }
+  }
+
   function submit(q: string, prepared?: PreparedQuery) {
     if (isBlankQuery(q)) return
     remember(q)
     close()
     setSentence(null)
+    if (!prepared) handOffTypedExpansion(q)
     onSubmit(q.trim(), prepared)
   }
 
@@ -322,6 +330,7 @@ export function SearchCombobox({
   const runPreview = useCallback(
     async (prepared: PreparedQuery) => {
       const id = ++requestId.current
+      resolvingEdit.current = false
       setSentence({ status: 'ready', prepared, results: null, failed: false })
       const unsupported = prepared.interpretation.filter.intent === 'unsupported_question'
       if (unsupported || prepared.interpretation.error) return
@@ -352,6 +361,35 @@ export function SearchCombobox({
     }
   }, [text, role, vocab, api, runPreview])
 
+  /** The old site is slow, so typing never searches it; the person asks for it with one option. */
+  async function expandToArchive(typed: string) {
+    const settle = (status: ArchiveLookup['status'], rows: ArchiveRow[]) =>
+      setArchiveLookup((current) => (current?.query === typed ? { query: typed, status, rows } : current))
+    setArchiveLookup({ query: typed, status: 'loading', rows: [] })
+    try {
+      const rows = await api.suggestArchive(typed, session())
+      settle(rows.length > 0 ? 'found' : 'none', rows)
+    } catch {
+      settle('failed', [])
+    }
+  }
+
+  /** Adds the old site to a sentence's results, which stay on screen whether it answers or not. */
+  async function expandSentence(prepared: PreparedQuery, results: SearchResults) {
+    const id = ++requestId.current
+    setSentence({ status: 'ready', prepared, results, failed: false, archive: 'loading' })
+    try {
+      const archiveOnly: SmartSearchFilter = { ...prepared.filter, entity: 'events', source: 'archive' }
+      const found = await api.runSearch(archiveOnly, PREVIEW_CAP, { role, session: session() })
+      if (id !== requestId.current) return
+      const expanded: PreparedQuery = { ...prepared, filter: { ...prepared.filter, source: 'both' } }
+      setSentence({ status: 'ready', prepared: expanded, results: { ...results, archive: found.archive }, failed: false })
+    } catch {
+      if (id !== requestId.current) return
+      setSentence({ status: 'ready', prepared, results, failed: false, archive: 'failed' })
+    }
+  }
+
   function editPrepared(next: SmartSearchFilter, removed: boolean) {
     if (sentence?.status !== 'ready') return
     const id = ++requestId.current
@@ -360,9 +398,14 @@ export function SearchCombobox({
         .then((logId) => (logId ? api.reportChipRemoved(logId) : undefined))
         .catch(() => {})
     }
-    void editPreparedQuery(sentence.prepared, next, role, api).then((prepared) => {
-      if (id === requestId.current) void runPreview(prepared)
-    })
+    resolvingEdit.current = true
+    void editPreparedQuery(sentence.prepared, next, role, api)
+      .finally(() => {
+        if (id === requestId.current) resolvingEdit.current = false
+      })
+      .then((prepared) => {
+        if (id === requestId.current) void runPreview(prepared)
+      })
   }
 
   // ---------- options ----------
@@ -403,7 +446,7 @@ export function SearchCombobox({
             id: 'archive',
             title: 'ארכיון האתר הישן',
             extra: `נמצאו ${results.archive.length >= PREVIEW_CAP ? `${PREVIEW_CAP}+` : results.archive.length}`,
-            options: results.archive.slice(0, GROUP_SIZE).map((row) => archiveOption(row, prepared.query)),
+            options: results.archive.slice(0, GROUP_SIZE).map((row) => archiveOption(row, prepared.query, () => handOffPrepared(prepared))),
           })
         }
       }
@@ -416,8 +459,21 @@ export function SearchCombobox({
             kind: 'results',
             title: 'הצגת כל התוצאות',
             sub: 'עמוד החיפוש, עם המסננים',
-            run: () => submit(prepared.query, prepared),
+            run: () => submit(prepared.query, askedSentence(sentence)),
           },
+          ...(results && canExpandToArchive(prepared.filter, role)
+            ? [
+                {
+                  key: 'expand-archive',
+                  kind: 'expand-archive' as const,
+                  title: 'הרחבת החיפוש לאתר הישן',
+                  sub: sentence.archive ? ARCHIVE_LOOKUP_NOTES[sentence.archive] : ARCHIVE_HINT,
+                  run: () => {
+                    if (sentence.archive !== 'loading' && !resolvingEdit.current) void expandSentence(prepared, results)
+                  },
+                },
+              ]
+            : []),
         ],
       })
       return list
@@ -496,11 +552,12 @@ export function SearchCombobox({
         options: current.events.slice(0, GROUP_SIZE).map((event) => eventOption(event, text)),
       })
     }
-    if (showArchive && current?.archive?.length) {
+    const lookup = archiveLookup?.query === text ? archiveLookup : null
+    if (showArchive && lookup?.rows.length) {
       list.push({
         id: 'archive',
         title: 'ארכיון האתר הישן',
-        options: current.archive.slice(0, GROUP_SIZE).map((row) => archiveOption(row, text)),
+        options: lookup.rows.slice(0, GROUP_SIZE).map((row) => archiveOption(row, text, () => handOffTypedExpansion(text))),
       })
     }
     const matchingPages =
@@ -533,10 +590,21 @@ export function SearchCombobox({
         run: () => void parse(),
       })
     }
+    if (showArchive && lookup?.status !== 'found' && text.replace(/\s/g, '').length >= 3) {
+      actions.push({
+        key: 'expand-archive',
+        kind: 'expand-archive',
+        title: 'הרחבת החיפוש לאתר הישן',
+        sub: lookup ? ARCHIVE_LOOKUP_NOTES[lookup.status] : ARCHIVE_HINT,
+        run: () => {
+          if (lookup?.status !== 'loading') void expandToArchive(text)
+        },
+      })
+    }
     list.push({ id: 'actions', title: 'עמודים ופעולות', options: actions })
     return list
     // eslint-disable-next-line react-hooks/exhaustive-deps -- options rebuild on what they show
-  }, [sentence, text, recent, shortcuts, instant, pages, showArchive, user?.id])
+  }, [sentence, text, recent, shortcuts, instant, pages, showArchive, archiveLookup, user?.id])
 
   function eventOption(event: SearchEvent, q: string): Option {
     const stamp = searchEventStamp(event, user?.id)
@@ -554,7 +622,8 @@ export function SearchCombobox({
     }
   }
 
-  function archiveOption(row: ArchiveRow, q: string): Option {
+  /** `handOff` keeps the old site in the results behind the report. */
+  function archiveOption(row: ArchiveRow, q: string, handOff: () => void): Option {
     return {
       key: `a-${row.event_fk}`,
       kind: 'archive',
@@ -574,6 +643,8 @@ export function SearchCombobox({
       run: () => {
         remember(q)
         close()
+        // The results page itself only opens the report; from the window, a search starts behind it.
+        if (inWindow) handOff()
         onOpenArchive(row.event_fk, q)
       },
     }
@@ -608,7 +679,7 @@ export function SearchCombobox({
         break
       case 'submit':
       case 'results':
-        submit(query, sentence?.status === 'ready' ? sentence.prepared : undefined)
+        submit(query, sentence?.status === 'ready' ? askedSentence(sentence) : undefined)
         break
       case 'close':
         close()
@@ -723,9 +794,9 @@ export function SearchCombobox({
       )
     }
     const foundCount = current
-      ? current.people.length + current.events.length + (current.archive?.length ?? 0)
+      ? current.people.length + current.events.length + (archiveLookup?.query === text ? archiveLookup.rows.length : 0)
       : 0
-    const waiting = !current || current.waitingForSystem
+    const waiting = !current
     if (waiting && foundCount === 0 && skeleton) {
       return (
         <div className="search-panel__skeleton" aria-busy="true" aria-label="טוען תוצאות">

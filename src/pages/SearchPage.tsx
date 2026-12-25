@@ -6,10 +6,10 @@ import { useAuth } from '../lib/auth'
 import { useFreezeViewer } from '../lib/freezeViewer'
 import { downloadCsv } from '../lib/reports/csv'
 import { loadLegacyReport, type LegacyReport } from '../lib/reports/legacyReport'
-import { editPreparedQuery, handOffPrepared, prepareQuery, takePrepared, type PreparedQuery, type SearchApi } from '../lib/search/prepareQuery'
+import { editPreparedQuery, handOffPrepared, prepareQuery, takeExpansion, takePrepared, type PreparedQuery, type SearchApi } from '../lib/search/prepareQuery'
 import { searchEventStamp } from '../lib/search/searchEvents'
 import type { RulesVocab } from '../lib/search/searchRules'
-import { canUseArchive, type SearchRole } from '../lib/search/searchRole'
+import { canExpandToArchive, canUseArchive, type SearchRole } from '../lib/search/searchRole'
 import { searchViewState, type SearchCounts } from '../lib/searchPageState'
 import { jerusalemToday } from '../lib/shifts'
 import { isBlankQuery, sectionOrder, type SearchSection } from '../lib/smartSearch'
@@ -98,6 +98,9 @@ export function SearchPage({
   const [prepared, setPrepared] = useState<PreparedQuery | null>(null)
   const [results, setResults] = useState<SearchResults | null>(null)
   const [firstNewEventDate, setFirstNewEventDate] = useState<string | null>(null)
+  const [expanding, setExpanding] = useState(false)
+  /** A changed name is being looked up; the filter on screen is still the old one. */
+  const [resolvingEdit, setResolvingEdit] = useState(false)
   const [exporting, setExporting] = useState<ExportKind | null>(null)
   const [report, setReport] = useState<{ fk: string; data: LegacyReport | null } | null>(null)
   const [addRequest, setAddRequest] = useState(0)
@@ -106,6 +109,8 @@ export function SearchPage({
   async function rerun(next: PreparedQuery, after?: (found: SearchResults) => void) {
     const id = ++runId.current
     setPrepared(next)
+    setExpanding(false)
+    setResolvingEdit(false)
     setFailed(false)
     setResults(null)
     if (next.interpretation.error || next.interpretation.filter.intent === 'unsupported_question') {
@@ -127,6 +132,8 @@ export function SearchPage({
 
   async function search(q: string, forceModel = false) {
     const id = ++runId.current
+    setExpanding(false)
+    setResolvingEdit(false)
     setFailed(false)
     setPrepared(null)
     setResults(null)
@@ -137,8 +144,10 @@ export function SearchPage({
     setLoading(true)
     try {
       const handed = forceModel ? null : takePrepared(q)
+      const wasExpanded = takeExpansion(q)
       const next = handed ?? (await prepareQuery(q, { role, vocab, forceModel }, api))
       if (id !== runId.current) return
+      if (wasExpanded && canExpandToArchive(next.filter, role)) next.filter = { ...next.filter, source: 'both' }
       await rerun(next, (found) => {
         void next.interpretation.logId
           .then((logId) => (logId ? api.reportCounts(logId, countsOf(found)) : undefined))
@@ -156,11 +165,33 @@ export function SearchPage({
     if (!prepared) return
     const id = ++runId.current
     const logId = prepared.interpretation.logId
-    const edited = await editPreparedQuery(prepared, next, role, api)
+    setExpanding(false)
+    setResolvingEdit(true)
+    const edited = await editPreparedQuery(prepared, next, role, api).finally(() => {
+      if (id === runId.current) setResolvingEdit(false)
+    })
     if (id !== runId.current) return
     void rerun(edited, () => {
       if (removed) void logId.then((id) => (id ? api.reportChipRemoved(id) : undefined)).catch(() => {})
     })
+  }
+
+  /** Adds the old site to what is already shown. Only the archive runs, and the results stay on screen. */
+  async function expandToArchive() {
+    if (!prepared || !results) return
+    const id = ++runId.current
+    setExpanding(true)
+    try {
+      const found = await api.runSearch({ ...prepared.filter, entity: 'events', source: 'archive' }, SCREEN_CAP, { role })
+      if (id !== runId.current) return
+      setPrepared({ ...prepared, filter: { ...prepared.filter, source: 'both' } })
+      setResults({ ...results, archive: found.archive })
+      if (found.archive.length === 0) show('לא נמצאו דוחות מתאימים באתר הישן', 'info')
+    } catch {
+      if (id === runId.current) show('החיפוש באתר הישן נכשל. בדקו את החיבור ונסו שוב.', 'alert')
+    } finally {
+      if (id === runId.current) setExpanding(false)
+    }
   }
 
   function showMatchingEvents() {
@@ -307,6 +338,9 @@ export function SearchPage({
       return (
         <section key={section} className="search-section" aria-label="אירועים">
           <SectionHead title={`אירועים · נמצאו ${results.events.length}`} action={exportButton('events')} />
+          {prepared?.filter.damage_location ? (
+            <p className="t-caption text-muted">מיקום הנזק רשום רק באתר הישן, ולכן האירועים מהאתר החדש לא סוננו לפיו.</p>
+          ) : null}
           {capCaption(results.events.length)}
           {eventRows(results.events)}
         </section>
@@ -330,6 +364,23 @@ export function SearchPage({
         <SectionHead title={`אנשים · נמצאו ${results.people.length}`} />
         <PeopleResults people={results.people} asTable={isDesktop} full={role === 'admin'} onOpen={onOpenPerson} />
       </section>
+    )
+  }
+
+  function archiveExpansion() {
+    if (!prepared || !canExpandToArchive(prepared.filter, role)) return undefined
+    return (
+      <div>
+        <Button
+          variant="secondary"
+          onClick={() => void expandToArchive()}
+          loading={expanding}
+          loadingLabel="מחפשים באתר הישן…"
+          disabled={resolvingEdit}
+        >
+          הרחבת החיפוש לאתר הישן
+        </Button>
+      </div>
     )
   }
 
@@ -404,10 +455,16 @@ export function SearchPage({
           icon={<Search size={40} strokeWidth={1.75} aria-hidden="true" />}
           title="לא נמצאו תוצאות לכל המסננים יחד"
           caption="אפשר להסיר מסנן אחד מלמעלה ולנסות שוב, או לבדוק את האיות."
+          action={archiveExpansion()}
         />
       )
     }
-    return <div className="stack-8">{visible.map(renderSection)}</div>
+    return (
+      <div className="stack-8">
+        {visible.map(renderSection)}
+        {archiveExpansion()}
+      </div>
+    )
   }
 
   const understood =
@@ -430,7 +487,7 @@ export function SearchPage({
         <SearchFilterBar
           filter={prepared.filter}
           role={role}
-          vocab={vocab ?? { eventTypes: [], districts: [] }}
+          vocab={vocab ?? { eventTypes: [], districts: [], vehicleKinds: [] }}
           ambiguity={prepared.ambiguity}
           dropped={prepared.dropped}
           disabled={loading}

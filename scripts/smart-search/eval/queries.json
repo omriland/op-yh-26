@@ -28,6 +28,24 @@
       "מרכב תחתון",
       "גלגלים",
       "מכסה מנוע"
+    ],
+    "vehicleKinds": [
+      "פרטי ומסחרי עד 4 טון",
+      "משא עד 7.5 טון ללא מערכת אוויר",
+      "משא מעל 7.5 טון ועד 15 טון",
+      "משא 2 סרנים מעל 15",
+      "סמיטריילר או פולטריילר",
+      "אוטובוס",
+      "אופנוע",
+      "הפוך",
+      "אחר",
+      "שרוף",
+      "רכב על מעקה",
+      "משא 3 סרנים ומעלה",
+      "רכב אחר - גולפית, מכונה ניידת וכו'",
+      "קראוון",
+      "עגלת נגרר",
+      "מיניבוס"
     ]
   },
   "cases": [
@@ -597,9 +615,374 @@
       "q": "אירועים מבוטלים בשבוע שעבר",
       "today": "2026-11-08",
       "expect": {
-        "include_cancelled": true,
         "date_from": "2026-11-01",
-        "date_to": "2026-11-07"
+        "date_to": "2026-11-07",
+        "conditions": [
+          {
+            "field": "cancelled",
+            "op": "is",
+            "values": [
+              "yes"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "q": "אירועי שלי מאתמול שמוטי אחמ״ש",
+      "today": "2026-12-25",
+      "expect": {
+        "date_from": "2026-12-24",
+        "date_to": "2026-12-24",
+        "person": "מוטי",
+        "person_role": "lead",
+        "conditions": [
+          {
+            "field": "mine",
+            "op": "is",
+            "values": [
+              "responder"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "q": "רק אירועי משמרות משבוע שעבר",
+      "today": "2026-12-25",
+      "expect": {
+        "date_from": "2026-12-13",
+        "date_to": "2026-12-19",
+        "conditions": [
+          {
+            "field": "origin",
+            "op": "is",
+            "values": [
+              "shift"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "q": "אירוע מאתמול שטופלה בו משאית עד 15 טון",
+      "today": "2026-12-25",
+      "expect": {
+        "date_from": "2026-12-24",
+        "date_to": "2026-12-24",
+        "conditions": [
+          {
+            "field": "vehicle_kind",
+            "op": "is",
+            "values": [
+              "משא עד 7.5 טון ללא מערכת אוויר",
+              "משא מעל 7.5 טון ועד 15 טון"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "q": "אירועים מאתמול שלא דווח בהם ק״מ",
+      "today": "2026-12-25",
+      "expect": {
+        "date_from": "2026-12-24",
+        "date_to": "2026-12-24",
+        "conditions": [
+          {
+            "field": "missing",
+            "op": "is",
+            "values": [
+              "km"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "q": "אירועים רגילים מאתמול",
+      "today": "2026-12-25",
+      "expect": {
+        "date_from": "2026-12-24",
+        "date_to": "2026-12-24",
+        "conditions": [
+          {
+            "field": "origin",
+            "op": "is",
+            "values": [
+              "regular"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "q": "אירועים מאתמול לא כולל משמרות",
+      "today": "2026-12-25",
+      "expect": {
+        "date_from": "2026-12-24",
+        "date_to": "2026-12-24",
+        "conditions": [
+          {
+            "field": "origin",
+            "op": "is_not",
+            "values": [
+              "shift"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "q": "אירועים מאתמול עם שני רכבים",
+      "today": "2026-12-25",
+      "expect": {
+        "date_from": "2026-12-24",
+        "date_to": "2026-12-24",
+        "conditions": [
+          {
+            "field": "vehicle_count",
+            "op": "exactly",
+            "values": [
+              "2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "q": "אירועים שהייתי בהם אחמ״ש השבוע",
+      "today": "2026-12-25",
+      "expect": {
+        "date_from": "2026-12-20",
+        "date_to": "2026-12-26",
+        "conditions": [
+          {
+            "field": "mine",
+            "op": "is",
+            "values": [
+              "lead"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "q": "אירועים בלי מתנדב",
+      "today": "2026-12-25",
+      "expect": {
+        "conditions": [
+          {
+            "field": "missing",
+            "op": "is",
+            "values": [
+              "responders"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "q": "אירועים עם יותר מ-100 ק״מ בחודש שעבר",
+      "today": "2026-12-25",
+      "expect": {
+        "date_from": "2026-11-01",
+        "date_to": "2026-11-30",
+        "conditions": [
+          {
+            "field": "km",
+            "op": "at_least",
+            "values": [
+              "100"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "q": "אירועי אופנוע בשבת",
+      "today": "2026-12-25",
+      "expect": {
+        "conditions": [
+          {
+            "field": "vehicle_kind",
+            "op": "is",
+            "values": [
+              "אופנוע"
+            ]
+          },
+          {
+            "field": "weekday",
+            "op": "is",
+            "values": [
+              "6"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "q": "תאונות בלילה בלי תמונות",
+      "today": "2026-12-25",
+      "expect": {
+        "event_type": "תאונה",
+        "conditions": [
+          {
+            "field": "hours",
+            "op": "is",
+            "values": [
+              "22:00",
+              "06:00"
+            ]
+          },
+          {
+            "field": "missing",
+            "op": "is",
+            "values": [
+              "photos"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "q": "אירועים שבוטלו בשבוע שעבר",
+      "today": "2026-12-25",
+      "expect": {
+        "date_from": "2026-12-13",
+        "date_to": "2026-12-19",
+        "conditions": [
+          {
+            "field": "cancelled",
+            "op": "is",
+            "values": [
+              "yes"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "q": "אירועים של דנה שמוטי לא היה אחמ״ש בהם",
+      "today": "2026-12-25",
+      "expect": {
+        "person": "דנה",
+        "conditions": [
+          {
+            "field": "lead",
+            "op": "is_not",
+            "values": [
+              "מוטי"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "q": "סמיטריילר או אוטובוס בכביש 6",
+      "today": "2026-12-25",
+      "expect": {
+        "road": "6",
+        "conditions": [
+          {
+            "field": "vehicle_kind",
+            "op": "is",
+            "values": [
+              "סמיטריילר או פולטריילר",
+              "אוטובוס"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "q": "אירועים שלי בלי מספר אירוע",
+      "today": "2026-12-25",
+      "expect": {
+        "conditions": [
+          {
+            "field": "mine",
+            "op": "is",
+            "values": [
+              "responder"
+            ]
+          },
+          {
+            "field": "missing",
+            "op": "is",
+            "values": [
+              "police_event_id"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "q": "אירועים בצפון שאינם תאונה",
+      "today": "2026-12-25",
+      "expect": {
+        "district": "צפון",
+        "conditions": [
+          {
+            "field": "event_type",
+            "op": "is_not",
+            "values": [
+              "תאונה"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "q": "אירועים עם לפחות שלושה מתנדבים",
+      "today": "2026-12-25",
+      "expect": {
+        "conditions": [
+          {
+            "field": "responder_count",
+            "op": "at_least",
+            "values": [
+              "3"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "q": "תאונות מהלילה האחרון",
+      "today": "2026-12-25",
+      "expect": {
+        "date_from": "2026-12-24",
+        "date_to": "2026-12-24",
+        "conditions": [
+          {
+            "field": "hours",
+            "op": "is",
+            "values": [
+              "22:00",
+              "06:00"
+            ]
+          }
+        ],
+        "event_type": "תאונה"
+      }
+    },
+    {
+      "q": "אירועים מאתמול בלילה",
+      "today": "2026-12-25",
+      "expect": {
+        "date_from": "2026-12-24",
+        "date_to": "2026-12-24",
+        "conditions": [
+          {
+            "field": "hours",
+            "op": "is",
+            "values": [
+              "22:00",
+              "06:00"
+            ]
+          }
+        ]
       }
     }
   ]

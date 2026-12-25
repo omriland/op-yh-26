@@ -14,6 +14,7 @@ const EVENT_ONLY_KEYS = [
   'damaged',
   'damage_location',
   'include_cancelled',
+  'conditions',
 ] as const satisfies readonly (keyof SmartSearchFilter)[]
 
 /** A detail only events have. The search ignores it when it lists people. */

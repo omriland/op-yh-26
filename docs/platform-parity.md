@@ -206,7 +206,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 | Fuel quarter and allocation | admin | ✅ | ✅ | ❌ | iPhone has data code, no screen |
 | Activity summary report | admin | ✅ | ❌ | ❌ | Web 2026-11-24 |
 | Inactive volunteers report | admin | ✅ | ❌ | ❌ | Web 2026-11-24 |
-| Smart search: results while typing, sentences as filters, people and events | all | ✅ | — | — | Web-only. Old-site archive for admins; CSV for lead, admin |
+| Smart search: results while typing, sentences as filters, people and events | all | ✅ | — | — | Web-only. Old-site archive for admins, on request; CSV for lead, admin. Since 2026-12-25 one sentence can combine conditions |
 | Legacy archive, partner API, Telegram partner bot, iOS device approval | admin | ✅ | — | — | Web-only by nature |
 
 ## Admin
@@ -233,6 +233,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 
 ## Change log
 
+- 2026-12-25: web: a search sentence can combine conditions: my part in the event, who led or volunteered, shift or regular events, kind and number of treated vehicles, ק״מ (leads and admins), what is missing in the report, weekday and hours. Search covers the new site by default; admins add the old site with `הרחבת החיפוש לאתר הישן`.
 - 2026-12-25: web: the cockpit shows the event's העשרות under the form, to read and to add, and picks up an העשרה added on a phone within about 20 seconds. The paperclip in the events list now also marks an event whose only photo is in an העשרה. A new empty event with an העשרה is no longer dropped when the person leaves it. Android and iPhone not changed.
 - 2026-12-25: web: a new צהריים shift starts with the hours 15:00 to 21:00 instead of 15:00 to 23:00. The hours can still be changed, and saved shifts keep theirs. Android and iPhone do not set shift hours.
 - 2026-12-25: web: on phones and tablets, `סיום דיווח` and `שמירת טיוטה` sit side by side at the bottom of the two report screens (a regular event and an event from a shift), so more of the report shows. `פתיחה מחדש`, when it appears, keeps its own row below. Computers do not change. Android and iPhone not changed, not checked for the same layout.

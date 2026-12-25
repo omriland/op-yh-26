@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseRules, roadInQuery } from './searchRules'
 
-const vocab = { eventTypes: ['תאונה', 'תקוע', 'גרירה כבדה'], districts: ['צפון', 'מרכז', 'דרום'] }
+const vocab = { eventTypes: ['תאונה', 'תקוע', 'גרירה כבדה'], districts: ['צפון', 'מרכז', 'דרום'], vehicleKinds: [] }
 // Sunday 8 Nov 2026.
 const today = '2026-11-08'
 const rules = (q: string, role: 'admin' | 'lead' | 'responder' = 'admin') => parseRules(q, today, vocab, role)
@@ -62,7 +62,7 @@ describe('parseRules keys', () => {
     expect(rules('מהאתר הישן בינואר')).toMatchObject({ covered: true, filter: { source: 'archive' } })
     const lead = rules('מהאתר הישן בינואר', 'lead')
     expect(lead.covered).toBe(false)
-    expect(lead.filter.source).toBe('both')
+    expect(lead.filter.source).toBe('new')
   })
 })
 
@@ -82,7 +82,7 @@ describe('parseRules leaves to the model', () => {
     expect(rules(q).covered).toBe(false)
   })
   it('does not cut a letter that is not a prefix, or split לאחר', () => {
-    const more = { eventTypes: ['אחר'], districts: ['דן'] }
+    const more = { eventTypes: ['אחר'], districts: ['דן'], vehicleKinds: [] }
     expect(parseRules('עדן', today, more, 'admin').filter.district).toBeUndefined()
     for (const after of ['לאחר', 'שלאחר', 'ולאחר', 'מאחר']) {
       expect(parseRules(after, today, more, 'admin').filter.event_type, after).toBeUndefined()

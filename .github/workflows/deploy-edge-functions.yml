@@ -77,6 +77,7 @@ on:
       - "supabase/migrations/20261224120000_treated_plate_types.sql"
       - "supabase/migrations/20261224150000_patrol_shift_km_optional.sql"
       - "supabase/migrations/20261224180000_faster_search_words.sql"
+      - "supabase/migrations/20261225160000_search_conditions.sql"
       - ".github/workflows/deploy-edge-functions.yml"
   workflow_dispatch:
 
@@ -252,6 +253,10 @@ jobs:
           # Needs the legacy archive and admin_smart_search helpers above.
           supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
             -f supabase/migrations/20261101121000_admin_search_archive.sql
+          # Conditions in app_search. Must land before the smart-search function,
+          # which starts to return them.
+          supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
+            -f supabase/migrations/20261225160000_search_conditions.sql
           # After 20261029180000, which last replaced list_unit_contacts:
           # contacts now include the caller and members with a pending invite.
           supabase db query --linked --project-ref rtvizpsfvtjowbimugns \

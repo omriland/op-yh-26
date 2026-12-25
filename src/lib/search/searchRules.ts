@@ -8,7 +8,11 @@ import { canUseArchive, type SearchRole } from './searchRole'
  * without a year is its most recent past occurrence (same rules as the model).
  */
 
-export type RulesVocab = { eventTypes: readonly string[]; districts: readonly string[] }
+export type RulesVocab = {
+  eventTypes: readonly string[]
+  districts: readonly string[]
+  vehicleKinds: readonly string[]
+}
 
 export type RulesResult = {
   filter: SmartSearchFilter
@@ -189,7 +193,7 @@ function setsKeyAgain(filter: SmartSearchFilter, match: Match): boolean {
 }
 
 function blankFilter(): SmartSearchFilter {
-  return { intent: 'find', entity: 'both', source: 'both' }
+  return { intent: 'find', entity: 'both', source: 'new' }
 }
 
 export function parseRules(q: string, today: string, vocab: RulesVocab, role: SearchRole): RulesResult {

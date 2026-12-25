@@ -17,7 +17,7 @@ import { interpretQuery as interpretWith, reportChipRemoved, reportCounts, runSe
 import type { SmartSearchFilter } from '../../supabase/functions/_shared/smartSearchFilter'
 import { directFilter } from './smartSearch'
 
-const vocab = { eventTypes: ['תאונה'], districts: ['צפון'] }
+const vocab = { eventTypes: ['תאונה'], districts: ['צפון'], vehicleKinds: [] }
 const interpretQuery = (q: string, role: 'admin' | 'lead' | 'responder' = 'admin') =>
   interpretWith(q, { role, vocab, today: '2026-11-08' })
 const runSearch = (f: SmartSearchFilter, limit: number, role: 'admin' | 'lead' | 'responder' = 'admin') =>
@@ -84,7 +84,7 @@ describe('interpretQuery', () => {
     const filter = { intent: 'find', entity: 'events', source: 'new', road: '90' }
     sb.invoke.mockResolvedValue({ data: { filter, logId: 'ai-1' }, error: null })
     const r = await interpretQuery('תקלות בכביש 90')
-    expect(sb.invoke).toHaveBeenCalledWith('smart-search', { body: { q: 'תקלות בכביש 90' }, timeout: 6500 })
+    expect(sb.invoke).toHaveBeenCalledWith('smart-search', { body: { q: 'תקלות בכביש 90' }, timeout: 8500 })
     expect(r).toMatchObject({ filter, lane: 'ai' })
     expect(await r.logId).toBe('ai-1')
   })
@@ -173,7 +173,7 @@ describe('runSearch', () => {
       data: [...ids].reverse().map((id) => ({ id })),
       error: null,
     }))
-    const r = await runSearch(directFilter('xuzuei'), 200)
+    const r = await runSearch({ ...directFilter('xuzuei'), source: 'both' }, 200)
     const calls = sb.rpc.mock.calls.filter((c) => c[0] === 'app_search')
     expect(calls).toHaveLength(2)
     expect(sb.rpc.mock.calls.filter((c) => c[0] === 'app_search_archive')).toHaveLength(2)
@@ -193,7 +193,7 @@ describe('runSearch', () => {
         ? { data: null, error: { message: 'x', code: '42501' } }
         : { data: { events: [], people: [] }, error: null },
     )
-    await expect(runSearch(directFilter('12345'), 50)).rejects.toThrow()
+    await expect(runSearch({ ...directFilter('12345'), source: 'both' }, 50)).rejects.toThrow()
   })
 })
 
@@ -210,10 +210,20 @@ describe('runSearch by role', () => {
       expect(r.archive).toEqual([])
     }
   })
+  it('leaves the slow old site out unless the search was expanded to it', async () => {
+    await runWith(directFilter('גשר'), 5, { role: 'admin' })
+    expect(sb.rpc.mock.calls.map((c) => c[0])).toEqual(['app_search'])
+  })
   it('skips the archive for a volunteer status, which old reports cannot be filtered by', async () => {
     const filter = { intent: 'find', entity: 'both', source: 'both', volunteer_status: 'phone_training' } as const
     await runWith(filter, 5, { role: 'admin' })
     expect(sb.rpc.mock.calls.map((c) => c[0])).toEqual(['app_search'])
+  })
+  it('skips the archive for conditions, which old reports have no data for', async () => {
+    const filter = { intent: 'find', entity: 'events', source: 'both', conditions: [{ field: 'origin', op: 'is', values: ['shift'] }] } as const
+    await runWith({ ...filter, conditions: [...filter.conditions].map((c) => ({ ...c, values: [...c.values] })) }, 5, { role: 'admin' })
+    expect(sb.rpc.mock.calls.map((c) => c[0])).toEqual(['app_search'])
+    expect(sb.rpc.mock.calls[0][1].p_filter.conditions).toEqual([{ field: 'origin', op: 'is', values: ['shift'] }])
   })
   it('never shows a responder an event that is not released, in the page or in the window', async () => {
     const open = { id: 'open', event_date: '2026-11-01', origin: 'manual', police_event_id: '9', patrol_callsign: '900', road: { name: '6' }, event_type: { name: 'תאונה' } }
@@ -243,7 +253,7 @@ describe('runSearch by role', () => {
     expect((await suggest('יוסו', 'responder')).people.map((p) => p.id)).toEqual(['yossi'])
   })
   it('passes the typing session to the archive so it audits once', async () => {
-    await runWith(directFilter('גשר'), 5, { role: 'admin', session: 's-1' })
+    await runWith({ ...directFilter('גשר'), source: 'both' }, 5, { role: 'admin', session: 's-1' })
     expect(sb.rpc).toHaveBeenCalledWith('app_search_archive', expect.objectContaining({ p_session: 's-1' }))
   })
   it('reports the keys a responder cannot use', async () => {

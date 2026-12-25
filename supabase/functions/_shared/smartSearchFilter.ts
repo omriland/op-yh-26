@@ -1,3 +1,5 @@
+import { conditionsJsonSchema, validateConditions, type SearchCondition } from './smartSearchConditions.ts'
+
 export type SmartSearchIntent = 'find' | 'export' | 'unsupported_question'
 export type SmartSearchEntity = 'events' | 'people' | 'both'
 export type SmartSearchSource = 'new' | 'archive' | 'both'
@@ -33,19 +35,21 @@ export type SmartSearchFilter = {
   volunteer_status?: VolunteerStatusValue
   no_shift_from?: string
   no_shift_to?: string
+  /** Everything else asked about the events; all of them hold. */
+  conditions?: SearchCondition[]
   /** Set by the app after it resolves `person` to profiles; never by the model. */
   person_ids?: string[]
   /** The resolved profiles' או״ק, for the old-site archive (admins). Never by the model. */
   person_callsigns?: string[]
 }
-export type SmartSearchVocab = { eventTypes: string[]; districts: string[]; hitTypes: string[] }
+export type SmartSearchVocab = { eventTypes: string[]; districts: string[]; hitTypes: string[]; vehicleKinds: string[] }
 
 /** The keys the parser fills. person_ids and person_callsigns come from the app. */
 export const SMART_SEARCH_FILTER_KEYS = [
   'intent', 'entity', 'source', 'date_from', 'date_to', 'police_event_id', 'road',
   'location_text', 'event_type', 'district', 'plate', 'vehicle_text', 'person',
   'person_role', 'text', 'status', 'include_cancelled', 'damaged', 'damage_location',
-  'volunteer_status', 'no_shift_from', 'no_shift_to',
+  'volunteer_status', 'no_shift_from', 'no_shift_to', 'conditions',
 ] as const satisfies readonly (keyof SmartSearchFilter)[]
 export const SMART_SEARCH_MAX_QUERY_CHARS = 300
 
@@ -90,6 +94,11 @@ export function isPeopleOnly(f: SmartSearchFilter): boolean {
   return Boolean(f.volunteer_status || f.no_shift_from)
 }
 
+/** Only events in the new system hold these details; the old-site archive has none of them. */
+export function hasConditions(f: SmartSearchFilter): boolean {
+  return (f.conditions?.length ?? 0) > 0
+}
+
 /**
  * Untrusted input (the model's JSON, a URL, a saved chip) to a filter. Unknown keys,
  * wrong types and values outside the closed lists are dropped; the word stays in text
@@ -100,7 +109,8 @@ export function validateSmartSearchFilter(raw: unknown, vocab: SmartSearchVocab)
   const f: SmartSearchFilter = {
     intent: (oneOf(r.intent, INTENTS) ?? 'find') as SmartSearchIntent,
     entity: (oneOf(r.entity, ENTITIES) ?? 'both') as SmartSearchEntity,
-    source: (oneOf(r.source, SOURCES) ?? 'both') as SmartSearchSource,
+    // The old site is slow to search, so it joins only when asked for.
+    source: (oneOf(r.source, SOURCES) ?? 'new') as SmartSearchSource,
   }
 
   const [from, to] = orderedRange(cleanDate(r.date_from), cleanDate(r.date_to))
@@ -145,6 +155,13 @@ export function validateSmartSearchFilter(raw: unknown, vocab: SmartSearchVocab)
   // false is the parser's empty value, the same as leaving the flag out.
   if (r.include_cancelled === true) f.include_cancelled = true
   if (r.damaged === true) f.damaged = true
+
+  const conditions = validateConditions(r.conditions, vocab)
+  if (conditions.length > 0) {
+    f.conditions = conditions
+    // Conditions describe events, so a search for people alone opens up to them.
+    if (f.entity === 'people') f.entity = 'both'
+  }
 
   if (Array.isArray(r.person_ids)) {
     const ids = [...new Set(r.person_ids.filter((id): id is string => typeof id === 'string' && UUID.test(id)))]
@@ -201,6 +218,7 @@ export function smartSearchJsonSchema(vocab: SmartSearchVocab): Record<string, u
     volunteer_status: list(VOLUNTEER_STATUS_VALUES),
     no_shift_from: str,
     no_shift_to: str,
+    conditions: conditionsJsonSchema(),
   }
   return {
     type: 'object',
