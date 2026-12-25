@@ -71,10 +71,16 @@ export function chosenValue(filter: SmartSearchFilter, field: ConditionField): s
   return condition?.values.length === 1 ? condition.values[0] : undefined
 }
 
-/** Picks one value for a field, in place of what the search asked about that field before. */
+/** Adds a condition picked from the menu, in place of an earlier plain one on the same field. */
 export function withConditionValue(filter: SmartSearchFilter, field: ConditionField, value: string): SmartSearchFilter {
-  const others = (filter.conditions ?? []).filter((c) => c.field !== field)
+  const others = (filter.conditions ?? []).filter((c) => c.field !== field || c.op !== 'is')
   return withEventDetail(filter, { conditions: [...others, { field, op: 'is', values: [value] }] })
+}
+
+/** Changes the value of one chip. Its "not", and the other chips, stay as they are. */
+export function withEditedCondition(filter: SmartSearchFilter, index: number, value: string): SmartSearchFilter {
+  const conditions = (filter.conditions ?? []).map((c, i) => (i === index ? { ...c, values: [value] } : c))
+  return { ...filter, conditions }
 }
 
 export function withoutCondition(filter: SmartSearchFilter, index: number): SmartSearchFilter {
@@ -87,4 +93,16 @@ export function withoutCondition(filter: SmartSearchFilter, index: number): Smar
 /** ק״מ is a lead's field, so a volunteer's search cannot ask about it. */
 export function asksAboutKm(condition: SearchCondition): boolean {
   return condition.field === 'km' || (condition.field === 'missing' && condition.values.includes('km'))
+}
+
+/** The conditions with every mention of ק״מ taken out; the rest of a "missing" condition stays. */
+export function conditionsWithoutKm(conditions: SearchCondition[]): SearchCondition[] {
+  return conditions
+    .filter((condition) => condition.field !== 'km')
+    .map((condition) =>
+      condition.field === 'missing'
+        ? { ...condition, values: condition.values.filter((value) => value !== 'km') }
+        : condition,
+    )
+    .filter((condition) => condition.values.length > 0)
 }

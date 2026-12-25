@@ -1,17 +1,31 @@
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Plus, X } from 'lucide-react'
 import type { SmartSearchFilter } from '../../../supabase/functions/_shared/smartSearchFilter.ts'
-import { isPeopleOnly, VOLUNTEER_STATUS_VALUES } from '../../../supabase/functions/_shared/smartSearchFilter.ts'
+import { hasConditions, isPeopleOnly, VOLUNTEER_STATUS_VALUES } from '../../../supabase/functions/_shared/smartSearchFilter.ts'
 import { MISSING_VALUES } from '../../../supabase/functions/_shared/smartSearchConditions.ts'
 import { monoClass } from '../../lib/format'
-import { chosenValue, MINE_LABELS, MISSING_LABELS, ORIGIN_LABELS, withConditionValue } from '../../lib/search/conditions'
+import {
+  chosenValue,
+  MINE_LABELS,
+  MISSING_LABELS,
+  ORIGIN_LABELS,
+  withConditionValue,
+  withEditedCondition,
+} from '../../lib/search/conditions'
 import { describesEvents, roadFromInput, withEventDetail } from '../../lib/search/filterEdits'
 import { pickAllPeople, pickPerson, type PersonAmbiguity } from '../../lib/search/personResolution'
 import type { RulesVocab } from '../../lib/search/searchRules'
 import { canUseArchive, DROPPED_LABELS, type DroppedKey, type SearchRole } from '../../lib/search/searchRole'
 import { jerusalemToday } from '../../lib/shifts'
 import { eventStamp, type EventStatus } from '../../lib/status'
-import { chipsForFilter, conditionIndex, removeChip, type SearchChip, type SearchChipKey } from '../../lib/smartSearch'
+import {
+  chipsForFilter,
+  conditionIndex,
+  removeChip,
+  type ConditionChipKey,
+  type SearchChip,
+  type SearchChipKey,
+} from '../../lib/smartSearch'
 import { volunteerStatusLabel } from '../../lib/volunteerStatus'
 
 const EVENT_STATUSES: EventStatus[] = ['draft', 'in_progress', 'partial', 'done']
@@ -33,6 +47,9 @@ type AddableKey =
 /** Conditions a person can add by hand; the rest only come from a sentence. */
 type ConditionKey = 'mine' | 'origin' | 'vehicle_kind' | 'missing'
 const CONDITION_KEYS: readonly string[] = ['mine', 'origin', 'vehicle_kind', 'missing'] satisfies ConditionKey[]
+
+/** What is open: a filter being added or changed, or one condition's own chip. */
+type EditorKey = AddableKey | 'status' | ConditionChipKey
 
 function isConditionKey(key: string): key is ConditionKey {
   return CONDITION_KEYS.includes(key)
@@ -61,7 +78,8 @@ const EVENT_KEYS: AddableKey[] = ['dates', 'road', 'event_type', 'district', 'pl
 function addableKeys(role: SearchRole, filter: SmartSearchFilter): AddableKey[] {
   const keys: AddableKey[] = ['dates', 'road', 'event_type', 'district', 'plate', 'person', 'text', 'mine', 'origin', 'vehicle_kind', 'missing']
   if (role !== 'responder') keys.push(...PEOPLE_KEYS)
-  if (canUseArchive(role)) keys.push('source')
+  if (canUseArchive(role) && !hasConditions(filter)) keys.push('source')
+  if (filter.source === 'archive') return keys.filter((key) => !isConditionKey(key) && !PEOPLE_KEYS.includes(key))
   // The search cannot combine the two kinds, so the other kind would be a chip that does nothing.
   if (isPeopleOnly(filter)) return keys.filter((key) => !EVENT_KEYS.includes(key))
   if (describesEvents(filter)) return keys.filter((key) => !PEOPLE_KEYS.includes(key))
@@ -83,15 +101,20 @@ function hasKey(filter: SmartSearchFilter, key: AddableKey): boolean {
 }
 
 /** The editor a chip opens. Status, flags and the people-only switch are remove-only. */
-function editorKeyFor(key: SearchChipKey, filter: SmartSearchFilter): AddableKey | 'status' | null {
+function editorKeyFor(key: SearchChipKey, filter: SmartSearchFilter): EditorKey | null {
   const index = conditionIndex(key)
   if (index !== null) {
-    const field = filter.conditions?.[index]?.field ?? ''
-    return isConditionKey(field) ? field : null
+    return isConditionKey(filter.conditions?.[index]?.field ?? '') ? `condition:${index}` : null
   }
   if (key === 'dates' || key === 'no_shift' || key === 'status') return key
   if (key === 'location_text' || key === 'vehicle_text' || key === 'police_event_id') return null
   return (Object.keys(ADD_LABELS) as string[]).includes(key) ? (key as AddableKey) : null
+}
+
+function editorTitle(key: EditorKey, filter: SmartSearchFilter): string {
+  const index = conditionIndex(key)
+  const field = index === null ? key : filter.conditions?.[index]?.field
+  return ADD_LABELS[field as AddableKey] ?? 'סטטוס'
 }
 
 function addDays(day: string, n: number): string {
@@ -277,7 +300,7 @@ export function SearchFilterBar({
   disabled = false,
   addRequest = 0,
 }: SearchFilterBarProps) {
-  const [open, setOpen] = useState<AddableKey | 'status' | 'add' | null>(null)
+  const [open, setOpen] = useState<EditorKey | 'add' | null>(null)
   const popId = useId()
   const rootRef = useRef<HTMLDivElement>(null)
   const returnFocus = useRef<HTMLButtonElement | null>(null)
@@ -304,7 +327,7 @@ export function SearchFilterBar({
     close()
   }
 
-  function toggle(key: AddableKey | 'status' | 'add', button: HTMLButtonElement) {
+  function toggle(key: EditorKey | 'add', button: HTMLButtonElement) {
     returnFocus.current = button
     setOpen((current) => (current === key ? null : key))
   }
@@ -326,24 +349,28 @@ export function SearchFilterBar({
     }
   }
 
-  function editor(key: AddableKey | 'status'): ReactNode {
+  function conditionEditor(key: ConditionKey, chosen: string | undefined, onPick: (value: string) => void): ReactNode {
+    const options = conditionOptions(key)
+    if (options.length === 0) {
+      return <p className="t-caption text-muted">טעינת סוגי הרכב נכשלה. רעננו את הדף ונסו שוב.</p>
+    }
+    return <Options options={options} value={chosen} onPick={onPick} />
+  }
+
+  function editor(key: EditorKey): ReactNode {
+    const index = conditionIndex(key)
+    if (index !== null) {
+      const condition = filter.conditions?.[index]
+      if (!condition || !isConditionKey(condition.field)) return null
+      const chosen = condition.values.length === 1 ? condition.values[0] : undefined
+      return conditionEditor(condition.field, chosen, (value) => apply(withEditedCondition(filter, index, value)))
+    }
     switch (key) {
       case 'mine':
       case 'origin':
       case 'vehicle_kind':
-      case 'missing': {
-        const options = conditionOptions(key)
-        if (options.length === 0) {
-          return <p className="t-caption text-muted">טעינת סוגי הרכב נכשלה. רעננו את הדף ונסו שוב.</p>
-        }
-        return (
-          <Options
-            options={options}
-            value={chosenValue(filter, key)}
-            onPick={(value) => apply(withConditionValue(filter, key, value))}
-          />
-        )
-      }
+      case 'missing':
+        return conditionEditor(key, chosenValue(filter, key), (value) => apply(withConditionValue(filter, key, value)))
       case 'dates':
         return (
           <RangeEditor
@@ -480,7 +507,7 @@ export function SearchFilterBar({
     }
   }
 
-  const openTitle = open === 'add' ? 'הוספת מסנן' : open ? ADD_LABELS[open as AddableKey] ?? 'סטטוס' : ''
+  const openTitle = open === 'add' ? 'הוספת מסנן' : open ? editorTitle(open, filter) : ''
 
   return (
     <div

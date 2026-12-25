@@ -37,7 +37,7 @@ const cases = set.cases.filter((c) => !only || c.q.includes(only)).slice(0, limi
 const schema = smartSearchJsonSchema(set.vocab)
 const client = new Anthropic({ timeout: 5000, maxRetries: 0 })
 
-/** The raw reply holds every key, no others, and only values the validator keeps ("" and false are empty). */
+/** The raw reply holds every key, no others, and only values the validator keeps ("", false and [] are empty). */
 function schemaProblems(raw: Record<string, unknown>): string[] {
   const problems: string[] = []
   for (const key of SMART_SEARCH_FILTER_KEYS) if (!(key in raw)) problems.push(`missing ${key}`)
@@ -46,6 +46,7 @@ function schemaProblems(raw: Record<string, unknown>): string[] {
   const kept = validateSmartSearchFilter(raw, set.vocab) as Record<string, unknown>
   for (const [key, value] of Object.entries(raw)) {
     if (value === null || value === '' || value === false || key === 'plate') continue
+    if (Array.isArray(value) && value.length === 0) continue
     if (JSON.stringify(kept[key]) !== JSON.stringify(value)) problems.push(`${key}=${JSON.stringify(value)} rejected`)
   }
   return problems

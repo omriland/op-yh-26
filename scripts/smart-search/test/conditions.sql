@@ -133,6 +133,18 @@ select pg_temp.expect('not this type', 'ב ז', '[{"field":"event_type","op":"is
 select pg_temp.expect('cancelled only', 'ו', '[{"field":"cancelled","op":"is","values":["yes"]}]');
 select pg_temp.expect('on a Saturday', 'ג', '[{"field":"weekday","op":"is","values":["6"]}]');
 select pg_temp.expect('at night, over midnight', 'א ג', '[{"field":"hours","op":"is","values":["22:00","06:00"]}]');
+select pg_temp.expect('the night of the 6th runs into the 7th', 'א ג', '[{"field":"hours","op":"is","values":["22:00","06:00"]}]',
+  '{"date_from":"2026-11-06","date_to":"2026-11-06"}');
+select pg_temp.expect('the early hours of the 7th are not its night', '', '[{"field":"hours","op":"is","values":["22:00","06:00"]}]',
+  '{"date_from":"2026-11-07","date_to":"2026-11-07"}');
+select pg_temp.expect('Friday night holds Saturday 03:00', 'א ג',
+  '[{"field":"hours","op":"is","values":["22:00","06:00"]},{"field":"weekday","op":"is","values":["5"]}]');
+select pg_temp.expect('with an event number: a shift event counts by its real number', 'א ב ג ד ה',
+  '[{"field":"missing","op":"is_not","values":["police_event_id"]}]');
+select pg_temp.expect('with hours: a shift event with none is not there', 'א ב ג ד', '[{"field":"missing","op":"is_not","values":["times"]}]');
+select pg_temp.expect('with ק״מ: only where a number was written', 'א ב ד', '[{"field":"missing","op":"is_not","values":["km"]}]');
+select pg_temp.expect('a name inside another name is not that person', '', '[{"field":"lead","op":"is","values":["ונית"]}]');
+select pg_temp.expect('the start of a name, and a family name', 'ב ד ז', '[{"field":"lead","op":"is","values":["שנייה"]}]');
 select pg_temp.expect('in the morning', 'ב', '[{"field":"hours","op":"is","values":["08:00","11:59"]}]');
 select pg_temp.expect('words that must not appear', 'ב ג ד ה ז', '[{"field":"words","op":"is_not","values":["גרר"]}]');
 select pg_temp.expect('broken conditions are ignored and the date still counts', 'ז',
@@ -149,6 +161,9 @@ select pg_temp.act_as('aa000000-0000-4000-8000-000000000004');
 select pg_temp.expect('volunteer: conditions stay inside what they may open', 'ג ה', '[{"field":"lead","op":"is","values":["מוטי"]}]');
 select pg_temp.expect('volunteer: turning a condition around opens nothing new', 'ג ה', '[{"field":"lead","op":"is_not","values":["רונית"]}]');
 select pg_temp.expect('volunteer: a ק״מ condition is dropped', 'ג ה', '[{"field":"missing","op":"is_not","values":["km"]},{"field":"mine","op":"is","values":["responder"]}]');
+select pg_temp.expect('volunteer: only the ק״מ part of a mixed condition is dropped', '',
+  '[{"field":"missing","op":"is","values":["km","times"]},{"field":"origin","op":"is_not","values":["regular"]}]');
+select pg_temp.expect('volunteer: a photo gap survives the ק״מ drop', 'ג ה', '[{"field":"missing","op":"is","values":["km","photos"]}]');
 do $$ begin
   if public.app_search('{"conditions":[{"field":"km","op":"at_least","values":["5"]}]}') -> 'dropped' <> '["km"]' then
     raise warning 'not ok - volunteer: the dropped key is reported';

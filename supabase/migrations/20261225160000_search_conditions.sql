@@ -7,7 +7,7 @@
 -- The rule of 20261108150000 stands: security invoker, so every row is read through
 -- RLS and a search never returns an event the caller could not open. The list comes
 -- from the browser and is untrusted: what is not understood is ignored.
--- app_search below is the body of 20261108150000 with four additions, all about
+-- app_search below is the body of 20261108150000 with a few additions, all about
 -- v_conditions. Nothing replays the older file. Idempotent.
 
 -- The well-formed conditions of a filter, at most 8.
@@ -50,6 +50,30 @@ as $$
   end;
 $$;
 
+-- The day an event counts for: before the end of a night, it is the day the night began.
+create or replace function public.app_search_night_day(p_day date, p_started timestamp, p_night_end text)
+returns date
+language sql
+immutable
+set search_path = public
+as $$
+  select case when to_char(p_started, 'HH24:MI') <= p_night_end then p_day - 1 else p_day end;
+$$;
+
+-- Every word of the name begins a word of the person's name or call sign: רון is not שרון.
+create or replace function public.app_search_name_matches(p_person text, p_name text)
+returns boolean
+language sql
+immutable
+set search_path = public
+as $$
+  select coalesce(bool_and(
+    strpos(' ' || lower(translate(public.app_search_strip_niqqud(p_person), '-־"״', '    ')), ' ' || word) > 0), false)
+  from regexp_split_to_table(
+    btrim(lower(translate(public.app_search_strip_niqqud(p_name), '-־"״', '    '))), '\s+') as word
+  where word <> '';
+$$;
+
 -- Ids of the events in the date range that meet every condition, as the caller sees them.
 create or replace function public.app_search_condition_events(p_conditions jsonb, p_from date, p_to date)
 returns uuid[]
@@ -71,21 +95,28 @@ declare
   v_values text[];
   v_number numeric;
   v_people uuid[];
+  v_conditions jsonb := public.app_search_conditions(jsonb_build_object('conditions', p_conditions));
+  v_night_end text;
 begin
+  -- A night runs past midnight: 01:30 on Sunday is Saturday night, for the dates and the weekday too.
+  select c -> 'values' ->> 1 into v_night_end
+  from jsonb_array_elements(v_conditions) as c
+  where c ->> 'field' = 'hours' and c ->> 'op' = 'is' and c -> 'values' ->> 0 > c -> 'values' ->> 1
+  limit 1;
+
   select coalesce(array_agg(e.id), '{}') into v_ids
   from public.events e
-  where (p_from is null or e.event_date >= p_from)
-    and (p_to is null or e.event_date <= p_to);
+  where (p_from is null or public.app_search_night_day(e.event_date, e.started_at, v_night_end) >= p_from)
+    and (p_to is null or public.app_search_night_day(e.event_date, e.started_at, v_night_end) <= p_to);
 
-  for v_condition in select c
-    from jsonb_array_elements(public.app_search_conditions(jsonb_build_object('conditions', p_conditions))) as c
-  loop
+  for v_condition in select c from jsonb_array_elements(v_conditions) as c loop
     v_field := v_condition ->> 'field';
     v_op := v_condition ->> 'op';
     v_values := array(select left(v, 100) from jsonb_array_elements_text(v_condition -> 'values') as v);
     v_number := null;
     v_people := '{}';
-    continue when not v_sees_km and (v_field = 'km' or (v_field = 'missing' and 'km' = any (v_values)));
+    if not v_sees_km and v_field = 'missing' then v_values := array_remove(v_values, 'km'); end if;
+    continue when cardinality(v_values) = 0 or (v_field = 'km' and not v_sees_km);
 
     if v_field in ('vehicle_count', 'responder_count', 'km') then
       continue when v_values[1] is null or v_values[1] !~ '^\d{1,5}(\.\d{1,2})?$';
@@ -99,8 +130,7 @@ begin
       where exists (
         select 1 from unnest(v_values) as name
         where length(btrim(name)) > 1
-          and cardinality(public.app_search_words(name)) > 0
-          and public.smart_search_all_words_in(concat_ws(' ', p.full_name, p.callsign), public.app_search_words(name))
+          and public.app_search_name_matches(concat_ws(' ', p.full_name, p.callsign), name)
       );
     end if;
 
@@ -157,12 +187,14 @@ begin
         when 'km' then exists (
           select 1 from public.event_responders er
           where er.event_id = e.id and public.app_search_compare(er.total_km, v_op, v_number))
-        -- The same gaps the events list marks: an event born from a shift owes only photos.
+        -- "is" finds the gaps the events list marks: an event born from a shift owes only photos.
+        -- is_not asks that the detail is really there, so those exemptions do not count.
         when 'missing' then
           ('photos' = any (v_values) and not exists (select 1 from public.event_media m where m.event_id = e.id))
-          or (e.origin <> 'shift' and (
-            ('km' = any (v_values) and public.event_missing_lead_km(e.id))
-            or ('responders' = any (v_values) and not e.is_cancelled and not exists (
+          or ((e.origin <> 'shift' or v_op = 'is_not') and (
+            ('km' = any (v_values) and (public.event_missing_lead_km(e.id) or (v_op = 'is_not' and not exists (
+              select 1 from public.event_responders er where er.event_id = e.id and er.total_km is not null))))
+            or ('responders' = any (v_values) and (not e.is_cancelled or v_op = 'is_not') and not exists (
               select 1 from public.event_responders er where er.event_id = e.id))
             or ('police_event_id' = any (v_values) and nullif(btrim(e.police_event_id), '') is null)
             or ('times' = any (v_values) and (e.started_at is null or e.ended_at is null))
@@ -172,7 +204,7 @@ begin
         when 'district' then exists (
           select 1 from public.districts d where d.id = e.district_id and d.name = any (v_values))
         when 'cancelled' then e.is_cancelled
-        when 'weekday' then extract(dow from e.event_date)::int::text = any (v_values)
+        when 'weekday' then extract(dow from public.app_search_night_day(e.event_date, e.started_at, v_night_end))::int::text = any (v_values)
         when 'hours' then case
           when v_values[1] <= v_values[2] then to_char(e.started_at, 'HH24:MI') between v_values[1] and v_values[2]
           else to_char(e.started_at, 'HH24:MI') >= v_values[1] or to_char(e.started_at, 'HH24:MI') <= v_values[2]
@@ -271,12 +303,17 @@ begin
   if v_no_shift_to is not null and v_no_shift_from is null then v_no_shift_from := v_no_shift_to; end if;
 
   -- Kilometres are a lead's field; a volunteer never sees them elsewhere in the app.
+  -- The rest of a "missing" condition still counts.
   if not (v_is_admin or v_is_lead) and v_conditions @? '$[*] ? (@.field == "km" || (@.field == "missing" && @.values[*] == "km"))' then
     v_dropped := v_dropped || 'km'::text;
     v_conditions := (
-      select coalesce(jsonb_agg(c), '[]'::jsonb)
-      from jsonb_array_elements(v_conditions) as c
-      where not (c ->> 'field' = 'km' or (c ->> 'field' = 'missing' and c -> 'values' ? 'km'))
+      select coalesce(jsonb_agg(left_over.c), '[]'::jsonb)
+      from (
+        select case when c ->> 'field' = 'missing' then jsonb_set(c, '{values}', (c -> 'values') - 'km') else c end as c
+        from jsonb_array_elements(v_conditions) as c
+        where c ->> 'field' <> 'km'
+      ) as left_over
+      where jsonb_array_length(left_over.c -> 'values') > 0
     );
   end if;
   -- Asking for cancelled events shows them, though a plain search hides them.
@@ -315,8 +352,9 @@ begin
       left join public.districts d on d.id = e.district_id
       where (not e.is_demo or public.is_app_review_demo_caller())
         and (v_include_cancelled or not e.is_cancelled)
-        and (v_from is null or e.event_date >= v_from)
-        and (v_to is null or e.event_date <= v_to)
+        -- With conditions, the dates were checked together with them: a night can end on the next day.
+        and (v_condition_events is not null or v_from is null or e.event_date >= v_from)
+        and (v_condition_events is not null or v_to is null or e.event_date <= v_to)
         and (v_condition_events is null or e.id = any (v_condition_events))
         and (v_police_id is null or public.smart_search_word_in(e.police_event_id, v_police_id))
         and (v_road is null or case
@@ -587,9 +625,13 @@ $$;
 
 revoke all on function public.app_search_conditions(jsonb) from public, anon;
 revoke all on function public.app_search_compare(numeric, text, numeric) from public, anon;
+revoke all on function public.app_search_night_day(date, timestamp, text) from public, anon;
+revoke all on function public.app_search_name_matches(text, text) from public, anon;
 revoke all on function public.app_search_condition_events(jsonb, date, date) from public, anon;
 revoke all on function public.app_search(jsonb, text, int) from public, anon;
 grant execute on function public.app_search_conditions(jsonb) to authenticated;
 grant execute on function public.app_search_compare(numeric, text, numeric) to authenticated;
+grant execute on function public.app_search_night_day(date, timestamp, text) to authenticated;
+grant execute on function public.app_search_name_matches(text, text) to authenticated;
 grant execute on function public.app_search_condition_events(jsonb, date, date) to authenticated;
 grant execute on function public.app_search(jsonb, text, int) to authenticated;

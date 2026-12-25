@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ConditionField, ConditionOp, SearchCondition } from '../../../supabase/functions/_shared/smartSearchConditions'
 import type { SmartSearchFilter } from '../../../supabase/functions/_shared/smartSearchFilter'
 import { chipsForFilter, removeChip, sectionOrder } from '../smartSearch'
-import { chosenValue, conditionLabel, withConditionValue } from './conditions'
+import { chosenValue, conditionLabel, withConditionValue, withEditedCondition } from './conditions'
 import { filterForRole } from './searchRole'
 
 const condition = (field: ConditionField, op: ConditionOp, ...values: string[]): SearchCondition => ({ field, op, values })
@@ -50,6 +50,13 @@ describe('picking a condition by hand', () => {
     expect(next.conditions).toEqual([mine, condition('origin', 'is', 'regular')])
     expect(chosenValue(next, 'origin')).toBe('regular')
   })
+  it('changes only the chip that was opened, and keeps its "not"', () => {
+    const notLead = condition('mine', 'is_not', 'lead')
+    const edited = withEditedCondition(search(mine, notLead), 0, 'lead')
+    expect(edited.conditions).toEqual([condition('mine', 'is', 'lead'), notLead])
+    expect(withEditedCondition(search(mine, notLead), 1, 'responder').conditions).toEqual([mine, condition('mine', 'is_not', 'responder')])
+    expect(withConditionValue(search(notLead), 'mine', 'responder').conditions).toEqual([notLead, mine])
+  })
   it('opens a search for people to events', () => {
     expect(withConditionValue({ intent: 'find', entity: 'people', source: 'both' }, 'mine', 'lead').entity).toBe('both')
   })
@@ -65,11 +72,39 @@ describe('conditions by role', () => {
     expect(filter.conditions).toEqual([mine])
     expect(dropped.map((d) => d.key)).toEqual(['km'])
   })
+  it('a volunteer loses only the ק״מ part of a mixed condition', () => {
+    const { filter, dropped } = filterForRole(search(condition('missing', 'is', 'km', 'photos')), 'responder')
+    expect(filter.conditions).toEqual([condition('missing', 'is', 'photos')])
+    expect(dropped.map((d) => d.key)).toEqual(['km'])
+  })
   it('a lead keeps ק״מ, and the given filter is never changed', () => {
     const given = search(noKm, condition('km', 'at_least', '5'))
     expect(filterForRole(given, 'lead')).toMatchObject({ filter: { conditions: given.conditions }, dropped: [] })
     expect(filterForRole(given, 'responder').filter).not.toHaveProperty('conditions')
     expect(given.conditions).toHaveLength(2)
+  })
+})
+
+describe('conditions that cannot be answered together with the rest', () => {
+  const droppedFrom = (more: Partial<SmartSearchFilter>) => {
+    const { filter, dropped } = filterForRole({ ...search(mine), ...more }, 'admin')
+    return { filter, keys: dropped.map((d) => d.key) }
+  }
+  it('an archive search keeps the archive and says the conditions were left out', () => {
+    const { filter, keys } = droppedFrom({ source: 'archive', road: '6' })
+    expect(filter).toEqual({ intent: 'find', entity: 'events', source: 'archive', road: '6' })
+    expect(keys).toEqual(['archive_conditions'])
+  })
+  it('a search for volunteers says the event conditions were left out', () => {
+    const { filter, keys } = droppedFrom({ volunteer_status: 'active_volunteer' })
+    expect(filter).not.toHaveProperty('conditions')
+    expect(keys).toEqual(['people_conditions'])
+  })
+  it('a place of damage, known only to the archive, gives way to the conditions', () => {
+    const { filter, keys } = droppedFrom({ damage_location: 'גג' })
+    expect(filter.conditions).toEqual([mine])
+    expect(filter).not.toHaveProperty('damage_location')
+    expect(keys).toEqual(['damage_location'])
   })
 })
 

@@ -22,10 +22,10 @@ export function directFilter(q: string): SmartSearchFilter {
 }
 
 /** A condition's chip is named by its place in the list: a search can hold two of one kind. */
-type ConditionChipKey = `condition:${number}`
+export type ConditionChipKey = `condition:${number}`
 export type SearchChipKey = keyof SmartSearchFilter | 'dates' | 'no_shift' | ConditionChipKey
 
-export function conditionIndex(key: SearchChipKey): number | null {
+export function conditionIndex(key: string): number | null {
   return key.startsWith('condition:') ? Number(key.slice('condition:'.length)) : null
 }
 
