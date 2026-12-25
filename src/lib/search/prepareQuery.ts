@@ -80,3 +80,17 @@ export function takePrepared(query: string): PreparedQuery | null {
   handoff = null
   return taken
 }
+
+/** Text whose suggestions were expanded to the old site, so its full results open expanded too. */
+let expandedQuery: string | null = null
+
+export function handOffExpansion(query: string): void {
+  expandedQuery = query.trim()
+}
+
+/** Single use, like the handed-off query. */
+export function takeExpansion(query: string): boolean {
+  const isExpanded = expandedQuery !== null && expandedQuery === query.trim()
+  expandedQuery = null
+  return isExpanded
+}

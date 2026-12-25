@@ -108,6 +108,8 @@ export function filterForRole(
       if (next.conditions.length === 0) delete next.conditions
     }
   }
+  // Only old reports say where the damage was, so without them this filter would do nothing.
+  if (next.damage_location && next.source === 'new' && !hasConditions(next)) next.source = 'both'
   const clash = conditionClash(next)
   if (clash) {
     dropped.push({ key: clash, reason: DROPPED_REASONS[clash] })

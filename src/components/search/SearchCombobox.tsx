@@ -13,7 +13,7 @@ import type { SmartSearchFilter } from '../../../supabase/functions/_shared/smar
 import { useAuth } from '../../lib/auth'
 import { formatDate, monoClass } from '../../lib/format'
 import { comboboxInput, comboboxKeyDown, isHandled, type ComboboxState } from '../../lib/search/comboboxKeys'
-import { editPreparedQuery, prepareQuery, type PreparedQuery, type SearchApi } from '../../lib/search/prepareQuery'
+import { editPreparedQuery, handOffExpansion, prepareQuery, type PreparedQuery, type SearchApi } from '../../lib/search/prepareQuery'
 import { addRecentSearch, clearRecentSearches, readRecentSearches } from '../../lib/search/recentSearches'
 import { searchEventStamp } from '../../lib/search/searchEvents'
 import type { RulesVocab } from '../../lib/search/searchRules'
@@ -51,13 +51,13 @@ type Instant = {
   query: string
   people: PersonHit[]
   events: SearchEvent[]
-  archive: ArchiveRow[] | null
   failed: boolean
 }
 
 /** The old-site search the person asked for from the window, for one typed text. */
-type ArchiveLookup = { query: string; status: 'loading' | 'found' | 'none' | 'failed' }
+type ArchiveLookup = { query: string; status: 'loading' | 'found' | 'none' | 'failed'; rows: ArchiveRow[] }
 
+const ARCHIVE_HINT = 'דוחות מהאתר הישן, עשוי לקחת כמה שניות'
 const ARCHIVE_LOOKUP_NOTES: Record<Exclude<ArchiveLookup['status'], 'found'>, string> = {
   loading: 'מחפשים באתר הישן…',
   none: 'לא נמצאו דוחות מתאימים באתר הישן',
@@ -66,7 +66,7 @@ const ARCHIVE_LOOKUP_NOTES: Record<Exclude<ArchiveLookup['status'], 'found'>, st
 
 type Sentence =
   | { status: 'loading'; query: string }
-  | { status: 'ready'; prepared: PreparedQuery; results: SearchResults | null; failed: boolean }
+  | { status: 'ready'; prepared: PreparedQuery; results: SearchResults | null; failed: boolean; archive?: 'loading' | 'failed' }
 
 function isSentenceLoading(sentence: Sentence): boolean {
   if (sentence.status === 'loading') return true
@@ -175,6 +175,8 @@ export function SearchCombobox({
   const inputRef = useRef<HTMLInputElement>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const requestId = useRef(0)
+  /** A changed name is being looked up; the filter on screen is still the old one. */
+  const resolvingEdit = useRef(false)
   /** From a press outside the open panel until the panel closes for it. */
   const pressedOutside = useRef(false)
   const sessionRef = useRef<string | null>(null)
@@ -230,18 +232,12 @@ export function SearchCombobox({
         .suggest(text, role)
         .then((found) => {
           if (id !== requestId.current) return
-          setInstant((current) => ({
-            query: text,
-            people: found.people,
-            events: found.events,
-            archive: current?.query === text ? current.archive : null,
-            failed: false,
-          }))
+          setInstant({ query: text, people: found.people, events: found.events, failed: false })
           setSkeleton(false)
         })
         .catch(() => {
           if (id !== requestId.current) return
-          setInstant({ query: text, people: [], events: [], archive: null, failed: true })
+          setInstant({ query: text, people: [], events: [], failed: true })
           setSkeleton(false)
         })
     }, DEBOUNCE_MS)
@@ -302,6 +298,7 @@ export function SearchCombobox({
     remember(q)
     close()
     setSentence(null)
+    if (!prepared && archiveLookup?.status === 'found' && archiveLookup.query === q.trim()) handOffExpansion(q)
     onSubmit(q.trim(), prepared)
   }
 
@@ -349,13 +346,30 @@ export function SearchCombobox({
 
   /** The old site is slow, so typing never searches it; the person asks for it with one option. */
   async function expandToArchive(typed: string) {
-    setArchiveLookup({ query: typed, status: 'loading' })
+    const settle = (status: ArchiveLookup['status'], rows: ArchiveRow[]) =>
+      setArchiveLookup((current) => (current?.query === typed ? { query: typed, status, rows } : current))
+    setArchiveLookup({ query: typed, status: 'loading', rows: [] })
     try {
       const rows = await api.suggestArchive(typed, session())
-      setInstant((current) => (current?.query === typed ? { ...current, archive: rows } : current))
-      setArchiveLookup((current) => (current?.query === typed ? { query: typed, status: rows.length > 0 ? 'found' : 'none' } : current))
+      settle(rows.length > 0 ? 'found' : 'none', rows)
     } catch {
-      setArchiveLookup((current) => (current?.query === typed ? { query: typed, status: 'failed' } : current))
+      settle('failed', [])
+    }
+  }
+
+  /** Adds the old site to a sentence's results, which stay on screen whether it answers or not. */
+  async function expandSentence(prepared: PreparedQuery, results: SearchResults) {
+    const id = ++requestId.current
+    setSentence({ status: 'ready', prepared, results, failed: false, archive: 'loading' })
+    try {
+      const archiveOnly: SmartSearchFilter = { ...prepared.filter, entity: 'events', source: 'archive' }
+      const found = await api.runSearch(archiveOnly, PREVIEW_CAP, { role, session: session() })
+      if (id !== requestId.current) return
+      const expanded: PreparedQuery = { ...prepared, filter: { ...prepared.filter, source: 'both' } }
+      setSentence({ status: 'ready', prepared: expanded, results: { ...results, archive: found.archive }, failed: false })
+    } catch {
+      if (id !== requestId.current) return
+      setSentence({ status: 'ready', prepared, results, failed: false, archive: 'failed' })
     }
   }
 
@@ -367,9 +381,14 @@ export function SearchCombobox({
         .then((logId) => (logId ? api.reportChipRemoved(logId) : undefined))
         .catch(() => {})
     }
-    void editPreparedQuery(sentence.prepared, next, role, api).then((prepared) => {
-      if (id === requestId.current) void runPreview(prepared)
-    })
+    resolvingEdit.current = true
+    void editPreparedQuery(sentence.prepared, next, role, api)
+      .finally(() => {
+        resolvingEdit.current = false
+      })
+      .then((prepared) => {
+        if (id === requestId.current) void runPreview(prepared)
+      })
   }
 
   // ---------- options ----------
@@ -431,8 +450,10 @@ export function SearchCombobox({
                   key: 'expand-archive',
                   kind: 'expand-archive' as const,
                   title: 'הרחבת החיפוש לאתר הישן',
-                  sub: 'דוחות מהאתר הישן, עשוי לקחת כמה שניות',
-                  run: () => editPrepared({ ...prepared.filter, source: 'both' }, false),
+                  sub: sentence.archive ? ARCHIVE_LOOKUP_NOTES[sentence.archive] : ARCHIVE_HINT,
+                  run: () => {
+                    if (sentence.archive !== 'loading' && !resolvingEdit.current) void expandSentence(prepared, results)
+                  },
                 },
               ]
             : []),
@@ -514,11 +535,12 @@ export function SearchCombobox({
         options: current.events.slice(0, GROUP_SIZE).map((event) => eventOption(event, text)),
       })
     }
-    if (showArchive && current?.archive?.length) {
+    const lookup = archiveLookup?.query === text ? archiveLookup : null
+    if (showArchive && lookup?.rows.length) {
       list.push({
         id: 'archive',
         title: 'ארכיון האתר הישן',
-        options: current.archive.slice(0, GROUP_SIZE).map((row) => archiveOption(row, text)),
+        options: lookup.rows.slice(0, GROUP_SIZE).map((row) => archiveOption(row, text)),
       })
     }
     const matchingPages =
@@ -551,15 +573,14 @@ export function SearchCombobox({
         run: () => void parse(),
       })
     }
-    const lookup = archiveLookup?.query === text ? archiveLookup.status : null
-    if (showArchive && lookup !== 'found' && text.replace(/\s/g, '').length >= 3) {
+    if (showArchive && lookup?.status !== 'found' && text.replace(/\s/g, '').length >= 3) {
       actions.push({
         key: 'expand-archive',
         kind: 'expand-archive',
         title: 'הרחבת החיפוש לאתר הישן',
-        sub: lookup ? ARCHIVE_LOOKUP_NOTES[lookup] : 'דוחות מהאתר הישן, עשוי לקחת כמה שניות',
+        sub: lookup ? ARCHIVE_LOOKUP_NOTES[lookup.status] : ARCHIVE_HINT,
         run: () => {
-          if (lookup !== 'loading') void expandToArchive(text)
+          if (lookup?.status !== 'loading') void expandToArchive(text)
         },
       })
     }
@@ -753,7 +774,7 @@ export function SearchCombobox({
       )
     }
     const foundCount = current
-      ? current.people.length + current.events.length + (current.archive?.length ?? 0)
+      ? current.people.length + current.events.length
       : 0
     const waiting = !current
     if (waiting && foundCount === 0 && skeleton) {

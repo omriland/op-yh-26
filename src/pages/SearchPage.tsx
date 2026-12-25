@@ -6,7 +6,7 @@ import { useAuth } from '../lib/auth'
 import { useFreezeViewer } from '../lib/freezeViewer'
 import { downloadCsv } from '../lib/reports/csv'
 import { loadLegacyReport, type LegacyReport } from '../lib/reports/legacyReport'
-import { editPreparedQuery, handOffPrepared, prepareQuery, takePrepared, type PreparedQuery, type SearchApi } from '../lib/search/prepareQuery'
+import { editPreparedQuery, handOffPrepared, prepareQuery, takeExpansion, takePrepared, type PreparedQuery, type SearchApi } from '../lib/search/prepareQuery'
 import { searchEventStamp } from '../lib/search/searchEvents'
 import type { RulesVocab } from '../lib/search/searchRules'
 import { canExpandToArchive, canUseArchive, type SearchRole } from '../lib/search/searchRole'
@@ -99,6 +99,8 @@ export function SearchPage({
   const [results, setResults] = useState<SearchResults | null>(null)
   const [firstNewEventDate, setFirstNewEventDate] = useState<string | null>(null)
   const [expanding, setExpanding] = useState(false)
+  /** A changed name is being looked up; the filter on screen is still the old one. */
+  const [resolvingEdit, setResolvingEdit] = useState(false)
   const [exporting, setExporting] = useState<ExportKind | null>(null)
   const [report, setReport] = useState<{ fk: string; data: LegacyReport | null } | null>(null)
   const [addRequest, setAddRequest] = useState(0)
@@ -140,8 +142,10 @@ export function SearchPage({
     setLoading(true)
     try {
       const handed = forceModel ? null : takePrepared(q)
+      const wasExpanded = takeExpansion(q)
       const next = handed ?? (await prepareQuery(q, { role, vocab, forceModel }, api))
       if (id !== runId.current) return
+      if (wasExpanded && canExpandToArchive(next.filter, role)) next.filter = { ...next.filter, source: 'both' }
       await rerun(next, (found) => {
         void next.interpretation.logId
           .then((logId) => (logId ? api.reportCounts(logId, countsOf(found)) : undefined))
@@ -159,7 +163,9 @@ export function SearchPage({
     if (!prepared) return
     const id = ++runId.current
     const logId = prepared.interpretation.logId
-    const edited = await editPreparedQuery(prepared, next, role, api)
+    setExpanding(false)
+    setResolvingEdit(true)
+    const edited = await editPreparedQuery(prepared, next, role, api).finally(() => setResolvingEdit(false))
     if (id !== runId.current) return
     void rerun(edited, () => {
       if (removed) void logId.then((id) => (id ? api.reportChipRemoved(id) : undefined)).catch(() => {})
@@ -357,20 +363,16 @@ export function SearchPage({
   function archiveExpansion() {
     if (!prepared || !canExpandToArchive(prepared.filter, role)) return undefined
     return (
-      <div className="stack-3">
-        {prepared.filter.damage_location ? (
-          <p className="t-caption text-muted">מיקום הנזק רשום רק באתר הישן, ולכן התוצאות מהאתר החדש לא סוננו לפיו.</p>
-        ) : null}
-        <div>
-          <Button
-            variant="secondary"
-            onClick={() => void expandToArchive()}
-            loading={expanding}
-            loadingLabel="מחפשים באתר הישן…"
-          >
-            הרחבת החיפוש לאתר הישן
-          </Button>
-        </div>
+      <div>
+        <Button
+          variant="secondary"
+          onClick={() => void expandToArchive()}
+          loading={expanding}
+          loadingLabel="מחפשים באתר הישן…"
+          disabled={resolvingEdit}
+        >
+          הרחבת החיפוש לאתר הישן
+        </Button>
       </div>
     )
   }

@@ -206,7 +206,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 | Fuel quarter and allocation | admin | ✅ | ✅ | ❌ | iPhone has data code, no screen |
 | Activity summary report | admin | ✅ | ❌ | ❌ | Web 2026-11-24 |
 | Inactive volunteers report | admin | ✅ | ❌ | ❌ | Web 2026-11-24 |
-| Smart search: results while typing, sentences as filters, people and events | all | ✅ | — | — | Web-only. Old-site archive for admins; CSV for lead, admin |
+| Smart search: results while typing, sentences as filters, people and events | all | ✅ | — | — | Web-only. Old-site archive for admins, on request; CSV for lead, admin. Since 2026-12-25 one sentence can combine conditions |
 | Legacy archive, partner API, Telegram partner bot, iOS device approval | admin | ✅ | — | — | Web-only by nature |
 
 ## Admin
@@ -233,6 +233,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 
 ## Change log
 
+- 2026-12-25: web: a search sentence can combine conditions: my part in the event, who led or volunteered, shift or regular events, kind and number of treated vehicles, ק״מ (leads and admins), what is missing in the report, weekday and hours. Search covers the new site by default; admins add the old site with `הרחבת החיפוש לאתר הישן`.
 - 2026-12-25: web: the reports page shows how many cases wait in open documentation, KM exceptions and duplicate events, for the last 90 days; the open documentation report now opens on 90 days instead of the current month; a pair or trio of duplicates is one case. The three reports now also read past the first 1,000 events, so older cases in a long period are no longer missed. Android and iPhone have no such count, not checked for the 1,000 limit.
 - 2026-12-24: web: on phones and tablets the map page has a `מפה במסך מלא` button that opens the map over the whole screen. It closes with `יציאה ממסך מלא` or the phone's back button. On Android the browser's own bars hide too; an iPhone keeps them, because its browser does not let a page hide them. Computers and the cockpit map keep Google's fullscreen button. The Android and iPhone apps are not changed.
 - 2026-12-24: web: on the map and the cockpit map, the whole volunteer label carries the status in color, with an icon: active, private-car training and phone training each differ, unavailable is dashed gray, and the legend matches. A volunteer on the way has a solid green label that no other volunteer label covers. Android and iPhone not changed.
