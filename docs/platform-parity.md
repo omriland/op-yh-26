@@ -109,7 +109,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 | Link a photo to a treated vehicle | responder | ✅ | ✅ | ✅ | Web 2026-11-03 |
 | Personal-vehicle prompt for photo with no vehicle | responder | ✅ | ✅ | ❌ | Android 0.3.62; no prompt code in build 19 |
 | Map pin on highway events | all | ✅ | ✅ | ✅ | |
-| העשרות (comments) with gold mark | all | ✅ | ❌ | ❌ | Web 2026-11-27; not yet on the shift-born event screen |
+| העשרות (comments, up to five photos) with gold mark | all | ✅ | ❌ | ❌ | Web 2026-11-27, on the event page; also in the cockpit since 2026-12-25; not yet on the shift-born event screen |
 | Event kilometer total on a documented event | all | ✅ | ❌ | ❌ | Web 2026-12-02. `סה״כ ק״מ` on the event page sums each responder's stored lead kilometers. A plain responder sees it once the event is in תועדו. Each person's `ק״מ (אחמ״ש)` stays hidden from them. |
 
 ## Responder fill (filling in the event report)
@@ -233,6 +233,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 
 ## Change log
 
+- 2026-12-25: web: the cockpit shows the event's העשרות under the form, to read and to add, and picks up an העשרה added on a phone within about 20 seconds. The paperclip in the events list now also marks an event whose only photo is in an העשרה. A new empty event with an העשרה is no longer dropped when the person leaves it. Android and iPhone not changed.
 - 2026-12-25: web: the reports page shows how many cases wait in open documentation, KM exceptions and duplicate events, for the last 90 days; the open documentation report now opens on 90 days instead of the current month; a pair or trio of duplicates is one case. The three reports now also read past the first 1,000 events, so older cases in a long period are no longer missed. Android and iPhone have no such count, not checked for the 1,000 limit.
 - 2026-12-24: web: on phones and tablets the map page has a `מפה במסך מלא` button that opens the map over the whole screen. It closes with `יציאה ממסך מלא` or the phone's back button. On Android the browser's own bars hide too; an iPhone keeps them, because its browser does not let a page hide them. Computers and the cockpit map keep Google's fullscreen button. The Android and iPhone apps are not changed.
 - 2026-12-24: web: on the map and the cockpit map, the whole volunteer label carries the status in color, with an icon: active, private-car training and phone training each differ, unavailable is dashed gray, and the legend matches. A volunteer on the way has a solid green label that no other volunteer label covers. Android and iPhone not changed.

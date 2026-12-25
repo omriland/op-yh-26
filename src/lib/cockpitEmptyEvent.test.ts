@@ -70,6 +70,11 @@ describe('abandonedEmptyEventIdToDiscard', () => {
     expect(abandonedEmptyEventIdToDiscard(withResponder, today, LEAD)).toBeNull()
   })
 
+  it('keeps an event whose only content is an העשרה', () => {
+    expect(abandonedEmptyEventIdToDiscard(insertedEmpty(), today, LEAD, true)).toBeNull()
+    expect(abandonedEmptyEventIdToDiscard(insertedEmpty(), today, LEAD, false)).toBe('ev-1')
+  })
+
   it('never drops another lead’s event, a row that was never saved, or with no viewer', () => {
     expect(
       abandonedEmptyEventIdToDiscard(insertedEmpty({ shift_lead_id: OTHER_LEAD }), today, LEAD),
@@ -101,6 +106,10 @@ describe('cockpitPageHideDiscardId (reload / tab close)', () => {
 
   it('keeps it when the page may come back from the back/forward cache', () => {
     expect(cockpitPageHideDiscardId({ ...base, persisted: true })).toBeNull()
+  })
+
+  it('keeps an event whose only content is an העשרה', () => {
+    expect(cockpitPageHideDiscardId({ ...base, hasEnrichments: true })).toBeNull()
   })
 
   it('keeps it when the event was only previewed, not opened for editing', () => {

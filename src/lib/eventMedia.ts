@@ -585,23 +585,33 @@ export async function linkPendingMedia(
   return waiting
 }
 
+type EventIdAnswer = { data: { event_id: unknown }[] | null; error: unknown }
+
+function eventIdsIn(answer: EventIdAnswer): string[] {
+  if (answer.error) return []
+  return (answer.data ?? [])
+    .map((row) => row.event_id)
+    .filter((id): id is string => typeof id === 'string' && id !== '')
+}
+
 /**
  * Event ids that have at least one photo or video. Gallery uploads and
- * responder-log uploads both write `event_media` for the event.
+ * responder-log uploads both write `event_media`; a photo in an העשרה is kept
+ * apart, in `event_enrichment_images`.
  */
 export async function fetchEventIdsWithMedia(eventIds: readonly string[]): Promise<Set<string>> {
   const unique = [...new Set(eventIds.filter(Boolean))]
   const found = new Set<string>()
   for (let index = 0; index < unique.length; index += 100) {
     const chunk = unique.slice(index, index + 100)
-    const { data, error } = await supabase
-      .from('event_media')
-      .select('event_id')
-      .in('event_id', chunk)
-    if (error) continue
-    for (const row of data ?? []) {
-      if (typeof row.event_id === 'string' && row.event_id) found.add(row.event_id)
-    }
+    const [media, enrichments] = await Promise.all([
+      supabase.from('event_media').select('event_id').in('event_id', chunk),
+      supabase
+        .from('event_enrichments')
+        .select('event_id, event_enrichment_images!inner(id)')
+        .in('event_id', chunk),
+    ])
+    for (const id of [...eventIdsIn(media), ...eventIdsIn(enrichments)]) found.add(id)
   }
   return found
 }

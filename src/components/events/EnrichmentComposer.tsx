@@ -41,9 +41,11 @@ function growInput(element: HTMLTextAreaElement) {
 /** The form that adds an העשרה: text, up to 5 images, or both. */
 export function EnrichmentComposer({
   eventId,
+  onSending,
   onAdded,
 }: {
   eventId: string
+  onSending?: () => void
   onAdded: () => void
 }) {
   const { show } = useToast()
@@ -135,6 +137,7 @@ export function EnrichmentComposer({
     const checked = validateEnrichmentDraft(draft, images.length)
     if (!checked.ok || busy) return
     setSaving(true)
+    onSending?.()
     let sent: SendEnrichmentResult
     try {
       sent = await sendEnrichment({

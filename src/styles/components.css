@@ -8298,6 +8298,16 @@ html[data-keyboard-open] .event-form__footer {
   width: 100%;
 }
 
+/* The cockpit stacks the העשרות under the form, in the form's own width. */
+.cockpit__stage .event-form:has(> .event-form__enrichments) {
+  flex-direction: column;
+}
+
+.event-form__enrichments {
+  width: min(100%, 720px);
+  margin-block-start: var(--space-8);
+}
+
 /* Cockpit view-only: same fields, read-only chrome from 06-components.md */
 .event-form__panel[data-readonly] .field__input {
   background: var(--surface-sunken);
