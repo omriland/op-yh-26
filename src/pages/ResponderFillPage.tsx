@@ -913,7 +913,7 @@ export function ResponderFillPage({
 
         {readOnly ? null : (
           <FormStickyFooter>
-            <div className="event-form__footer-actions">
+            <div className="event-form__footer-actions event-form__footer-actions--side-by-side">
               {editingFinished ? (
                 <Button loading={completing} loadingLabel="שומר…" onClick={() => void onComplete()}>
                   שמירת עדכון
