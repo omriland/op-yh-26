@@ -37,6 +37,11 @@ describe('smart search prompt', () => {
     for (const e of SMART_SEARCH_EXAMPLES)
       expect(validateSmartSearchFilter(e.filter, fullVocab)).toMatchObject(e.filter)
   })
+  it('leaves out an example whose vehicle kind is no longer in the list', () => {
+    const renamed = { ...vocab, vehicleKinds: ['משא 2 סרנים מעל 15 טון', 'אוטובוס'] }
+    expect(buildSmartSearchPrompt('x', '2026-11-01', vocab).system).toContain('משאית כבדה')
+    expect(buildSmartSearchPrompt('x', '2026-11-01', renamed).system).not.toContain('משאית כבדה')
+  })
   it('jerusalemToday rolls over at Jerusalem midnight, not UTC', () => {
     expect(jerusalemToday(new Date('2026-10-31T22:30:00Z'))).toBe('2026-11-01')
   })

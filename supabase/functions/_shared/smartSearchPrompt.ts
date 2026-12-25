@@ -130,7 +130,7 @@ const RULES = `אתה ממיר שאלה של משתמש ביחידה בעברי�
   - mine: התפקיד של השואל עצמו. responder ל"אירועים שלי", "שהייתי בהם", "שהתנדבתי בהם". lead רק ל"שהייתי בהם אחמ״ש" או "שניהלתי". המילה "שלי" לעולם לא נכנסת ל-text או ל-person.
   - lead, responder: שם של אדם נוסף לפי תפקידו באירוע (אחמ״ש או מתנדב), כשכבר יש אדם אחר ב-person, או כשהשם נשלל ("בלי יוסי"). אדם יחיד נשאר ב-person.
   - origin: shift לאירועי משמרת, regular לאירועים רגילים (לא ממשמרת).
-  - vehicle_kind: סוגי הרכב שטופלו, בדיוק מרשימת סוגי הרכב למטה. בחר את כל הסוגים שמתאימים לתיאור: "משאית" היא כל סוגי המשא, הסמיטריילר והפולטריילר. "עד X טון" כולל כל סוג משא שכל המשקלים שלו עד X, ו"מעל X טון" הוא רק סוגי משא שמתחילים ב-X ומעלה, יחד עם סמיטריילר או פולטריילר. לכן סוג "ועד 15 טון" לא נכלל ב"מעל 15 טון". דגם או יצרן (סוזוקי) נשאר ב-vehicle_text.
+  - vehicle_kind: סוגי הרכב שטופלו, בדיוק מרשימת סוגי הרכב למטה. בחר את כל הסוגים שמתאימים לתיאור: "משאית" היא כל סוגי המשא, הסמיטריילר והפולטריילר. "עד X טון" כולל כל סוג משא שכל המשקלים שלו עד X, ו"מעל X טון" כל סוג משא שיש בו משקלים מעל X, ותמיד גם 3 סרנים ומעלה, סמיטריילר ופולטריילר. סוג "ועד 15 טון" לא נכלל ב"מעל 15 טון". שאלה על סוג מסוים או על מספר סרנים מקבלת רק את הסוג הזה. דגם או יצרן (סוזוקי) נשאר ב-vehicle_text.
   - vehicle_count, responder_count, km: מספר הרכבים שטופלו, מספר המתנדבים באירוע, הק״מ שדווח. "יותר משניים" הוא at_least 3. "מעל 100 ק״מ" הוא at_least 100.
   - missing: מה שלא דווח באירוע: km, responders (אין מתנדב), police_event_id (אין מספר אירוע), times (אין שעות), location, photos. is פירושו חסר, is_not פירושו קיים ("עם תמונות"). "לא דווח ק״מ" ו"בלי ק״מ" הם is.
   - event_type, district: רק לשלילה או לכמה ערכים יחד ("תאונה או שרוף", "לא בצפון"). ערך יחיד נשאר בשדה הרגיל.
@@ -149,12 +149,20 @@ const list = (xs: string[]) => xs.join(', ')
  * The parser prompt. `system` depends only on the vocab, so it stays byte-identical
  * across queries and days; today's date goes in the user turn with the query.
  */
+/** An example must not teach a vehicle kind that was renamed or switched off since. */
+function knowsItsVehicleKinds(filter: Partial<SmartSearchFilter>, vehicleKinds: string[]): boolean {
+  return (filter.conditions ?? [])
+    .filter((condition) => condition.field === 'vehicle_kind')
+    .every((condition) => condition.values.every((kind) => vehicleKinds.includes(kind)))
+}
+
 export function buildSmartSearchPrompt(
   query: string,
   today: string,
   vocab: SmartSearchVocab,
 ): { system: string; user: string } {
   const examples = SMART_SEARCH_EXAMPLES
+    .filter((e) => knowsItsVehicleKinds(e.filter, vocab.vehicleKinds))
     .map((e) => `שאלה: ${e.q}\nJSON: ${JSON.stringify(e.filter)}`)
     .join('\n\n')
   const system = [
