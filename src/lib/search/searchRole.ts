@@ -32,8 +32,19 @@ export function canUseArchive(role: SearchRole): boolean {
   return role === 'admin'
 }
 
+/** Whether הרחבת החיפוש לאתר הישן can add anything: old reports hold no people and none of the conditions. */
+export function canExpandToArchive(filter: SmartSearchFilter, role: SearchRole): boolean {
+  return (
+    canUseArchive(role) &&
+    filter.source === 'new' &&
+    filter.entity !== 'people' &&
+    !isPeopleOnly(filter) &&
+    !hasConditions(filter)
+  )
+}
+
 export type DroppedKey = {
-  key: 'volunteer_status' | 'no_shift' | 'km' | 'archive_conditions' | 'people_conditions' | 'damage_location'
+  key: 'volunteer_status' | 'no_shift' | 'km' | 'archive_conditions' | 'people_conditions' | 'damage_location' | 'archive'
   reason: string
 }
 
@@ -44,6 +55,7 @@ export const DROPPED_REASONS: Record<DroppedKey['key'], string> = {
   archive_conditions: 'בארכיון אין את הפרטים האלה, ולכן התנאים הנוספים לא נכללו בחיפוש',
   people_conditions: 'התנאים הנוספים שייכים לאירועים, ולכן לא נכללו בחיפוש מתנדבים',
   damage_location: 'מיקום הנזק רשום רק בארכיון, ולכן לא נכלל בחיפוש עם התנאים האלה',
+  archive: 'באתר הישן אין את הפרטים האלה, ולכן החיפוש נעשה רק באתר החדש',
 }
 
 export const DROPPED_LABELS: Record<DroppedKey['key'], string> = {
@@ -53,6 +65,7 @@ export const DROPPED_LABELS: Record<DroppedKey['key'], string> = {
   archive_conditions: 'תנאים נוספים',
   people_conditions: 'תנאים נוספים',
   damage_location: 'מיקום נזק',
+  archive: 'האתר הישן',
 }
 
 /** The part of a search with conditions that nothing can answer together with the rest. */
@@ -100,6 +113,10 @@ export function filterForRole(
     dropped.push({ key: clash, reason: DROPPED_REASONS[clash] })
     if (clash === 'damage_location') delete next.damage_location
     else delete next.conditions
+  }
+  if (next.source === 'both' && hasConditions(next)) {
+    dropped.push({ key: 'archive', reason: DROPPED_REASONS.archive })
+    next.source = 'new'
   }
   return { filter: next, dropped }
 }

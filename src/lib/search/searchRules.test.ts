@@ -62,7 +62,7 @@ describe('parseRules keys', () => {
     expect(rules('מהאתר הישן בינואר')).toMatchObject({ covered: true, filter: { source: 'archive' } })
     const lead = rules('מהאתר הישן בינואר', 'lead')
     expect(lead.covered).toBe(false)
-    expect(lead.filter.source).toBe('both')
+    expect(lead.filter.source).toBe('new')
   })
 })
 

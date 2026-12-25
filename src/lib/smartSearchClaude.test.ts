@@ -30,7 +30,7 @@ describe('claudeRequestBody', () => {
 describe('parseClaudeFilter', () => {
   it('returns a validated filter from the text block', () => {
     const r = parseClaudeFilter(text(JSON.stringify({ road: '4', district: 'מרכז', event_type: 'שריפה' })), vocab)
-    expect(r).toEqual({ filter: { intent: 'find', entity: 'both', source: 'both', road: '4', district: 'מרכז' } })
+    expect(r).toEqual({ filter: { intent: 'find', entity: 'both', source: 'new', road: '4', district: 'מרכז' } })
   })
   it('reads text after a thinking block', () => {
     const r = parseClaudeFilter(
@@ -53,6 +53,6 @@ describe('parseClaudeFilter', () => {
       text(JSON.stringify({ person_ids: ['11111111-1111-4111-8111-111111111111'], person_callsigns: ['1'] })),
       vocab,
     )
-    expect('filter' in r && r.filter).toEqual({ intent: 'find', entity: 'both', source: 'both' })
+    expect('filter' in r && r.filter).toEqual({ intent: 'find', entity: 'both', source: 'new' })
   })
 })

@@ -109,7 +109,8 @@ export function validateSmartSearchFilter(raw: unknown, vocab: SmartSearchVocab)
   const f: SmartSearchFilter = {
     intent: (oneOf(r.intent, INTENTS) ?? 'find') as SmartSearchIntent,
     entity: (oneOf(r.entity, ENTITIES) ?? 'both') as SmartSearchEntity,
-    source: (oneOf(r.source, SOURCES) ?? 'both') as SmartSearchSource,
+    // The old site is slow to search, so it joins only when asked for.
+    source: (oneOf(r.source, SOURCES) ?? 'new') as SmartSearchSource,
   }
 
   const [from, to] = orderedRange(cleanDate(r.date_from), cleanDate(r.date_to))

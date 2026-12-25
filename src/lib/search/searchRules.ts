@@ -193,7 +193,7 @@ function setsKeyAgain(filter: SmartSearchFilter, match: Match): boolean {
 }
 
 function blankFilter(): SmartSearchFilter {
-  return { intent: 'find', entity: 'both', source: 'both' }
+  return { intent: 'find', entity: 'both', source: 'new' }
 }
 
 export function parseRules(q: string, today: string, vocab: RulesVocab, role: SearchRole): RulesResult {

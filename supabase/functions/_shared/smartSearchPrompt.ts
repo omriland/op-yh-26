@@ -30,6 +30,7 @@ export const SMART_SEARCH_EXAMPLES: { q: string; filter: Partial<SmartSearchFilt
   { q: 'חילוצים במחוז מרכז', filter: { entity: 'events', event_type: 'חילוץ', district: 'מרכז' } },
   { q: 'לוחית 12-345-67', filter: { entity: 'events', plate: '1234567' } },
   { q: 'דוחות מהאתר הישן באוקטובר', filter: { source: 'archive', date_from: '2026-10-01', date_to: '2026-10-31' } },
+  { q: 'תאונות בכביש 4 כולל האתר הישן', filter: { source: 'both', event_type: 'תאונה', road: '4' } },
   { q: 'ארכיון כביש 1', filter: { source: 'archive', road: '1' } },
   { q: 'תאונות מספטמבר', filter: { entity: 'events', event_type: 'תאונה', date_from: '2026-09-01', date_to: '2026-09-30' } },
   { q: 'מאז ספטמבר', filter: { date_from: '2026-09-01', date_to: '2026-11-01' } },
@@ -111,7 +112,7 @@ const RULES = `אתה ממיר שאלה של משתמש ביחידה בעברי�
 כללי שדות
 - intent: find כברירת מחדל. export כשמבקשים ייצוא, הורדה או אקסל. unsupported_question כששואלים על סכומים או ספירה (כמה, מה הסכום, ממוצע).
 - יוצא מן הכלל: "מתי X התחבר לאחרונה" הוא חיפוש אנשים: entity people, person X.
-- entity: events לאירועים, people לאנשים, both כשלא ברור. source: new לאירועים חדשים, archive כשמוזכרים האתר הישן, ארכיון או דוחות ישנים (גם המילה "ארכיון" לבדה), both כברירת מחדל.
+- entity: events לאירועים, people לאנשים, both כשלא ברור. source: new כברירת מחדל, archive כשמוזכרים האתר הישן, ארכיון או דוחות ישנים (גם המילה "ארכיון" לבדה), both רק כשמבקשים לחפש גם באתר הישן יחד עם החדש.
 - נזק, נפגע, פגוע, פגיעה, מעוך, תאונה (בהקשר של רכב) הם damaged: true. מילות איבר (פגוש, דלת נהג, שמשה) הן damage_location לפי הרשימה.
 - person הוא שם אדם (של יוסי, ליוסי, כונן יוסי). person_role הוא responder (כונן, מתנדב) או lead (אחמ״ש) רק אם נאמר במפורש.
 - volunteer_status רק כשמבקשים אנשים לפי מעמד: מתנדב פעיל active_volunteer, חניכה בסיסית basic_training, חניכה טלפונית phone_training, חניכה ברכב פרטי personal_vehicle_training, משמרות בלבד shifts_only, מנהלה administration, לא פעיל זמנית temporarily_inactive.

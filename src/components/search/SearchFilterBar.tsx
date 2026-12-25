@@ -94,7 +94,7 @@ function hasKey(filter: SmartSearchFilter, key: AddableKey): boolean {
     case 'no_shift':
       return Boolean(filter.no_shift_from)
     case 'source':
-      return filter.source !== 'both'
+      return filter.source !== 'new'
     default:
       return filter[key] !== undefined
   }
@@ -485,9 +485,9 @@ export function SearchFilterBar({
         return (
           <Options
             options={[
-              { value: 'both' as const, label: 'אירועים חדשים וארכיון' },
-              { value: 'new' as const, label: 'אירועים חדשים בלבד' },
-              { value: 'archive' as const, label: 'ארכיון בלבד' },
+              { value: 'new' as const, label: 'האתר החדש בלבד' },
+              { value: 'both' as const, label: 'האתר החדש והאתר הישן' },
+              { value: 'archive' as const, label: 'האתר הישן בלבד' },
             ]}
             value={filter.source}
             onPick={(v) => apply({ ...filter, source: v })}

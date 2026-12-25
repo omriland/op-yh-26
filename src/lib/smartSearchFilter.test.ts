@@ -8,7 +8,7 @@ import {
 import { VOLUNTEER_STATUS_LABELS } from './volunteerStatus'
 
 const vocab = { eventTypes: ['חילוץ', 'גרירה'], districts: ['מרכז'], hitTypes: ['פגוש קדמי', 'דלת נהג'], vehicleKinds: ['אוטובוס', 'אופנוע'] }
-const base = { intent: 'find', entity: 'both', source: 'both' }
+const base = { intent: 'find', entity: 'both', source: 'new' }
 
 describe('validateSmartSearchFilter', () => {
   it('fills defaults for an empty object', () => {

@@ -3,10 +3,10 @@ import type { ConditionField, ConditionOp, SearchCondition } from '../../../supa
 import type { SmartSearchFilter } from '../../../supabase/functions/_shared/smartSearchFilter'
 import { chipsForFilter, removeChip, sectionOrder } from '../smartSearch'
 import { chosenValue, conditionLabel, withConditionValue, withEditedCondition } from './conditions'
-import { filterForRole } from './searchRole'
+import { canExpandToArchive, filterForRole } from './searchRole'
 
 const condition = (field: ConditionField, op: ConditionOp, ...values: string[]): SearchCondition => ({ field, op, values })
-const search = (...conditions: SearchCondition[]): SmartSearchFilter => ({ intent: 'find', entity: 'events', source: 'both', conditions })
+const search = (...conditions: SearchCondition[]): SmartSearchFilter => ({ intent: 'find', entity: 'events', source: 'new', conditions })
 const mine = condition('mine', 'is', 'responder')
 const shiftOnly = condition('origin', 'is', 'shift')
 const noKm = condition('missing', 'is', 'km')
@@ -40,7 +40,7 @@ describe('condition chips', () => {
     expect(removeChip(filter, 'condition:0').conditions).toEqual([shiftOnly])
   })
   it('removing the last one leaves a plain search', () => {
-    expect(removeChip(search(mine), 'condition:0')).toEqual({ intent: 'find', entity: 'events', source: 'both' })
+    expect(removeChip(search(mine), 'condition:0')).toEqual({ intent: 'find', entity: 'events', source: 'new' })
   })
 })
 
@@ -86,6 +86,25 @@ describe('conditions by role', () => {
     expect(filterForRole(given, 'lead')).toMatchObject({ filter: { conditions: given.conditions }, dropped: [] })
     expect(filterForRole(given, 'responder').filter).not.toHaveProperty('conditions')
     expect(given.conditions).toHaveLength(2)
+  })
+})
+
+describe('expanding to the old site', () => {
+  const plain: SmartSearchFilter = { intent: 'find', entity: 'events', source: 'new', road: '6' }
+  it('is offered to admins only, on a search old reports can answer', () => {
+    expect(canExpandToArchive(plain, 'admin')).toBe(true)
+    expect(canExpandToArchive(plain, 'lead')).toBe(false)
+    expect(canExpandToArchive(plain, 'responder')).toBe(false)
+  })
+  it('is not offered once expanded, for people, or with conditions', () => {
+    expect(canExpandToArchive({ ...plain, source: 'both' }, 'admin')).toBe(false)
+    expect(canExpandToArchive({ ...plain, entity: 'people' }, 'admin')).toBe(false)
+    expect(canExpandToArchive({ ...plain, conditions: [mine] }, 'admin')).toBe(false)
+  })
+  it('a sentence that asks for both sites with a condition says the old one was left out', () => {
+    const { filter, dropped } = filterForRole({ ...search(mine), source: 'both' }, 'admin')
+    expect(filter).toMatchObject({ source: 'new', conditions: [mine] })
+    expect(dropped.map((d) => d.key)).toEqual(['archive'])
   })
 })
 

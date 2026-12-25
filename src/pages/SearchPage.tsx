@@ -9,7 +9,7 @@ import { loadLegacyReport, type LegacyReport } from '../lib/reports/legacyReport
 import { editPreparedQuery, handOffPrepared, prepareQuery, takePrepared, type PreparedQuery, type SearchApi } from '../lib/search/prepareQuery'
 import { searchEventStamp } from '../lib/search/searchEvents'
 import type { RulesVocab } from '../lib/search/searchRules'
-import { canUseArchive, type SearchRole } from '../lib/search/searchRole'
+import { canExpandToArchive, canUseArchive, type SearchRole } from '../lib/search/searchRole'
 import { searchViewState, type SearchCounts } from '../lib/searchPageState'
 import { jerusalemToday } from '../lib/shifts'
 import { isBlankQuery, sectionOrder, type SearchSection } from '../lib/smartSearch'
@@ -98,6 +98,7 @@ export function SearchPage({
   const [prepared, setPrepared] = useState<PreparedQuery | null>(null)
   const [results, setResults] = useState<SearchResults | null>(null)
   const [firstNewEventDate, setFirstNewEventDate] = useState<string | null>(null)
+  const [expanding, setExpanding] = useState(false)
   const [exporting, setExporting] = useState<ExportKind | null>(null)
   const [report, setReport] = useState<{ fk: string; data: LegacyReport | null } | null>(null)
   const [addRequest, setAddRequest] = useState(0)
@@ -106,6 +107,7 @@ export function SearchPage({
   async function rerun(next: PreparedQuery, after?: (found: SearchResults) => void) {
     const id = ++runId.current
     setPrepared(next)
+    setExpanding(false)
     setFailed(false)
     setResults(null)
     if (next.interpretation.error || next.interpretation.filter.intent === 'unsupported_question') {
@@ -127,6 +129,7 @@ export function SearchPage({
 
   async function search(q: string, forceModel = false) {
     const id = ++runId.current
+    setExpanding(false)
     setFailed(false)
     setPrepared(null)
     setResults(null)
@@ -161,6 +164,24 @@ export function SearchPage({
     void rerun(edited, () => {
       if (removed) void logId.then((id) => (id ? api.reportChipRemoved(id) : undefined)).catch(() => {})
     })
+  }
+
+  /** Adds the old site to what is already shown. Only the archive runs, and the results stay on screen. */
+  async function expandToArchive() {
+    if (!prepared || !results) return
+    const id = ++runId.current
+    setExpanding(true)
+    try {
+      const found = await api.runSearch({ ...prepared.filter, entity: 'events', source: 'archive' }, SCREEN_CAP, { role })
+      if (id !== runId.current) return
+      setPrepared({ ...prepared, filter: { ...prepared.filter, source: 'both' } })
+      setResults({ ...results, archive: found.archive })
+      if (found.archive.length === 0) show('לא נמצאו דוחות מתאימים באתר הישן', 'info')
+    } catch {
+      if (id === runId.current) show('החיפוש באתר הישן נכשל. בדקו את החיבור ונסו שוב.', 'alert')
+    } finally {
+      if (id === runId.current) setExpanding(false)
+    }
   }
 
   function showMatchingEvents() {
@@ -333,6 +354,27 @@ export function SearchPage({
     )
   }
 
+  function archiveExpansion() {
+    if (!prepared || !canExpandToArchive(prepared.filter, role)) return undefined
+    return (
+      <div className="stack-3">
+        {prepared.filter.damage_location ? (
+          <p className="t-caption text-muted">מיקום הנזק רשום רק באתר הישן, ולכן התוצאות מהאתר החדש לא סוננו לפיו.</p>
+        ) : null}
+        <div>
+          <Button
+            variant="secondary"
+            onClick={() => void expandToArchive()}
+            loading={expanding}
+            loadingLabel="מחפשים באתר הישן…"
+          >
+            הרחבת החיפוש לאתר הישן
+          </Button>
+        </div>
+      </div>
+    )
+  }
+
   function renderBody() {
     if (state === 'idle') {
       return (
@@ -404,10 +446,16 @@ export function SearchPage({
           icon={<Search size={40} strokeWidth={1.75} aria-hidden="true" />}
           title="לא נמצאו תוצאות לכל המסננים יחד"
           caption="אפשר להסיר מסנן אחד מלמעלה ולנסות שוב, או לבדוק את האיות."
+          action={archiveExpansion()}
         />
       )
     }
-    return <div className="stack-8">{visible.map(renderSection)}</div>
+    return (
+      <div className="stack-8">
+        {visible.map(renderSection)}
+        {archiveExpansion()}
+      </div>
+    )
   }
 
   const understood =

@@ -18,7 +18,7 @@ export function isDirectQuery(q: string): boolean {
 }
 
 export function directFilter(q: string): SmartSearchFilter {
-  return { intent: 'find', entity: 'both', source: 'both', text: q.trim() }
+  return { intent: 'find', entity: 'both', source: 'new', text: q.trim() }
 }
 
 /** A condition's chip is named by its place in the list: a search can hold two of one kind. */
@@ -60,8 +60,8 @@ export function chipsForFilter(f: SmartSearchFilter): SearchChip[] {
   if (f.no_shift_from) add('no_shift', `בלי משמרת: ${datesLabel(f.no_shift_from, f.no_shift_to)}`, true)
   if (f.entity === 'people') add('entity', 'אנשים בלבד')
   if (f.include_cancelled) add('include_cancelled', 'כולל מבוטלים')
-  if (f.source === 'new') add('source', 'אירועים חדשים בלבד')
-  if (f.source === 'archive') add('source', 'ארכיון בלבד')
+  if (f.source === 'both') add('source', 'כולל האתר הישן')
+  if (f.source === 'archive') add('source', 'האתר הישן בלבד')
   return chips
 }
 
@@ -76,7 +76,7 @@ export function removeChip(f: SmartSearchFilter, key: SearchChip['key']): SmartS
     delete next.no_shift_from
     delete next.no_shift_to
   } else if (key === 'source') {
-    next.source = 'both'
+    next.source = 'new'
   } else if (key === 'entity') {
     next.entity = 'both'
   } else if (key === 'person') {

@@ -173,7 +173,7 @@ describe('runSearch', () => {
       data: [...ids].reverse().map((id) => ({ id })),
       error: null,
     }))
-    const r = await runSearch(directFilter('xuzuei'), 200)
+    const r = await runSearch({ ...directFilter('xuzuei'), source: 'both' }, 200)
     const calls = sb.rpc.mock.calls.filter((c) => c[0] === 'app_search')
     expect(calls).toHaveLength(2)
     expect(sb.rpc.mock.calls.filter((c) => c[0] === 'app_search_archive')).toHaveLength(2)
@@ -193,7 +193,7 @@ describe('runSearch', () => {
         ? { data: null, error: { message: 'x', code: '42501' } }
         : { data: { events: [], people: [] }, error: null },
     )
-    await expect(runSearch(directFilter('12345'), 50)).rejects.toThrow()
+    await expect(runSearch({ ...directFilter('12345'), source: 'both' }, 50)).rejects.toThrow()
   })
 })
 
@@ -209,6 +209,10 @@ describe('runSearch by role', () => {
       expect(sb.rpc.mock.calls[0][1].p_filter.source).toBe('new')
       expect(r.archive).toEqual([])
     }
+  })
+  it('leaves the slow old site out unless the search was expanded to it', async () => {
+    await runWith(directFilter('גשר'), 5, { role: 'admin' })
+    expect(sb.rpc.mock.calls.map((c) => c[0])).toEqual(['app_search'])
   })
   it('skips the archive for a volunteer status, which old reports cannot be filtered by', async () => {
     const filter = { intent: 'find', entity: 'both', source: 'both', volunteer_status: 'phone_training' } as const
@@ -249,7 +253,7 @@ describe('runSearch by role', () => {
     expect((await suggest('יוסו', 'responder')).people.map((p) => p.id)).toEqual(['yossi'])
   })
   it('passes the typing session to the archive so it audits once', async () => {
-    await runWith(directFilter('גשר'), 5, { role: 'admin', session: 's-1' })
+    await runWith({ ...directFilter('גשר'), source: 'both' }, 5, { role: 'admin', session: 's-1' })
     expect(sb.rpc).toHaveBeenCalledWith('app_search_archive', expect.objectContaining({ p_session: 's-1' }))
   })
   it('reports the keys a responder cannot use', async () => {
