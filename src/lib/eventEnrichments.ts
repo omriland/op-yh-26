@@ -146,6 +146,20 @@ export async function listEventEnrichments(eventId: string): Promise<EventEnrich
   return sortEnrichmentsOldestFirst((data as EnrichmentRow[]).map(mapEnrichmentRow))
 }
 
+/**
+ * Whether deleting this event could delete an העשרה with it. True when the
+ * server cannot answer, so an event is never dropped on a guess.
+ */
+export async function eventMayHaveEnrichments(eventId: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('event_enrichments')
+    .select('id')
+    .eq('event_id', eventId)
+    .limit(1)
+  if (error || !data) return true
+  return data.length > 0
+}
+
 export type AddEnrichmentResult = { ok: true } | { ok: false; error: string }
 
 /** Saves a comment with its uploaded images. The database fills in the author and the time. */

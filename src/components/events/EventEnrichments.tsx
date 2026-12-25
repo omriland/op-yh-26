@@ -24,12 +24,24 @@ import { useToast } from '../ui/Toast'
 
 type LoadState = 'loading' | 'error' | 'ready'
 
+type EventEnrichmentsProps = {
+  eventId: string
+  /** Look for new העשרות this often while the page is visible. Omit to load once. */
+  refreshEveryMs?: number
+  /**
+   * Whether the event has an העשרה, or one is being written. `false` comes only
+   * after the server answered that there is none.
+   */
+  onContentChange?: (hasContent: boolean) => void
+}
+
 /** העשרות: plain-text comments on an event, any time, with an optional gold star. */
-export function EventEnrichments({ eventId }: { eventId: string }) {
+export function EventEnrichments({ eventId, refreshEveryMs, onContentChange }: EventEnrichmentsProps) {
   const { show } = useToast()
   const [items, setItems] = useState<EventEnrichment[]>([])
   const [loadState, setLoadState] = useState<LoadState>('loading')
   const [reloadKey, setReloadKey] = useState(0)
+  const [hasDraft, setHasDraft] = useState(false)
   const [busyGoldIds, setBusyGoldIds] = useState<ReadonlySet<string>>(new Set())
   const pendingGoldRef = useRef(new Map<string, boolean>())
 
@@ -38,12 +50,32 @@ export function EventEnrichments({ eventId }: { eventId: string }) {
     void listEventEnrichments(eventId).then((rows) => {
       if (cancelled) return
       if (rows) setItems(applyPendingGold(rows, pendingGoldRef.current))
-      setLoadState(rows ? 'ready' : 'error')
+      // A failed background refresh keeps the list that is already on screen.
+      setLoadState((current) => (rows || current === 'ready' ? 'ready' : 'error'))
     })
     return () => {
       cancelled = true
     }
   }, [eventId, reloadKey])
+
+  useEffect(() => {
+    if (!refreshEveryMs) return
+    function refreshIfVisible() {
+      if (document.visibilityState === 'visible') setReloadKey((key) => key + 1)
+    }
+    const timer = window.setInterval(refreshIfVisible, refreshEveryMs)
+    document.addEventListener('visibilitychange', refreshIfVisible)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', refreshIfVisible)
+    }
+  }, [refreshEveryMs])
+
+  const hasContent = items.length > 0 || hasDraft
+  const contentIsKnown = hasContent || loadState === 'ready'
+  useEffect(() => {
+    if (contentIsKnown) onContentChange?.(hasContent)
+  }, [contentIsKnown, hasContent, onContentChange])
 
   const reload = useCallback(() => {
     setLoadState('loading')
@@ -140,7 +172,7 @@ export function EventEnrichments({ eventId }: { eventId: string }) {
         </ul>
       ) : null}
 
-      <EnrichmentComposer key={eventId} eventId={eventId} onAdded={reload} />
+      <EnrichmentComposer key={eventId} eventId={eventId} onDraftChange={setHasDraft} onAdded={reload} />
     </section>
   )
 }

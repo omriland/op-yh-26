@@ -21,12 +21,18 @@ import {
   type SendEnrichmentResult,
 } from '../../lib/enrichmentImages'
 import { EVENT_MEDIA_COMPRESS_FAIL } from '../../lib/eventMedia'
+import { useAuth } from '../../lib/auth'
+import {
+  enrichmentDraftKey,
+  forgetEnrichmentDraft,
+  readEnrichmentDraft,
+  saveEnrichmentDraft,
+  type EnrichmentDraftImage,
+} from '../../lib/enrichmentDrafts'
 import { useIsDesktop } from '../../lib/useMediaQuery'
 import { Button, IconButton } from '../ui/Button'
 import { FieldLabel } from '../ui/FieldLabel'
 import { useToast } from '../ui/Toast'
-
-type ComposerImage = { key: string; blob: Blob; previewUrl: string }
 
 function hasDraggedFiles(event: DragEvent): boolean {
   return Array.from(event.dataTransfer?.types ?? []).includes('Files')
@@ -41,36 +47,51 @@ function growInput(element: HTMLTextAreaElement) {
 /** The form that adds an העשרה: text, up to 5 images, or both. */
 export function EnrichmentComposer({
   eventId,
+  onDraftChange,
   onAdded,
 }: {
   eventId: string
+  /** Whether something was typed or attached and not yet saved. */
+  onDraftChange?: (hasDraft: boolean) => void
   onAdded: () => void
 }) {
   const { show } = useToast()
   const isDesktop = useIsDesktop()
-  const [draft, setDraft] = useState('')
-  const [images, setImages] = useState<ComposerImage[]>([])
+  const { user } = useAuth()
+  const draftKey = enrichmentDraftKey(user?.id, eventId)
+  const [draft, setDraft] = useState(() => readEnrichmentDraft(draftKey).text)
+  const [images, setImages] = useState<EnrichmentDraftImage[]>(
+    () => readEnrichmentDraft(draftKey).images,
+  )
   const [preparing, setPreparing] = useState(0)
   const [saving, setSaving] = useState(false)
   const [dragging, setDragging] = useState(false)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const dragDepthRef = useRef(0)
-  const imagesRef = useRef<ComposerImage[]>([])
   const unmountedRef = useRef(false)
   const addingRef = useRef(false)
 
+  // Leaving for another event and coming back finds the unsent text and images.
   useEffect(() => {
-    imagesRef.current = images
-  }, [images])
+    saveEnrichmentDraft(draftKey, { text: draft, images })
+  }, [draftKey, draft, images])
+
+  useEffect(() => {
+    if (inputRef.current?.value) growInput(inputRef.current)
+  }, [])
 
   useEffect(() => {
     unmountedRef.current = false
     return () => {
       unmountedRef.current = true
-      imagesRef.current.forEach((image) => URL.revokeObjectURL(image.previewUrl))
     }
   }, [])
+
+  const hasDraft = draft.trim() !== '' || images.length > 0 || preparing > 0
+  useEffect(() => {
+    onDraftChange?.(hasDraft)
+  }, [hasDraft, onDraftChange])
 
   const busy = saving || preparing > 0
   const capReached = images.length + preparing >= ENRICHMENT_IMAGES_MAX
@@ -135,6 +156,8 @@ export function EnrichmentComposer({
     const checked = validateEnrichmentDraft(draft, images.length)
     if (!checked.ok || busy) return
     setSaving(true)
+    // Not offered again to someone who leaves and returns while it is being sent.
+    forgetEnrichmentDraft(draftKey)
     let sent: SendEnrichmentResult
     try {
       sent = await sendEnrichment({
@@ -148,6 +171,7 @@ export function EnrichmentComposer({
       setSaving(false)
     }
     if (!sent.ok) {
+      saveEnrichmentDraft(draftKey, { text: draft, images })
       show(sent.error, 'alert')
       return
     }

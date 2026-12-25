@@ -109,7 +109,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 | Link a photo to a treated vehicle | responder | ✅ | ✅ | ✅ | Web 2026-11-03 |
 | Personal-vehicle prompt for photo with no vehicle | responder | ✅ | ✅ | ❌ | Android 0.3.62; no prompt code in build 19 |
 | Map pin on highway events | all | ✅ | ✅ | ✅ | |
-| העשרות (comments) with gold mark | all | ✅ | ❌ | ❌ | Web 2026-11-27; not yet on the shift-born event screen |
+| העשרות (comments, up to five photos) with gold mark | all | ✅ | ❌ | ❌ | Web 2026-11-27, on the event page; also in the cockpit since 2026-12-25; not yet on the shift-born event screen |
 | Event kilometer total on a documented event | all | ✅ | ❌ | ❌ | Web 2026-12-02. `סה״כ ק״מ` on the event page sums each responder's stored lead kilometers. A plain responder sees it once the event is in תועדו. Each person's `ק״מ (אחמ״ש)` stays hidden from them. |
 
 ## Responder fill (filling in the event report)
@@ -233,6 +233,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 
 ## Change log
 
+- 2026-12-25: web: the cockpit shows the event's העשרות under the form, to read and to add, and picks up an העשרה added on a phone within about 20 seconds. The paperclip in the events list now also marks an event whose only photo is in an העשרה. A new empty event with an העשרה is no longer dropped when the person leaves it. Android and iPhone not changed.
 - 2026-12-25: web: a new צהריים shift starts with the hours 15:00 to 21:00 instead of 15:00 to 23:00. The hours can still be changed, and saved shifts keep theirs. Android and iPhone do not set shift hours.
 - 2026-12-25: web: on phones and tablets, `סיום דיווח` and `שמירת טיוטה` sit side by side at the bottom of the two report screens (a regular event and an event from a shift), so more of the report shows. `פתיחה מחדש`, when it appears, keeps its own row below. Computers do not change. Android and iPhone not changed, not checked for the same layout.
 - 2026-12-25: web: the reports page shows how many cases wait in open documentation, KM exceptions and duplicate events, for the last 90 days; the open documentation report now opens on 90 days instead of the current month; a pair or trio of duplicates is one case. The three reports now also read past the first 1,000 events, so older cases in a long period are no longer missed. Android and iPhone have no such count, not checked for the 1,000 limit.
