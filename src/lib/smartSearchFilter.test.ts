@@ -7,7 +7,7 @@ import {
 } from '../../supabase/functions/_shared/smartSearchFilter'
 import { VOLUNTEER_STATUS_LABELS } from './volunteerStatus'
 
-const vocab = { eventTypes: ['חילוץ', 'גרירה'], districts: ['מרכז'], hitTypes: ['פגוש קדמי', 'דלת נהג'] }
+const vocab = { eventTypes: ['חילוץ', 'גרירה'], districts: ['מרכז'], hitTypes: ['פגוש קדמי', 'דלת נהג'], vehicleKinds: ['אוטובוס', 'אופנוע'] }
 const base = { intent: 'find', entity: 'both', source: 'both' }
 
 describe('validateSmartSearchFilter', () => {
@@ -109,6 +109,7 @@ describe('smartSearchJsonSchema', () => {
     eventTypes: Array.from({ length: 30 }, (_, i) => `סוג ${i}`),
     districts: ['צפון', 'מרכז', 'דרום'],
     hitTypes: ['גג'],
+    vehicleKinds: ['אוטובוס'],
   }
 
   it('stays within the structured-output limit of 16 union-typed parameters', () => {

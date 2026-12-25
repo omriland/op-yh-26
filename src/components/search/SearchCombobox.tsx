@@ -177,7 +177,7 @@ export function SearchCombobox({
   const [instant, setInstant] = useState<Instant | null>(null)
   const [skeleton, setSkeleton] = useState(false)
   const [sentence, setSentence] = useState<Sentence | null>(null)
-  const [vocab, setVocab] = useState<RulesVocab>({ eventTypes: [], districts: [] })
+  const [vocab, setVocab] = useState<RulesVocab>({ eventTypes: [], districts: [], vehicleKinds: [] })
   const [addRequest, setAddRequest] = useState(0)
   const showArchive = canUseArchive(role)
   const text = query.trim()

@@ -8,7 +8,11 @@ import { canUseArchive, type SearchRole } from './searchRole'
  * without a year is its most recent past occurrence (same rules as the model).
  */
 
-export type RulesVocab = { eventTypes: readonly string[]; districts: readonly string[] }
+export type RulesVocab = {
+  eventTypes: readonly string[]
+  districts: readonly string[]
+  vehicleKinds: readonly string[]
+}
 
 export type RulesResult = {
   filter: SmartSearchFilter

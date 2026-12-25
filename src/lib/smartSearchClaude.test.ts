@@ -5,7 +5,7 @@ import {
   parseClaudeFilter,
 } from '../../supabase/functions/_shared/smartSearchClaude'
 
-const vocab = { eventTypes: ['תאונה'], districts: ['מרכז'], hitTypes: ['גג'] }
+const vocab = { eventTypes: ['תאונה'], districts: ['מרכז'], hitTypes: ['גג'], vehicleKinds: ['אוטובוס'] }
 const text = (t: string, stop_reason = 'end_turn') => ({ stop_reason, content: [{ type: 'text', text: t }] })
 
 describe('claudeRequestBody', () => {
@@ -15,7 +15,7 @@ describe('claudeRequestBody', () => {
     expect(SMART_SEARCH_MODEL).toBe('claude-haiku-5-5')
     expect(body).toEqual({
       model: 'claude-haiku-5-5',
-      max_tokens: 400,
+      max_tokens: 700,
       thinking: { type: 'disabled' },
       output_config: { effort: 'low', format: { type: 'json_schema', schema: { type: 'object' } } },
       system: 'S',

@@ -430,7 +430,7 @@ export function SearchPage({
         <SearchFilterBar
           filter={prepared.filter}
           role={role}
-          vocab={vocab ?? { eventTypes: [], districts: [] }}
+          vocab={vocab ?? { eventTypes: [], districts: [], vehicleKinds: [] }}
           ambiguity={prepared.ambiguity}
           dropped={prepared.dropped}
           disabled={loading}

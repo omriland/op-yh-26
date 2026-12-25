@@ -1,5 +1,5 @@
 import type { SmartSearchFilter } from '../../supabase/functions/_shared/smartSearchFilter.ts'
-import { SMART_SEARCH_MAX_QUERY_CHARS, isPeopleOnly } from '../../supabase/functions/_shared/smartSearchFilter.ts'
+import { SMART_SEARCH_MAX_QUERY_CHARS, hasConditions, isPeopleOnly } from '../../supabase/functions/_shared/smartSearchFilter.ts'
 import { EVENT_LIST_SELECT, type EventListItem } from './events'
 import { withResponderFreeze } from './responderFreezeSchema'
 import { parseRules, roadInQuery, type RulesVocab } from './search/searchRules'
@@ -75,8 +75,8 @@ export type InterpretOptions = {
   today?: string
 }
 
-/** The client deadline for the model lane. The function's own model timeout is 5 s. */
-const INTERPRET_DEADLINE_MS = 6500
+/** The client deadline for the model lane. The function's own model timeout is 7 s. */
+const INTERPRET_DEADLINE_MS = 8500
 
 const PLATE_FIELDS = 'plate_type, plate_number, model, manufacturer, sort_order'
 const LIST_RESPONDER_PROFILE = 'profile:profiles(full_name, callsign, vehicles(archived))'
@@ -240,9 +240,9 @@ export async function runSearch(
   const { filter: f, dropped } = filterForRole(input, options.role)
   const filters = textOnly(f) ? searchQueryVariants(f.text!).map((text) => ({ ...f, text })) : [f]
   // The archive RPC writes an audit row, so skip it when the filter excludes the archive.
-  // It also knows nothing of volunteer status or shifts, so it would return unfiltered reports.
+  // It also knows nothing of volunteer status, shifts or conditions, so it would return unfiltered reports.
   const wantArchive =
-    canUseArchive(options.role) && f.entity !== 'people' && f.source !== 'new' && !isPeopleOnly(f)
+    canUseArchive(options.role) && f.entity !== 'people' && f.source !== 'new' && !isPeopleOnly(f) && !hasConditions(f)
 
   const results = await Promise.all(
     filters.map(async (filter) => {
@@ -345,22 +345,24 @@ export async function resolvePeople(name: string, role: SearchRole): Promise<Per
 
 let vocabPromise: Promise<RulesVocab> | null = null
 
-/** Active event types and districts, for the rules lane and the filter editors. */
+/** Active event types, districts and vehicle kinds, for the rules lane and the filter editors. */
 export function fetchSearchVocab(): Promise<RulesVocab> {
   vocabPromise ??= Promise.all([
     supabase.from('event_types').select('name').eq('active', true).order('name'),
     supabase.from('districts').select('name').eq('active', true).order('name'),
+    supabase.from('vehicle_kinds').select('name').eq('active', true).order('sort_order'),
   ])
-    .then(([types, districts]) => {
-      if (types.error || districts.error) throw new Error('vocab')
+    .then(([types, districts, kinds]) => {
+      if (types.error || districts.error || kinds.error) throw new Error('vocab')
       return {
         eventTypes: (types.data ?? []).map((r: { name: string }) => r.name),
         districts: (districts.data ?? []).map((r: { name: string }) => r.name),
+        vehicleKinds: (kinds.data ?? []).map((r: { name: string }) => r.name),
       }
     })
     .catch(() => {
       vocabPromise = null
-      return { eventTypes: [], districts: [] }
+      return { eventTypes: [], districts: [], vehicleKinds: [] }
     })
   return vocabPromise
 }

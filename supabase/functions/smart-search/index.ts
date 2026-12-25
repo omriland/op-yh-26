@@ -22,14 +22,14 @@ installDatadogLogs("smart-search");
 /**
  * Sentence search for any signed-in user: turns a sentence into a validated filter
  * with Claude Haiku 5.5. Sends the model only the sentence, today's date and the
- * closed lists (event types, districts, damage locations). Never reads unit data,
+ * closed lists (event types, districts, damage locations, vehicle kinds). Never reads unit data,
  * so the filter cannot reveal anything; the app runs it through RLS.
  *
  * Secret: ANTHROPIC_API_KEY.
  */
 
 const ALLOW_HEADERS = "authorization, x-client-info, apikey, content-type";
-const MODEL_TIMEOUT_MS = 5000;
+const MODEL_TIMEOUT_MS = 7000;
 const VOCAB_TTL_MS = 10 * 60 * 1000;
 
 const recentParses = new Map<string, number[]>();
@@ -131,12 +131,13 @@ Deno.serve(async (req) => {
     }
 
     if (!vocabCache || Date.now() - vocabCache.at > VOCAB_TTL_MS) {
-      const [types, districts] = await Promise.all([
+      const [types, districts, kinds] = await Promise.all([
         adminClient.from("event_types").select("name").eq("active", true),
         adminClient.from("districts").select("name").eq("active", true),
+        adminClient.from("vehicle_kinds").select("name").eq("active", true).order("sort_order"),
       ]);
-      if (types.error || districts.error) {
-        console.error("smart-search vocab", types.error ?? districts.error);
+      if (types.error || districts.error || kinds.error) {
+        console.error("smart-search vocab", types.error ?? districts.error ?? kinds.error);
         returnParseSlot(recentParses, user.id, started);
         return json(502, { error: "model_error" });
       }
@@ -146,6 +147,7 @@ Deno.serve(async (req) => {
           eventTypes: (types.data ?? []).map((r: { name: string }) => r.name),
           districts: (districts.data ?? []).map((r: { name: string }) => r.name),
           hitTypes: [...LEGACY_HIT_TYPE_LABELS],
+          vehicleKinds: (kinds.data ?? []).map((r: { name: string }) => r.name),
         },
       };
     }

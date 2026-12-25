@@ -1,4 +1,5 @@
 import type { SmartSearchFilter } from '../../../supabase/functions/_shared/smartSearchFilter.ts'
+import { asksAboutKm } from './conditions'
 
 /** What global search may show. Rows are scoped by RLS; this decides keys and groups. */
 export type SearchRole = 'admin' | 'lead' | 'responder'
@@ -30,11 +31,18 @@ export function canUseArchive(role: SearchRole): boolean {
   return role === 'admin'
 }
 
-export type DroppedKey = { key: 'volunteer_status' | 'no_shift'; reason: string }
+export type DroppedKey = { key: 'volunteer_status' | 'no_shift' | 'km'; reason: string }
 
 export const DROPPED_REASONS: Record<DroppedKey['key'], string> = {
   volunteer_status: 'החיפוש לפי מעמד מתנדב זמין למנהלים ולאחמ״שים',
   no_shift: 'החיפוש לפי משמרות זמין למנהלים ולאחמ״שים',
+  km: 'החיפוש לפי ק״מ זמין למנהלים ולאחמ״שים',
+}
+
+export const DROPPED_LABELS: Record<DroppedKey['key'], string> = {
+  volunteer_status: 'מעמד מתנדב',
+  no_shift: 'בלי משמרת',
+  km: 'ק״מ',
 }
 
 /**
@@ -62,6 +70,11 @@ export function filterForRole(
       dropped.push({ key: 'no_shift', reason: DROPPED_REASONS.no_shift })
       delete next.no_shift_from
       delete next.no_shift_to
+    }
+    if (next.conditions?.some(asksAboutKm)) {
+      dropped.push({ key: 'km', reason: DROPPED_REASONS.km })
+      next.conditions = next.conditions.filter((condition) => !asksAboutKm(condition))
+      if (next.conditions.length === 0) delete next.conditions
     }
   }
   return { filter: next, dropped }

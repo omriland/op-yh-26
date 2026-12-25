@@ -1,5 +1,7 @@
 import type { SmartSearchFilter } from '../../supabase/functions/_shared/smartSearchFilter.ts'
+import { hasConditions } from '../../supabase/functions/_shared/smartSearchFilter.ts'
 import { formatDate, formatPlate } from './format.ts'
+import { conditionLabel, withoutCondition } from './search/conditions.ts'
 import { eventStamp } from './status.ts'
 import { volunteerStatusLabel } from './volunteerStatus.ts'
 
@@ -19,7 +21,14 @@ export function directFilter(q: string): SmartSearchFilter {
   return { intent: 'find', entity: 'both', source: 'both', text: q.trim() }
 }
 
-export type SearchChipKey = keyof SmartSearchFilter | 'dates' | 'no_shift'
+/** A condition's chip is named by its place in the list: a search can hold two of one kind. */
+type ConditionChipKey = `condition:${number}`
+export type SearchChipKey = keyof SmartSearchFilter | 'dates' | 'no_shift' | ConditionChipKey
+
+export function conditionIndex(key: SearchChipKey): number | null {
+  return key.startsWith('condition:') ? Number(key.slice('condition:'.length)) : null
+}
+
 export type SearchChip = { key: SearchChipKey; label: string; numeric: boolean }
 
 function datesLabel(from?: string, to?: string): string {
@@ -42,6 +51,7 @@ export function chipsForFilter(f: SmartSearchFilter): SearchChip[] {
   if (f.district) add('district', f.district)
   if (f.location_text) add('location_text', f.location_text)
   if (f.date_from || f.date_to) add('dates', datesLabel(f.date_from, f.date_to), true)
+  f.conditions?.forEach((condition, index) => add(`condition:${index}`, conditionLabel(condition)))
   if (f.text) add('text', `״${f.text}״`)
   if (f.damaged) add('damaged', 'עם נזק')
   if (f.damage_location) add('damage_location', `נזק: ${f.damage_location}`)
@@ -56,6 +66,8 @@ export function chipsForFilter(f: SmartSearchFilter): SearchChip[] {
 }
 
 export function removeChip(f: SmartSearchFilter, key: SearchChip['key']): SmartSearchFilter {
+  const condition = conditionIndex(key)
+  if (condition !== null) return withoutCondition(f, condition)
   const next = { ...f }
   if (key === 'dates') {
     delete next.date_from
@@ -73,7 +85,7 @@ export function removeChip(f: SmartSearchFilter, key: SearchChip['key']): SmartS
     delete next.person_ids
     delete next.person_callsigns
   } else {
-    delete next[key]
+    delete next[key as keyof SmartSearchFilter]
   }
   return next
 }
@@ -84,7 +96,8 @@ export function sectionOrder(f: SmartSearchFilter, firstNewEventDate: string | n
   const sections: SearchSection[] = []
   if (f.entity !== 'people') {
     if (f.source !== 'archive') sections.push('events')
-    if (f.source !== 'new') sections.push('archive')
+    // The old site has none of what conditions ask about, so it can only answer when asked for by name.
+    if (f.source === 'archive' || (f.source === 'both' && !hasConditions(f))) sections.push('archive')
     const archiveFirst = f.date_to && firstNewEventDate && f.date_to < firstNewEventDate
     if (archiveFirst && sections.length === 2) sections.reverse()
   }

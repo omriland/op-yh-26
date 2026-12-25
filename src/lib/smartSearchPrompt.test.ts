@@ -12,6 +12,7 @@ const fullVocab: SmartSearchVocab = {
   eventTypes: ['חילוץ', 'גרירה', 'תאונה'],
   districts: ['מרכז', 'דרום', 'צפון'],
   hitTypes: [...LEGACY_HIT_TYPE_LABELS],
+  vehicleKinds: ['משא עד 7.5 טון', 'אוטובוס'],
 }
 const vocab = fullVocab
 

@@ -3,7 +3,7 @@ import type { SmartSearchFilter, SmartSearchVocab } from './smartSearchFilter.ts
 
 /** Claude Haiku 5.5: the parser only turns a sentence into a short JSON filter. */
 export const SMART_SEARCH_MODEL = 'claude-haiku-5-5'
-export const SMART_SEARCH_MAX_TOKENS = 400
+export const SMART_SEARCH_MAX_TOKENS = 700
 
 /**
  * Messages API params for one parse. Thinking off (accepted on Haiku 5.5 at effort

@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest'
+import type { ConditionField, ConditionOp, SearchCondition } from '../../../supabase/functions/_shared/smartSearchConditions'
+import type { SmartSearchFilter } from '../../../supabase/functions/_shared/smartSearchFilter'
+import { chipsForFilter, removeChip, sectionOrder } from '../smartSearch'
+import { chosenValue, conditionLabel, withConditionValue } from './conditions'
+import { filterForRole } from './searchRole'
+
+const condition = (field: ConditionField, op: ConditionOp, ...values: string[]): SearchCondition => ({ field, op, values })
+const search = (...conditions: SearchCondition[]): SmartSearchFilter => ({ intent: 'find', entity: 'events', source: 'both', conditions })
+const mine = condition('mine', 'is', 'responder')
+const shiftOnly = condition('origin', 'is', 'shift')
+const noKm = condition('missing', 'is', 'km')
+
+describe('conditionLabel', () => {
+  it.each([
+    [mine, 'התנדבתי באירוע'],
+    [condition('lead', 'is', 'מוטי'), 'אחמ״ש: מוטי'],
+    [condition('lead', 'is_not', 'מוטי'), 'לא אחמ״ש: מוטי'],
+    [shiftOnly, 'אירועי משמרת'],
+    [condition('origin', 'is_not', 'shift'), 'בלי אירועי משמרת'],
+    [condition('vehicle_kind', 'is', 'אוטובוס', 'מיניבוס'), 'סוג רכב: אוטובוס או מיניבוס'],
+    [condition('vehicle_count', 'exactly', '1'), 'רכב אחד'],
+    [condition('vehicle_count', 'at_least', '3'), 'לפחות 3 רכבים'],
+    [condition('responder_count', 'at_most', '2'), 'עד 2 מתנדבים'],
+    [condition('km', 'at_least', '100'), 'לפחות 100 ק״מ'],
+    [noKm, 'חסר: ק״מ'],
+    [condition('missing', 'is_not', 'photos'), 'יש: תמונות'],
+    [condition('cancelled', 'is', 'yes'), 'מבוטלים בלבד'],
+    [condition('weekday', 'is', '5', '6'), 'ביום שישי או שבת'],
+    [condition('hours', 'is', '22:00', '06:00'), 'בין 22:00 ל־06:00'],
+  ])('%j reads %s', (c, label) => {
+    expect(conditionLabel(c)).toBe(label)
+  })
+})
+
+describe('condition chips', () => {
+  it('show every condition, and removing one keeps the other', () => {
+    const filter = search(mine, shiftOnly)
+    expect(chipsForFilter(filter).map((chip) => chip.label)).toEqual(['התנדבתי באירוע', 'אירועי משמרת'])
+    expect(removeChip(filter, 'condition:0').conditions).toEqual([shiftOnly])
+  })
+  it('removing the last one leaves a plain search', () => {
+    expect(removeChip(search(mine), 'condition:0')).toEqual({ intent: 'find', entity: 'events', source: 'both' })
+  })
+})
+
+describe('picking a condition by hand', () => {
+  it('replaces the same field and keeps the others', () => {
+    const next = withConditionValue(search(mine, shiftOnly), 'origin', 'regular')
+    expect(next.conditions).toEqual([mine, condition('origin', 'is', 'regular')])
+    expect(chosenValue(next, 'origin')).toBe('regular')
+  })
+  it('opens a search for people to events', () => {
+    expect(withConditionValue({ intent: 'find', entity: 'people', source: 'both' }, 'mine', 'lead').entity).toBe('both')
+  })
+  it('shows no single choice for several values or a turned-around condition', () => {
+    expect(chosenValue(search(condition('vehicle_kind', 'is', 'א', 'ב')), 'vehicle_kind')).toBeUndefined()
+    expect(chosenValue(search(condition('origin', 'is_not', 'shift')), 'origin')).toBeUndefined()
+  })
+})
+
+describe('conditions by role', () => {
+  it('a volunteer keeps the rest and is told about ק״מ', () => {
+    const { filter, dropped } = filterForRole(search(mine, noKm), 'responder')
+    expect(filter.conditions).toEqual([mine])
+    expect(dropped.map((d) => d.key)).toEqual(['km'])
+  })
+  it('a lead keeps ק״מ, and the given filter is never changed', () => {
+    const given = search(noKm, condition('km', 'at_least', '5'))
+    expect(filterForRole(given, 'lead')).toMatchObject({ filter: { conditions: given.conditions }, dropped: [] })
+    expect(filterForRole(given, 'responder').filter).not.toHaveProperty('conditions')
+    expect(given.conditions).toHaveLength(2)
+  })
+})
+
+describe('sections with conditions', () => {
+  it('leave the old site out, which has none of these details', () => {
+    expect(sectionOrder(search(mine), null)).toEqual(['events'])
+    expect(sectionOrder({ ...search(mine), source: 'archive' }, null)).toEqual(['archive'])
+  })
+})
