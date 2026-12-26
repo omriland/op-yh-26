@@ -1,7 +1,8 @@
 /**
- * One file input for all event media. It has no `capture` attribute, so the
- * phone's native picker offers both taking a photo or video and choosing from
- * the gallery or files. `capture` would force the camera and hide the gallery.
+ * The file input for choosing event media. It has no `capture` attribute: that
+ * would force the camera and hide the gallery. The iPhone menu offers taking a
+ * photo as well; Android's picker shows only the gallery, so there a second
+ * input opens the camera (see eventMediaCamera.ts).
  * `.heic,.heif` lets desktop pickers show HEIC photos where the OS has no
  * image type for them.
  */

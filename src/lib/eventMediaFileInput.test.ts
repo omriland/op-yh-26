@@ -9,7 +9,7 @@ describe('eventMediaFileInputAttributes', () => {
     expect(eventMediaFileInputAttributes.multiple).toBe(true)
   })
 
-  it('has no capture, so the phone picker offers camera and gallery', () => {
+  it('has no capture, so the gallery stays available', () => {
     expect('capture' in eventMediaFileInputAttributes).toBe(false)
   })
 })

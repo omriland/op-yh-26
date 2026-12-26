@@ -105,6 +105,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 | Event detail with responders and status | all | ✅ | ✅ | ✅ | |
 | Download an event as a PDF report (`ייצוא דוח`) | admin | ✅ | — | — | Web-only |
 | Photo and video gallery | all | ✅ | ✅ | ✅ | Phones: inside fill and event view |
+| Take a photo from the event's photo area | all | ✅ | not checked | not checked | Web 2026-12-26: `צילום תמונה` opens the camera on Android browsers; on iPhone the browser's own menu, not checked on a real phone |
 | Photo size picked on the phone or computer | all | ✅ up to 50 MB | not checked | not checked | Web 2026-12-20 (was 30 MB, 20 MB before); shrunk to 1600 px, at most 1.5 MB before upload; RAW/DNG refused with a message; videos stay 25 MB |
 | Link a photo to a treated vehicle | responder | ✅ | ✅ | ✅ | Web 2026-11-03 |
 | Personal-vehicle prompt for photo with no vehicle | responder | ✅ | ✅ | ❌ | Android 0.3.62; no prompt code in build 19 |
@@ -233,6 +234,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 
 ## Change log
 
+- 2026-12-26: web: in an Android browser, the event's photo area has `צילום תמונה`, which opens the phone's camera, next to `בחירה מהגלריה`, which opens the gallery as before. Android's own picker stopped offering the camera. iPhone and computers keep the one button. The Android and iPhone apps not changed.
 - 2026-12-25: web: a search sentence can combine conditions: my part in the event, who led or volunteered, shift or regular events, kind and number of treated vehicles, ק״מ (leads and admins), what is missing in the report, weekday and hours. Search covers the new site by default; admins add the old site with `הרחבת החיפוש לאתר הישן`.
 - 2026-12-25: web: the cockpit shows the event's העשרות under the form, to read and to add, and picks up an העשרה added on a phone within about 20 seconds. The paperclip in the events list now also marks an event whose only photo is in an העשרה. A new empty event with an העשרה is no longer dropped when the person leaves it. Android and iPhone not changed.
 - 2026-12-25: web: a new צהריים shift starts with the hours 15:00 to 21:00 instead of 15:00 to 23:00. The hours can still be changed, and saved shifts keep theirs. Android and iPhone do not set shift hours.
