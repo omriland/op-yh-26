@@ -887,7 +887,13 @@ export function EventMediaGallery({
               {...eventMediaCameraInputAttributes}
             />
           ) : null}
-          <div className="event-media__add-actions">
+          <div
+            className={
+              showCameraButton
+                ? 'event-media__add-actions event-media__add-actions--pair'
+                : 'event-media__add-actions'
+            }
+          >
             {showCameraButton ? (
               <Button
                 variant="secondary"

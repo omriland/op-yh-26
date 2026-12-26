@@ -9308,6 +9308,17 @@ html[data-keyboard-open] .event-form__footer {
   gap: var(--space-2);
 }
 
+/* Camera and gallery side by side; where they do not fit, each takes a full row. */
+.event-media__add-actions--pair {
+  width: 100%;
+  max-width: 400px;
+}
+
+.event-media__add-actions--pair .btn {
+  flex: 1 1 auto;
+  padding-inline: var(--space-2);
+}
+
 .event-media__lightbox {
   display: flex;
   flex-direction: column;
