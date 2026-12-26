@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type DragEvent, type ReactNode } from 'react'
-import { Check, ImagePlus, Play } from 'lucide-react'
+import { Camera, Check, ImagePlus, Play } from 'lucide-react'
 import {
   EVENT_MEDIA_MAX_ORIGINAL_PIXELS,
   canPreviewOriginal,
@@ -9,6 +9,7 @@ import {
 import { heicHasTooManyPixels, heicToJpegFile, isHeicFile } from '../../lib/heicImage'
 import { readJpegInfoFromBlob, type JpegInfo } from '../../lib/jpegHeader'
 import { createOneAtATime } from '../../lib/oneAtATime'
+import { eventMediaCameraInputAttributes, isAndroidDevice } from '../../lib/eventMediaCamera'
 import { eventMediaFileInputAttributes } from '../../lib/eventMediaFileInput'
 import {
   EVENT_MEDIA_ADDED,
@@ -275,8 +276,10 @@ export function EventMediaGallery({
 }: EventMediaGalleryProps) {
   const uploadInputId = useId()
   const uploadInputRef = useRef<HTMLInputElement>(null)
+  const cameraInputRef = useRef<HTMLInputElement>(null)
   const { show } = useToast()
   const isDesktop = useIsDesktop()
+  const showCameraButton = isAndroidDevice(navigator.userAgent)
   const [dragging, setDragging] = useState(false)
   const dragDepthRef = useRef(0)
   const [items, setItems] = useState<EventMedia[]>([])
@@ -872,14 +875,42 @@ export function EventMediaGallery({
             onChange={(event) => onPick(event.target.files, event.target)}
             {...eventMediaFileInputAttributes}
           />
-          <div className="event-media__add-actions">
+          {showCameraButton ? (
+            <input
+              ref={cameraInputRef}
+              className="visually-hidden"
+              type="file"
+              tabIndex={-1}
+              aria-hidden="true"
+              disabled={!addEnabled}
+              onChange={(event) => onPick(event.target.files, event.target)}
+              {...eventMediaCameraInputAttributes}
+            />
+          ) : null}
+          <div
+            className={
+              showCameraButton
+                ? 'event-media__add-actions event-media__add-actions--pair'
+                : 'event-media__add-actions'
+            }
+          >
+            {showCameraButton ? (
+              <Button
+                variant="secondary"
+                disabled={!addEnabled}
+                icon={<Camera size={20} strokeWidth={1.75} />}
+                onClick={() => cameraInputRef.current?.click()}
+              >
+                צילום תמונה
+              </Button>
+            ) : null}
             <Button
               variant="secondary"
               disabled={!addEnabled}
               icon={<ImagePlus size={20} strokeWidth={1.75} />}
               onClick={() => uploadInputRef.current?.click()}
             >
-              הוספת תמונות וסרטונים
+              {showCameraButton ? 'בחירה מהגלריה' : 'הוספת תמונות וסרטונים'}
             </Button>
           </div>
           {!addEnabled ? (
