@@ -39,6 +39,10 @@ describe('responderKm', () => {
     expect(responderKm(100, 118)).toBe(18)
   })
 
+  it('converts a miles vehicle', () => {
+    expect(responderKm(84210, 84240, 'mi')).toBe(48)
+  })
+
   it('returns null when either odometer is missing', () => {
     expect(responderKm(null, 118)).toBeNull()
     expect(responderKm(100, null)).toBeNull()
@@ -51,6 +55,39 @@ describe('policeEventLabel', () => {
     expect(policeEventLabel(null, true)).toBe('בוטל')
     expect(policeEventLabel('P-1', false)).toBe('P-1')
     expect(policeEventLabel(null, false)).toBe('—')
+  })
+})
+
+describe('a miles vehicle in the gap report', () => {
+  const milesReport = (totalKm: number) =>
+    event({
+      id: 'miles',
+      responders: [
+        {
+          id: 'a1',
+          responder_id: 'r1',
+          status: 'done',
+          total_km: totalKm,
+          odometer_start: 84210,
+          odometer_end: 84240,
+          odometer_unit: 'mi',
+          profile: { full_name: 'דנה כהן', callsign: 'D1' },
+        },
+      ],
+    })
+
+  it('lists the gap in km, even when the lead entered the raw miles', () => {
+    const [row] = buildKmDiscrepancyRows([milesReport(30)], range)
+    expect(row).toMatchObject({ lead_km: 30, responder_km: 48, diff: 18 })
+  })
+
+  it('does not list a report the lead already entered in km', () => {
+    expect(buildKmDiscrepancyRows([milesReport(48)], range)).toEqual([])
+  })
+
+  it('replaces the lead km with converted km', () => {
+    const report = milesReport(30).responders[0]!
+    expect(resolveLeadKmReplacement(report)).toEqual({ status: 'replace', totalKm: 48 })
   })
 })
 

@@ -139,6 +139,14 @@ describe('buildShiftUpdatePayload odometer readings', () => {
     expect(payload).toMatchObject({ odometer_start: 100, odometer_end: 150, total_km: 50 })
   })
 
+  it('sends the readings as typed and the total in km for a miles car', () => {
+    const payload = buildShiftUpdatePayload(
+      { ...baseDraft, odometer_start: 84300, odometer_end: 84355 },
+      { canEditIdentity: true, odometerUnit: 'mi' },
+    )
+    expect(payload).toMatchObject({ odometer_start: 84300, odometer_end: 84355, total_km: 89 })
+  })
+
   it('keeps identity control separate from odometer control', () => {
     const payload = buildShiftUpdatePayload(baseDraft, {
       canEditIdentity: false,

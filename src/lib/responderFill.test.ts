@@ -8,6 +8,7 @@ import {
   mergeFillVehicleChoices,
   odometerDelta,
   odometerRangeError,
+  chosenOdometerUnit,
   responderVehicleChoices,
   RESPONDER_FILL_CANCELLED_NOTE,
   restoreResponderFillDraft,
@@ -22,6 +23,26 @@ function draft(patch: Partial<ResponderFillDraft> = {}): ResponderFillDraft {
 
 /** Long enough to satisfy the פירוט הטיפול minimum in complete-mode cases. */
 const treatmentOk = 'א'.repeat(40)
+
+describe('the odometer unit of a vehicle choice', () => {
+  const ford = { plate_number: '12-345-67', model: 'פורד', odometer_unit: 'mi' }
+
+  it('is the unit of the vehicle while the report is open', () => {
+    const saved = { status: 'in_progress', plate: '1234567', odometer_unit: 'km' }
+    expect(responderVehicleChoices([ford], '1234567', saved).options[0]?.odometer_unit).toBe('mi')
+  })
+
+  it('is the unit a finished report was typed in', () => {
+    const saved = { status: 'done', plate: '1234567', odometer_unit: 'km' }
+    expect(responderVehicleChoices([ford], '1234567', saved).options[0]?.odometer_unit).toBe('km')
+  })
+
+  it('is found by the chosen plate, and is km when nothing is chosen', () => {
+    const { options } = responderVehicleChoices([ford], '')
+    expect(chosenOdometerUnit(options, '1234567')).toBe('mi')
+    expect(chosenOdometerUnit(options, '')).toBe('km')
+  })
+})
 
 describe('responderVehicleChoices', () => {
   it('includes a vehicle added after the responder was assigned', () => {
@@ -41,7 +62,7 @@ describe('responderVehicleChoices', () => {
       [{ plate_number: '11-111-11', model: 'ארכיון', archived: true, is_default: false }],
       '1111111',
     )
-    expect(choices.options).toEqual([{ plate: '1111111', model: 'ארכיון' }])
+    expect(choices.options).toEqual([{ plate: '1111111', model: 'ארכיון', odometer_unit: 'km' }])
     expect(
       responderVehicleChoices(
         [{ plate_number: '11-111-11', model: 'ארכיון', archived: true }],

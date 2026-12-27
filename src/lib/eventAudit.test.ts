@@ -94,6 +94,12 @@ describe('eventAuditSummary', () => {
 })
 
 describe('eventAuditFieldDiffs', () => {
+  it('names the unit that saved readings were typed in', () => {
+    expect(eventAuditFieldDiffs({ odometer_unit: 'km' }, { odometer_unit: 'mi' })).toEqual([
+      { key: 'odometer_unit', label: 'יחידת מד אוץ', before: 'ק״מ', after: 'מייל' },
+    ])
+  })
+
   it('formats before/after values in Hebrew', () => {
     expect(eventAuditValueLabel(true)).toBe('כן')
     expect(eventAuditValueLabel(false)).toBe('לא')

@@ -60,6 +60,13 @@ import {
 import { digitsOnly, formatPlate, monoClass, policeEventIdForInput, POLICE_EVENT_ID_MAX_LENGTH } from '../lib/format'
 import { captureEvent } from '../lib/posthog'
 import { supabase } from '../lib/supabase'
+import {
+  convertedFromMilesHint,
+  odometerFieldLabels,
+  odometerUnitOf,
+  shiftOdometerUnit,
+  type OdometerUnit,
+} from '../lib/odometerUnit'
 import { pickDefaultPersonalVehicleId, queryVehiclesWithDefaultFallback } from '../lib/defaultVehicle'
 import { Avatar } from '../components/ui/Avatar'
 import { Button, IconButton } from '../components/ui/Button'
@@ -96,6 +103,7 @@ type PersonalVehicleOption = {
   plate_number: string
   model: string
   is_default: boolean
+  odometer_unit: OdometerUnit
 }
 
 type FieldErrors = Partial<Record<ShiftSaveError['field'], string>> & { form?: string }
@@ -158,7 +166,7 @@ async function fetchVehiclesForResponders(
 ): Promise<PersonalVehicleOption[]> {
   if (responderIds.length === 0) return []
   const rows = await queryVehiclesWithDefaultFallback<PersonalVehicleOption>(
-    'id, user_id, plate_number, model, is_default',
+    'id, user_id, plate_number, model, is_default, odometer_unit',
     async (select) => {
       const query = supabase.from('vehicles').select(select).in('user_id', responderIds)
       const { data, error } = await (keepVehicleId
@@ -174,6 +182,7 @@ async function fetchVehiclesForResponders(
     plate_number: String(row.plate_number),
     model: String(row.model ?? ''),
     is_default: Boolean(row.is_default),
+    odometer_unit: odometerUnitOf(row.odometer_unit),
   }))
 }
 
@@ -215,6 +224,7 @@ export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) 
     odometer_end: null,
     total_km: null,
   })
+  const savedOdometerUnit = useRef<OdometerUnit>('km')
 
   const draftRef = useRef<ShiftFormDraft | null>(null)
   const canEditResponders = canManage
@@ -337,6 +347,7 @@ export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) 
             odometer_end: existing.odometer_end,
             total_km: existing.total_km,
           }
+          savedOdometerUnit.current = odometerUnitOf(existing.odometer_unit)
         } else {
           draftRef.current = emptyDraft()
           hoursTypedRef.current = false
@@ -462,8 +473,22 @@ export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) 
     savedVehicleType: savedVehicleType.current,
   })
 
+  function odometerUnitFor(current: ShiftFormDraft): OdometerUnit {
+    const privateCar = personalVehicles.find((row) => row.id === current.personal_vehicle_id)
+    const saved = savedVehicleType.current && {
+      vehicle_type: savedVehicleType.current,
+      personal_vehicle_id: savedVehicleId.current,
+      odometer_start: savedReadings.current.odometer_start,
+      odometer_end: savedReadings.current.odometer_end,
+      odometer_unit: savedOdometerUnit.current,
+    }
+    return shiftOdometerUnit(current, privateCar?.odometer_unit ?? null, saved || null)
+  }
+
+  const odometerUnit = draft ? odometerUnitFor(draft) : 'km'
+  const odometerLabels = odometerFieldLabels(odometerUnit)
   const computedKm = draft
-    ? computeTotalKm(draft.odometer_start, draft.odometer_end)
+    ? computeTotalKm(draft.odometer_start, draft.odometer_end, odometerUnit)
     : null
 
   function typeHour(patch: Partial<Pick<ShiftFormDraft, 'start_time' | 'end_time'>>) {
@@ -651,6 +676,7 @@ export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) 
       return
     }
 
+    const typedUnit = odometerUnitFor(current)
     setSaving(true)
     setErrors({})
 
@@ -682,6 +708,7 @@ export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) 
       syncResponders: canManage,
       canEditIdentity: canManage,
       canEditOdometer: canEditOdometerNow,
+      odometerUnit: typedUnit,
       responderNames: Object.fromEntries(
         assignedPeople.map((person) => [person.id, person.full_name]),
       ),
@@ -705,10 +732,12 @@ export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) 
       id: result.shiftId,
       status: result.status,
       total_km: canEditOdometerNow
-        ? computeTotalKm(current.odometer_start, current.odometer_end)
+        ? computeTotalKm(current.odometer_start, current.odometer_end, typedUnit)
         : current.total_km,
     }
     savedVehicleType.current = current.vehicle_type
+    savedVehicleId.current = current.personal_vehicle_id
+    savedOdometerUnit.current = typedUnit
     savedReadings.current = {
       odometer_start: nextDraft.odometer_start,
       odometer_end: nextDraft.odometer_end,
@@ -1150,7 +1179,7 @@ export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) 
             <div className="form-section__fields">
               <div className="event-form__grid">
                 <TextField
-                  label='מד אוץ התחלה'
+                  label={odometerLabels.start}
                   numeric
                   disabled={!canEditOdometer}
                   hint={odometerHint}
@@ -1163,7 +1192,7 @@ export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) 
                   }}
                 />
                 <TextField
-                  label='מד אוץ סיום'
+                  label={odometerLabels.end}
                   numeric
                   disabled={!canEditOdometer}
                   hint={odometerHint}
@@ -1182,6 +1211,11 @@ export function ShiftFormPage({ shiftId, onBack, onSaved }: ShiftFormPageProps) 
                   inputMode="numeric"
                   disabled
                   value={numberToInput(computedKm)}
+                  hint={
+                    odometerUnit === 'mi' && computedKm != null
+                      ? convertedFromMilesHint(draft.odometer_start, draft.odometer_end)
+                      : undefined
+                  }
                   onChange={() => undefined}
                 />
               </div>

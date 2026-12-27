@@ -66,6 +66,7 @@ import {
   monoClass,
 } from '../lib/format'
 import { odometerEndValue } from '../components/events/OdometerEndValue'
+import { odometerReadingsInKm, odometerUnitOf } from '../lib/odometerUnit'
 import { TreatedPlateStack } from '../components/events/TreatedPlateStack'
 import { mergeTreatedPlates } from '../lib/treatedPlates'
 import { EventMediaGallery } from '../components/events/EventMediaGallery'
@@ -857,6 +858,13 @@ function ResponderCard({
   })
   // The shift carries the one odometer pair; its events never show plate, KM or route.
   const perResponderVehicle = origin !== 'shift'
+  // This page never shows miles: both readings are converted to km.
+  const odometerUnit = odometerUnitOf(responder.odometer_unit)
+  const { start: odometerStartKm } = odometerReadingsInKm(
+    responder.odometer_start,
+    responder.odometer_end,
+    odometerUnit,
+  )
 
   return (
     <article className={['card', open ? 'stack-3' : ''].join(' ')}>
@@ -945,12 +953,12 @@ function ResponderCard({
               <>
                 <LedgerRow
                   label='מד אוץ התחלה'
-                  value={responder.odometer_start != null ? formatNumber(responder.odometer_start) : undefined}
+                  value={odometerStartKm != null ? formatNumber(odometerStartKm) : undefined}
                   numeric
                 />
                 <LedgerRow
                   label='מד אוץ סיום'
-                  value={odometerEndValue(responder.odometer_start, responder.odometer_end)}
+                  value={odometerEndValue(responder.odometer_start, responder.odometer_end, odometerUnit)}
                 />
               </>
             ) : null}

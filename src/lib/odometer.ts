@@ -1,4 +1,5 @@
 import { formatNumber } from './format'
+import { odometerReadingsInKm, type OdometerUnit } from './odometerUnit'
 
 /**
  * One odometer order rule for every surface that logs two readings.
@@ -16,12 +17,14 @@ export const ODOMETER_ORDER_ERROR = 'מד אוץ סיום אינו יכול לה
  * the אחמ״ש kilometer (`total_km`), which stays a separate field and stays
  * hidden from a plain כונן. A missing end reading stays blank. A missing start,
  * or an end that is smaller than the start, shows the end figure alone.
+ * A miles vehicle is shown in km only.
  */
 export function formatOdometerEndReading(
   start: number | null | undefined,
   end: number | null | undefined,
+  unit: OdometerUnit = 'km',
 ): string | undefined {
-  const parts = odometerEndReading(start, end)
+  const parts = odometerEndReading(start, end, unit)
   if (!parts) return undefined
   if (parts.trip == null) return parts.end
   return `${parts.end} (${parts.trip} ק״מ סה״כ)`
@@ -30,11 +33,14 @@ export function formatOdometerEndReading(
 export function odometerEndReading(
   start: number | null | undefined,
   end: number | null | undefined,
+  unit: OdometerUnit = 'km',
 ): { end: string; trip: string | null } | undefined {
   if (end == null || !Number.isFinite(end)) return undefined
-  const endText = formatNumber(end)
   if (start == null || !Number.isFinite(start) || end < start) {
-    return { end: endText, trip: null }
+    return { end: formatNumber(odometerReadingsInKm(null, end, unit).end ?? end), trip: null }
   }
-  return { end: endText, trip: formatNumber(end - start) }
+  const inKm = odometerReadingsInKm(start, end, unit)
+  const startKm = inKm.start ?? start
+  const endKm = inKm.end ?? end
+  return { end: formatNumber(endKm), trip: formatNumber(endKm - startKm) }
 }

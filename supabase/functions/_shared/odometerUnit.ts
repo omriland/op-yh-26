@@ -6,7 +6,7 @@ export function odometerUnitOf(value: unknown): OdometerUnit {
   return value === "mi" ? "mi" : "km";
 }
 
-type SavedReport = {
+export type SavedReport = {
   status: string;
   /** Digits only. */
   plate: string;

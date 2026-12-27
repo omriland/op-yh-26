@@ -319,6 +319,8 @@ export type EventResponderDetail = {
   total_km: number | null
   odometer_start: number | null
   odometer_end: number | null
+  /** Unit of the two readings. Missing means km. */
+  odometer_unit?: string | null
   route: string | null
   treatment_detail: string | null
   emergency_means: boolean
@@ -404,7 +406,7 @@ const EVENT_DETAIL_SELECT = `
   shared_plates:event_treated_plates!event_treated_plates_event_id_fkey(plate_type, plate_number, model, color, left_where, manufacturer, logo_slug, sort_order),
   responders:event_responders(
     id, responder_id, started_at, ended_at, vehicle_plate, total_km,
-    odometer_start, odometer_end, route, treatment_detail, emergency_means,
+    odometer_start, odometer_end, odometer_unit, route, treatment_detail, emergency_means,
     treatment_notes, status,
     ${RESPONDER_FINALIZED_AT_FIELD}
     ${RESPONDER_FREEZE_FIELDS}
@@ -464,7 +466,7 @@ const EVENT_DETAIL_SELECT_NO_PLATES = `
   shared_treated:event_treated_vehicles!event_treated_vehicles_event_id_fkey(id),
   responders:event_responders(
     id, responder_id, started_at, ended_at, vehicle_plate, total_km,
-    odometer_start, odometer_end, route, treatment_detail, emergency_means,
+    odometer_start, odometer_end, odometer_unit, route, treatment_detail, emergency_means,
     treatment_notes, status,
     ${RESPONDER_FINALIZED_AT_FIELD}
     ${RESPONDER_FREEZE_FIELDS}

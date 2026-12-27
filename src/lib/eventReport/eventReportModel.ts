@@ -1,3 +1,4 @@
+import { odometerReadingsInKm, odometerUnitOf } from '../odometerUnit'
 import { DOCUMENTED_EVENT_KM_LABEL, documentedEventKmTotal } from '../documentedEventKm'
 import { isOtherEventTypeName } from '../eventForm'
 import { EVENT_MEDIA_TAKEN_WHEN_LABEL, type EventMediaTakenWhen } from '../eventMedia'
@@ -171,16 +172,23 @@ function respondersSection({ responders, event_date }: EventDetail): ReportSecti
       { label: 'מד אוץ סיום', width: 14, numeric: true },
       { label: 'ק״מ', width: 9, numeric: true },
     ],
-    rows: responders.map((responder) => [
-      responderName(responder),
-      orMissing(responder.profile?.callsign),
-      orMissing(formatTime(responder.started_at)),
-      orMissing(formatEndTime(responder.ended_at, event_date)),
-      responder.vehicle_plate ? formatPlate(responder.vehicle_plate) : MISSING,
-      numberOrMissing(responder.odometer_start),
-      numberOrMissing(responder.odometer_end),
-      numberOrMissing(responder.total_km),
-    ]),
+    rows: responders.map((responder) => {
+      const odometerKm = odometerReadingsInKm(
+        responder.odometer_start,
+        responder.odometer_end,
+        odometerUnitOf(responder.odometer_unit),
+      )
+      return [
+        responderName(responder),
+        orMissing(responder.profile?.callsign),
+        orMissing(formatTime(responder.started_at)),
+        orMissing(formatEndTime(responder.ended_at, event_date)),
+        responder.vehicle_plate ? formatPlate(responder.vehicle_plate) : MISSING,
+        numberOrMissing(odometerKm.start),
+        numberOrMissing(odometerKm.end),
+        numberOrMissing(responder.total_km),
+      ]
+    }),
     total: row(DOCUMENTED_EVENT_KM_LABEL, numberOrMissing(documentedEventKmTotal(responders))),
   }
 }
