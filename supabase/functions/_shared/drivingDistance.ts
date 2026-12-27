@@ -18,7 +18,9 @@ export const MAX_POINTS = 2 * POINTS_PER_TABLE
 /** A little over a second, so clock differences never bring two requests under one second. */
 export const REQUEST_GAP_MS = 1100
 /** Past this wait the apps show the straight line instead. */
-export const MAX_QUEUE_WAIT_MS = 4000
+export const MAX_QUEUE_WAIT_MS = 3000
+/** For the whole answer, the queue included. The apps stop waiting after 6 seconds. */
+export const ANSWER_DEADLINE_MS = 5000
 
 /** Israel and its surroundings, so the function cannot serve as a general routing proxy. */
 const SERVICE_AREA = { south: 29, north: 34, west: 33.5, east: 36.5 }

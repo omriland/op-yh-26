@@ -3,6 +3,7 @@ import { installDatadogLogs } from "../_shared/datadogLog.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { buildCorsHeaders, jsonResponse as json, runWithCors } from "../_shared/cors.ts";
 import {
+  ANSWER_DEADLINE_MS,
   type Coordinate,
   createRequestQueue,
   kilometresFromTable,
@@ -22,7 +23,6 @@ installDatadogLogs("driving-distance");
  */
 
 const ALLOW_HEADERS = "authorization, x-client-info, apikey, content-type";
-const OSRM_TIMEOUT_MS = 4000;
 const OSRM_USER_AGENT = "driving-distance/1.0";
 
 const requestQueue = createRequestQueue();
@@ -34,6 +34,7 @@ class QueueFullError extends Error {
 async function fetchTableKilometres(
   origin: Coordinate,
   points: Coordinate[],
+  deadline: AbortSignal,
 ): Promise<(number | null)[]> {
   const wait = requestQueue.reserve(Date.now());
   if (wait === null) throw new QueueFullError("queue full");
@@ -41,7 +42,7 @@ async function fetchTableKilometres(
 
   const response = await fetch(osrmTableUrl(origin, points), {
     headers: { "User-Agent": OSRM_USER_AGENT },
-    signal: AbortSignal.timeout(OSRM_TIMEOUT_MS),
+    signal: deadline,
   });
   if (!response.ok) {
     await response.body?.cancel();
@@ -56,6 +57,7 @@ Deno.serve(async (req) => {
   const corsHeaders = buildCorsHeaders(req, ALLOW_HEADERS);
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
+  const deadline = AbortSignal.timeout(ANSWER_DEADLINE_MS);
   return await runWithCors(corsHeaders, async () => {
     if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
 
@@ -76,18 +78,21 @@ Deno.serve(async (req) => {
 
     const tables = splitIntoTables(request.points);
     const results = await Promise.allSettled(
-      tables.map((points) => fetchTableKilometres(request.origin, points)),
+      tables.map((points) => fetchTableKilometres(request.origin, points, deadline)),
     );
-    const failures = results.flatMap((result) => result.status === "rejected" ? [result.reason] : []);
-    for (const failure of failures) {
+    for (const result of results) {
+      if (result.status === "fulfilled") continue;
       // The error name only: a fetch error's message can hold the address with the coordinates.
-      console.error("driving-distance routing failed", failure instanceof Error ? failure.name : "unknown");
+      console.error("driving-distance routing failed", result.reason instanceof Error ? result.reason.name : "unknown");
     }
-    if (failures.length === results.length) {
-      const isBusy = failures.every((failure) => failure instanceof QueueFullError);
+    // The first table holds the nearest points. Without it the apps would list people farther
+    // away on top, so the whole answer fails.
+    const [nearest] = results;
+    if (nearest.status === "rejected") {
+      const isBusy = nearest.reason instanceof QueueFullError;
       return isBusy ? json(429, { error: "busy" }) : json(502, { error: "routing_failed" });
     }
-    // One failed table must not cost the distances of the other.
+    // A later table that failed does not cost the distances of the nearest points.
     const km = results.flatMap((result, index) =>
       result.status === "fulfilled" ? result.value : tables[index].map(() => null)
     );

@@ -40,7 +40,6 @@ import {
   mapBoundsForRadiusKm,
   mapUserPinChrome,
   nearbyResponders,
-  pointKey,
   SEARCH_VIEW_RADIUS_KM,
   type MapPin,
   type NearbyResponder,
@@ -181,24 +180,18 @@ export function OpsMapPanel({
 
   function handleSearchChange(next: typeof search) {
     setSearch(next)
-    if (next.location_place_id && next.location_lat != null && next.location_lng != null) {
-      setIgnoreEventFocus(true)
-      const nextOrigin = {
-        location: next.location,
-        lat: next.location_lat,
-        lng: next.location_lng,
-      }
-      // Leaving the field restores the same place. Keeping its object keeps the road distances.
-      setOrigin((current) =>
-        current && pointKey(current) === pointKey(nextOrigin) ? current : nextOrigin,
-      )
-      setFocusUserId(null)
-      return
-    }
     if (!next.location.trim()) {
       setOrigin(null)
       setFocusUserId(null)
     }
+  }
+
+  /** Only a real pick starts a search. Leaving the field also restores the last place through onChange. */
+  function handlePlacePick(next: typeof search) {
+    if (next.location_lat == null || next.location_lng == null) return
+    setIgnoreEventFocus(true)
+    setOrigin({ location: next.location, lat: next.location_lat, lng: next.location_lng })
+    setFocusUserId(null)
   }
 
   function handleNearbyFocus(userId: string) {
@@ -236,6 +229,7 @@ export function OpsMapPanel({
             placeholder="הקלידו כתובת ובחרו מהרשימה"
             value={search}
             onChange={handleSearchChange}
+            onPlaceCommit={handlePlacePick}
             onAutocompleteUnavailable={() =>
               show('השלמת כתובת מגוגל אינה זמינה כרגע.', 'alert')
             }
@@ -262,6 +256,7 @@ export function OpsMapPanel({
               eventPins={eventPins}
               livePins={visibleLivePins}
               origin={origin}
+              focusUserId={focusUserId}
               focusLat={focusedPin?.lat}
               focusLng={focusedPin?.lng}
               focusEventId={activeFocusEventId}
@@ -434,6 +429,7 @@ function OpsMapCanvas({
   eventPins,
   livePins,
   origin,
+  focusUserId,
   focusLat,
   focusLng,
   focusEventId,
@@ -447,7 +443,8 @@ function OpsMapCanvas({
   eventPins: CockpitEventPin[]
   livePins: LiveMapPin[]
   origin: SearchOrigin | null
-  /** The focused volunteer's address. It follows the list when a road distance changes the address. */
+  focusUserId: string | null
+  /** The focused volunteer's address. A road distance can change it, which must not move a map the user moved. */
   focusLat?: number
   focusLng?: number
   focusEventId?: string
@@ -469,8 +466,7 @@ function OpsMapCanvas({
   const applyingViewRef = useRef(true)
   const viewInitializedRef = useRef(false)
   const prevOriginRef = useRef(origin)
-  const prevFocusLatRef = useRef(focusLat)
-  const prevFocusLngRef = useRef(focusLng)
+  const prevFocusUserIdRef = useRef(focusUserId)
   const prevFocusEventIdRef = useRef(focusEventId)
   const prevFocusEventRequestIdRef = useRef(focusEventRequestId)
   const eventFocusAppliedKeyRef = useRef<string | null>(null)
@@ -654,15 +650,13 @@ function OpsMapCanvas({
       initialized: viewInitializedRef.current,
       originChanged: origin !== prevOriginRef.current,
       focusChanged:
-        focusLat !== prevFocusLatRef.current ||
-        focusLng !== prevFocusLngRef.current ||
+        focusUserId !== prevFocusUserIdRef.current ||
         focusEventId !== prevFocusEventIdRef.current ||
         focusEventRequestId !== prevFocusEventRequestIdRef.current ||
         eventFocusReady,
     })
     prevOriginRef.current = origin
-    prevFocusLatRef.current = focusLat
-    prevFocusLngRef.current = focusLng
+    prevFocusUserIdRef.current = focusUserId
     prevFocusEventIdRef.current = focusEventId
     prevFocusEventRequestIdRef.current = focusEventRequestId
     if (!shouldRefitOpsMapView(trigger, userHasMovedMapRef.current)) return
@@ -680,7 +674,7 @@ function OpsMapCanvas({
       eventFocusAppliedKeyRef.current = eventFocusKey
     }
     if (!moved) applyingViewRef.current = false
-  }, [mapReady, origin, focusLat, focusLng, focusEventId, focusEventRequestId, pins, eventPins])
+  }, [mapReady, origin, focusUserId, focusLat, focusLng, focusEventId, focusEventRequestId, pins, eventPins])
 
   useEffect(() => {
     const session = sessionRef.current
