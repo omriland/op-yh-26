@@ -35,7 +35,7 @@ import {
   resolveOwnPlates,
   subjectDigits,
 } from "../_shared/fillMedia.ts";
-import { odometerUnitForReport } from "../_shared/odometerUnit.ts";
+import { odometerUnitForReport, type SavedReport } from "../_shared/odometerUnit.ts";
 
 installDatadogLogs("responder-fill");
 
@@ -452,13 +452,15 @@ async function buildFillContext(adminClient: SupabaseClient, assignment: Assignm
     .filter((vehicle) => vehicle.plate)
     .filter((vehicle) => !vehicle.archived || vehicle.plate === existingPlate);
 
+  const savedReport: SavedReport = {
+    status: assignment.status,
+    plate: existingPlate,
+    odometer_unit: assignment.odometer_unit,
+  };
   const vehicleOptions = vehicleMapped.map(({ plate, model, odometer_unit }) => ({
     plate,
     model,
-    odometer_unit: odometerUnitForReport(
-      { plate, odometer_unit },
-      { status: assignment.status, plate: existingPlate, odometer_unit: assignment.odometer_unit },
-    ),
+    odometer_unit: odometerUnitForReport({ plate, odometer_unit }, savedReport),
   }));
   const selectedPlate = pickDefaultVehiclePlate(
     vehicleMapped.map(({ plate, isDefault }) => ({ plate, isDefault })),
@@ -507,6 +509,7 @@ async function buildFillContext(adminClient: SupabaseClient, assignment: Assignm
     participationStatus: assignment.status,
     updated_at: assignment.updated_at,
     vehicles: vehicleOptions,
+    savedReport,
     draft: {
       vehicle_plate: selectedPlate,
       odometer_start: odometerStart,

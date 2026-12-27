@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronRight, FileWarning } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import {
+  chosenOdometerUnit,
   completeResponderFill,
   fetchResponderFillContext,
   fetchResponderVehicleChoices,
@@ -29,6 +30,13 @@ import {
   plateDigits,
 } from '../lib/format'
 import { odometerEndValue } from '../components/events/OdometerEndValue'
+import {
+  MILES_VEHICLE_FILL_HINT,
+  milesToKm,
+  odometerFieldLabels,
+  odometerUnitOf,
+  type OdometerUnit,
+} from '../lib/odometerUnit'
 import { lookupPlate } from '../lib/plateLookup'
 import { DEFAULT_PLATE_TYPE } from '../lib/plateTypes'
 import {
@@ -308,7 +316,11 @@ export function ResponderFillPage({
     async function refreshVehicles() {
       const plateAtFetch = draftRef.current?.vehicle_plate ?? ''
       try {
-        const choices = await fetchResponderVehicleChoices(responderId, plateAtFetch)
+        const choices = await fetchResponderVehicleChoices(
+          responderId,
+          plateAtFetch,
+          ctxRef.current?.savedReport,
+        )
         if (!active) return
         const plateNow = draftRef.current?.vehicle_plate ?? plateAtFetch
         const nextPlate = mergeFillVehicleChoices(plateNow, choices.options, choices.selectedPlate)
@@ -665,6 +677,12 @@ export function ResponderFillPage({
   const mediaViewerId = fillToken ? linkResponderId : (user?.id ?? null)
   const mediaCanWrite = Boolean(mediaViewerId) && !ctx.is_cancelled
 
+  const odometerUnit =
+    readOnly && ctx.savedReport
+      ? odometerUnitOf(ctx.savedReport.odometer_unit)
+      : chosenOdometerUnit(ctx.vehicles, draft.vehicle_plate)
+  const odometerLabels = odometerFieldLabels(odometerUnit)
+
   const { stamp, note: kmNote } = fillHeaderStatus({
     participationStatus: justCompleted ? 'done' : ctx.participationStatus,
     totalKm: ctx.totalKm,
@@ -755,17 +773,36 @@ export function ResponderFillPage({
                     isolate
                   />
                   <LedgerRow
-                    label='מד אוץ התחלה'
+                    label={odometerLabels.start}
                     value={odometerLedgerValue(draft.odometer_start)}
                     numeric
                   />
                   <LedgerRow
-                    label='מד אוץ סיום'
-                    value={odometerEndValue(
-                      odometerReading(draft.odometer_start),
-                      odometerReading(draft.odometer_end),
-                    )}
+                    label={odometerLabels.end}
+                    value={
+                      odometerUnit === 'mi'
+                        ? odometerLedgerValue(draft.odometer_end)
+                        : odometerEndValue(
+                            odometerReading(draft.odometer_start),
+                            odometerReading(draft.odometer_end),
+                          )
+                    }
+                    numeric={odometerUnit === 'mi'}
                   />
+                  {odometerUnit === 'mi' ? (
+                    <LedgerRow
+                      label="סה״כ"
+                      value={
+                        odometerDelta(draft.odometer_start, draft.odometer_end) != null ? (
+                          <OdometerDistance
+                            start={draft.odometer_start}
+                            end={draft.odometer_end}
+                            unit={odometerUnit}
+                          />
+                        ) : undefined
+                      }
+                    />
+                  ) : null}
                   <LedgerRow label="נתיב נסיעה" value={draft.route || undefined} />
                   <LedgerRow
                     label="פירוט הטיפול"
@@ -818,8 +855,13 @@ export function ResponderFillPage({
                     setErrors((current) => ({ ...current, vehicle_plate: undefined }))
                   }}
                 />
+                {odometerUnit === 'mi' ? (
+                  <p className="banner banner--info t-body" role="status">
+                    {MILES_VEHICLE_FILL_HINT}
+                  </p>
+                ) : null}
                 <TextField
-                  label='מד אוץ התחלה'
+                  label={odometerLabels.start}
                   required={ctx.vehicles.length > 0}
                   numeric
                   inputMode="numeric"
@@ -831,7 +873,7 @@ export function ResponderFillPage({
                   onBlur={checkOdometerRange}
                 />
                 <TextField
-                  label='מד אוץ סיום'
+                  label={odometerLabels.end}
                   required={ctx.vehicles.length > 0}
                   numeric
                   inputMode="numeric"
@@ -845,6 +887,7 @@ export function ResponderFillPage({
                 <OdometerTotal
                   start={draft.odometer_start}
                   end={draft.odometer_end}
+                  unit={odometerUnit}
                   fieldError={errors.odometer_end}
                 />
                 <TextAreaField
@@ -960,22 +1003,38 @@ export function ResponderFillPage({
   )
 }
 
+/** `30 מייל = 48 ק״מ` for a miles vehicle, the plain number otherwise. */
+function OdometerDistance({ start, end, unit }: { start: string; end: string; unit: OdometerUnit }) {
+  const distance = odometerDelta(start, end)
+  if (distance == null) return null
+  if (unit === 'km') return <span className="mono">{formatNumber(distance)}</span>
+  return (
+    <>
+      <span className="mono">{formatNumber(distance)}</span> מייל ={' '}
+      <strong>
+        <span className="mono">{formatNumber(milesToKm(distance))}</span> ק״מ
+      </strong>
+    </>
+  )
+}
+
 /** Live end − start. Hidden until both readings are numbers. Reversed pairs show the order error until the field itself does. */
 function OdometerTotal({
   start,
   end,
+  unit,
   fieldError,
 }: {
   start: string
   end: string
+  unit: OdometerUnit
   fieldError?: string
 }) {
-  const total = odometerDelta(start, end)
-  if (total != null) {
+  if (odometerDelta(start, end) != null) {
     return (
       <p className="t-body" aria-live="polite">
         <span className="text-secondary">סה״כ</span>{' '}
-        <span className="mono">{formatNumber(total)}</span>
+        <OdometerDistance start={start} end={end} unit={unit} />
       </p>
     )
   }

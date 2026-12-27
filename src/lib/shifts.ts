@@ -358,6 +358,8 @@ export type ShiftDetail = Omit<ShiftListItem, 'responders' | 'linked_events'> & 
   /** Null on shifts made before created_by existed: the shift lead counts as creator. */
   created_by: string | null
   personal_vehicle_id: string | null
+  /** Unit of the two readings. total_km is always km. */
+  odometer_unit?: string | null
   total_km: number | null
   notes: string | null
   updated_at: string
@@ -380,6 +382,7 @@ const SHIFT_DETAIL_SELECT = `
   personal_vehicle_id,
   odometer_start,
   odometer_end,
+  odometer_unit,
   total_km,
   notes,
   updated_at,

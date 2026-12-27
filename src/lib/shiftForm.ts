@@ -1,5 +1,6 @@
 import { COUNT_DECREASE_BLOCKED, STALE_SAVE_MESSAGE } from './shiftBornEvents'
 import { ODOMETER_ORDER_ERROR } from './odometer'
+import { tripKm, type OdometerUnit } from './odometerUnit'
 import { PERSONAL_CAR_ODOMETER_ADMIN_ONLY } from './shiftOdometerAccess'
 import { shiftDeleteErrorMessage } from './shiftDelete'
 import { supabase } from './supabase'
@@ -217,12 +218,13 @@ export async function loadCrewLiveShifts(
 export function computeTotalKm(
   odometerStart: number | null,
   odometerEnd: number | null,
+  odometerUnit: OdometerUnit = 'km',
 ): number | null {
   if (odometerStart == null || odometerEnd == null) return null
   // A reversed pair is a typo, not a distance. Refuse it rather than writing a
   // negative into `total_km`, which feeds the fuel-refund and km-exception reports.
   if (odometerEnd < odometerStart) return null
-  return odometerEnd - odometerStart
+  return tripKm(odometerStart, odometerEnd, odometerUnit)
 }
 
 export type LinkableEvent = {
@@ -625,7 +627,7 @@ export type ShiftUpdatePayload = {
 /** Build shift row update; omit identity columns when responder cannot edit them. */
 export function buildShiftUpdatePayload(
   draft: ShiftFormDraft,
-  options: { canEditIdentity: boolean; canEditOdometer?: boolean },
+  options: { canEditIdentity: boolean; canEditOdometer?: boolean; odometerUnit?: OdometerUnit },
 ): ShiftUpdatePayload {
   const body: ShiftUpdatePayload = {
     notes: draft.notes.trim() || null,
@@ -634,7 +636,7 @@ export function buildShiftUpdatePayload(
   if (options.canEditOdometer ?? true) {
     body.odometer_start = draft.odometer_start
     body.odometer_end = draft.odometer_end
-    body.total_km = computeTotalKm(draft.odometer_start, draft.odometer_end)
+    body.total_km = computeTotalKm(draft.odometer_start, draft.odometer_end, options.odometerUnit)
   }
 
   if (!options.canEditIdentity) return body
@@ -741,6 +743,8 @@ export async function saveShiftForm(
     canEditIdentity?: boolean
     /** False leaves the kilometre readings out of the save. Default true. */
     canEditOdometer?: boolean
+    /** Unit the readings were typed in. Default km. */
+    odometerUnit?: OdometerUnit
     /** Names for the overlap sentence, by responder id. */
     responderNames?: Record<string, string>
   },
@@ -758,6 +762,7 @@ export async function saveShiftForm(
     }
 > {
   const canEditOdometer = options?.canEditOdometer ?? true
+  const odometerUnit = options?.odometerUnit
   const fieldErrors = validateShiftSave(draft, { canEditOdometer })
   if (fieldErrors.length > 0) {
     return {
@@ -800,7 +805,7 @@ export async function saveShiftForm(
 
   if (shiftId) {
     const shiftPayload = {
-      ...buildShiftUpdatePayload(draft, { canEditIdentity, canEditOdometer }),
+      ...buildShiftUpdatePayload(draft, { canEditIdentity, canEditOdometer, odometerUnit }),
       last_saved_by: shiftLeadId,
     }
     let query = supabase.from('shifts').update(shiftPayload).eq('id', shiftId)
@@ -831,7 +836,7 @@ export async function saveShiftForm(
     written = { shiftId, updated_at: data.updated_at as string }
   } else {
     const shiftPayload = {
-      ...buildShiftUpdatePayload(draft, { canEditIdentity: true, canEditOdometer }),
+      ...buildShiftUpdatePayload(draft, { canEditIdentity: true, canEditOdometer, odometerUnit }),
       last_saved_by: shiftLeadId,
     }
     const { data, error } = await supabase

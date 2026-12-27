@@ -70,6 +70,7 @@ const FIELD_LABELS: Record<string, string> = {
   total_km: 'קילומטרים',
   odometer_start: 'מד אוץ התחלה',
   odometer_end: 'מד אוץ סיום',
+  odometer_unit: 'יחידת מד אוץ',
   route: 'מסלול',
   started_at: 'שעת התחלה',
   ended_at: 'שעת סיום',
@@ -173,6 +174,14 @@ export function eventAuditValueLabel(value: unknown): string {
   return JSON.stringify(value)
 }
 
+const ODOMETER_UNIT_LABELS: Record<string, string> = { km: 'ק״מ', mi: 'מייל' }
+
+function auditedValue(key: string, row: EventAuditJson): string {
+  const value = (row ?? {})[key]
+  if (key === 'odometer_unit') return ODOMETER_UNIT_LABELS[String(value)] ?? eventAuditValueLabel(value)
+  return eventAuditValueLabel(value)
+}
+
 export function eventAuditFieldDiffs(
   oldRow: EventAuditJson,
   newRow: EventAuditJson,
@@ -181,8 +190,8 @@ export function eventAuditFieldDiffs(
   return eventAuditChangedKeys(oldRow, newRow, stored).map((key) => ({
     key,
     label: eventAuditFieldLabel(key),
-    before: eventAuditValueLabel((oldRow ?? {})[key]),
-    after: eventAuditValueLabel((newRow ?? {})[key]),
+    before: auditedValue(key, oldRow),
+    after: auditedValue(key, newRow),
   }))
 }
 

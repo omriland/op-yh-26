@@ -29,6 +29,12 @@ describe('formatOdometerEndReading', () => {
     expect(formatOdometerEndReading(null, null)).toBeUndefined()
   })
 
+  it('shows a miles vehicle in km only', () => {
+    expect(formatOdometerEndReading(84210, 84240, 'mi')).toBe(
+      `${formatNumber(135626)} (${formatNumber(48)} ק״מ סה״כ)`,
+    )
+  })
+
   it('does not invent a trip from a reversed pair', () => {
     expect(formatOdometerEndReading(120, 100)).toBe(formatNumber(100))
   })

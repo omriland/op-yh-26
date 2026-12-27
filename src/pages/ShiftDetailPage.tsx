@@ -10,6 +10,7 @@ import {
   type ShiftBornEventSummary,
   type ShiftDetail,
 } from '../lib/shifts'
+import { odometerReadingsInKm, odometerUnitOf } from '../lib/odometerUnit'
 import { managesEveryShift } from '../lib/managerShiftAccess'
 import { shiftEditButtonVisible, shiftEditLockedMessage } from '../lib/shiftEditAccess'
 import { deleteShift, deleteShiftAsLead } from '../lib/shiftForm'
@@ -394,6 +395,12 @@ export function ShiftDetailPage({
 
   const kindLabel = SHIFT_KIND_LABELS[shift.shift_kind]
   const vehicleLabel = VEHICLE_TYPE_LABELS[shift.vehicle_type]
+  // This page never shows miles: both readings are converted to km.
+  const odometerKm = odometerReadingsInKm(
+    shift.odometer_start,
+    shift.odometer_end,
+    odometerUnitOf(shift.odometer_unit),
+  )
   const plate =
     shift.vehicle_type === 'personal' && shift.personal_vehicle?.plate_number
       ? formatPlate(shift.personal_vehicle.plate_number)
@@ -697,13 +704,13 @@ export function ShiftDetailPage({
             <LedgerRow
               label='מד אוץ התחלה'
               value={
-                shift.odometer_start != null ? formatNumber(shift.odometer_start) : undefined
+                odometerKm.start != null ? formatNumber(odometerKm.start) : undefined
               }
               numeric
             />
             <LedgerRow
               label='מד אוץ סיום'
-              value={shift.odometer_end != null ? formatNumber(shift.odometer_end) : undefined}
+              value={odometerKm.end != null ? formatNumber(odometerKm.end) : undefined}
               numeric
             />
             <LedgerRow

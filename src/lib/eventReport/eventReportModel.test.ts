@@ -230,6 +230,12 @@ describe('regular event report', () => {
     ])
   })
 
+  it('prints a miles vehicle in km only', () => {
+    const miles = responder({ odometer_start: 84210, odometer_end: 84240, odometer_unit: 'mi', total_km: 48 })
+    const table = section(report(eventDetail({ responders: [miles] })), 'כוננים', 'table')
+    expect(table.rows[0]?.slice(-3)).toEqual(['135,578', '135,626', '48'])
+  })
+
   it('totals the stored kilometres of all volunteers', () => {
     const table = section(
       report(eventDetail({ responders: [responder(), responder({ id: 'row-2', total_km: 38 })] })),

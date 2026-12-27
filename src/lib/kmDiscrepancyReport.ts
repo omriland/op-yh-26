@@ -1,3 +1,4 @@
+import { odometerUnitOf, tripKm } from './odometerUnit'
 import type { ParticipationStatus } from './status'
 import { supabase } from './supabase'
 
@@ -8,6 +9,8 @@ export type KmDiscrepancyResponderSource = {
   total_km: number | null
   odometer_start: number | null
   odometer_end: number | null
+  /** Unit of the two readings. Missing means km. */
+  odometer_unit?: string | null
   profile: { full_name: string; callsign: string } | null
 }
 
@@ -49,9 +52,13 @@ export type LeadKmReplacement =
   | { status: 'already_aligned' }
   | { status: 'invalid' }
 
-export function responderKm(start: number | null, end: number | null): number | null {
-  if (start == null || end == null) return null
-  return end - start
+/** The volunteer's odometer trip, always in km. */
+export function responderKm(
+  start: number | null,
+  end: number | null,
+  odometerUnit?: string | null,
+): number | null {
+  return tripKm(start, end, odometerUnitOf(odometerUnit))
 }
 
 export function policeEventLabel(policeEventId: string | null, isCancelled: boolean): string {
@@ -67,8 +74,9 @@ export function resolveLeadKmReplacement(input: {
   total_km: number | null
   odometer_start: number | null
   odometer_end: number | null
+  odometer_unit?: string | null
 }): LeadKmReplacement {
-  const next = responderKm(input.odometer_start, input.odometer_end)
+  const next = responderKm(input.odometer_start, input.odometer_end, input.odometer_unit)
   if (input.total_km == null || next == null) return { status: 'invalid' }
   if (next === input.total_km) return { status: 'already_aligned' }
   return { status: 'replace', totalKm: next }
@@ -87,7 +95,11 @@ export function buildKmDiscrepancyRows(
     for (const responder of event.responders) {
       if (responder.status !== 'done') continue
       if (responder.total_km == null) continue
-      const volunteerKm = responderKm(responder.odometer_start, responder.odometer_end)
+      const volunteerKm = responderKm(
+        responder.odometer_start,
+        responder.odometer_end,
+        responder.odometer_unit,
+      )
       if (volunteerKm == null || volunteerKm === responder.total_km) continue
       if (resolveSmallKmGap(responder.total_km, volunteerKm) !== 'leave_for_admin') continue
       rows.push({
@@ -140,6 +152,7 @@ const KM_DISCREPANCY_SELECT = `
     total_km,
     odometer_start,
     odometer_end,
+    odometer_unit,
     profile:profiles(full_name, callsign)
   )
 `
@@ -184,7 +197,7 @@ export async function loadKmDiscrepancyReport(from: string, to: string): Promise
 export async function applyLeadKmFromOdometer(assignmentId: string): Promise<'replaced' | 'already_aligned'> {
   const { data, error } = await supabase
     .from('event_responders')
-    .select('id, total_km, odometer_start, odometer_end')
+    .select('id, total_km, odometer_start, odometer_end, odometer_unit')
     .eq('id', assignmentId)
     .single()
 
@@ -194,6 +207,7 @@ export async function applyLeadKmFromOdometer(assignmentId: string): Promise<'re
     total_km: data.total_km,
     odometer_start: data.odometer_start,
     odometer_end: data.odometer_end,
+    odometer_unit: data.odometer_unit,
   })
   if (resolved.status === 'invalid') throw new Error('invalid odometer replacement')
   if (resolved.status === 'already_aligned') return 'already_aligned'
@@ -212,7 +226,7 @@ export async function applyLeadKmFromOdometer(assignmentId: string): Promise<'re
 
 // Gaps smaller than this many km (volunteer odometer vs the lead's km) are settled by the
 // database. The SQL function public.auto_approve_small_km_gap() has the same constant:
-// supabase/migrations/20261206120000_km_gap_auto_approve_small.sql. Change both together.
+// supabase/migrations/20261228090000_vehicle_odometer_unit.sql. Change both together.
 export const KM_GAP_AUTO_APPROVE_LIMIT = 10
 
 export type SmallKmGapResolution = 'raise_lead' | 'keep_lead' | 'leave_for_admin'

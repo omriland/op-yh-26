@@ -18,6 +18,8 @@ import { deriveStoredEventStatus, eventMissingLeadDoneDetails } from './eventSta
 import { canEditOwnFinalLog } from './responderLogEditWindow'
 import { RESPONDER_FINALIZED_AT_FIELD, withFinalizedAt, hasResponderFinalizedAt } from './responderLogEditColumn'
 import { ODOMETER_ORDER_ERROR } from './odometer'
+import { odometerUnitOf, type OdometerUnit } from './odometerUnit'
+import { odometerUnitForReport, type SavedReport } from '../../supabase/functions/_shared/odometerUnit'
 import type { EventOrigin } from './shiftBornEvents'
 import { DEFAULT_PLATE_TYPE, type PlateType } from './plateTypes'
 import {
@@ -59,6 +61,8 @@ export type ResponderFillErrors = Partial<
 export type ResponderVehicleOption = {
   plate: string
   model: string
+  /** What readings typed for this vehicle count. Missing means km. */
+  odometer_unit?: OdometerUnit
 }
 
 export type VehicleRowForFill = {
@@ -66,16 +70,19 @@ export type VehicleRowForFill = {
   model?: string | null
   archived?: boolean | null
   is_default?: boolean | null
+  odometer_unit?: string | null
 }
 
 /**
  * Active cars the responder can pick, plus a saved plate that was archived
  * after the assignment. `selectedPlate` is the saved plate, the starred car,
- * or the only car — the same rule as a fresh fill.
+ * or the only car — the same rule as a fresh fill. `savedReport` is the report as saved:
+ * a finished one keeps the unit its readings were typed in.
  */
 export function responderVehicleChoices(
   vehicles: VehicleRowForFill[],
   existingPlate?: string | null,
+  savedReport?: SavedReport,
 ): { options: ResponderVehicleOption[]; selectedPlate: string } {
   const existing = existingPlate ? plateDigits(existingPlate) : ''
   const mapped = vehicles
@@ -84,17 +91,33 @@ export function responderVehicleChoices(
       model: String(vehicle.model ?? '').trim(),
       archived: Boolean(vehicle.archived),
       isDefault: Boolean(vehicle.is_default) && !vehicle.archived,
+      odometer_unit: vehicle.odometer_unit,
     }))
     .filter((vehicle) => vehicle.plate)
     .filter((vehicle) => !vehicle.archived || vehicle.plate === existing)
 
   return {
-    options: mapped.map(({ plate, model }) => ({ plate, model })),
+    options: mapped.map(({ plate, model, odometer_unit }) => ({
+      plate,
+      model,
+      odometer_unit: savedReport
+        ? odometerUnitForReport({ plate, odometer_unit }, savedReport)
+        : odometerUnitOf(odometer_unit),
+    })),
     selectedPlate: pickDefaultVehiclePlate(
       mapped.map(({ plate, isDefault }) => ({ plate, isDefault })),
       existing,
     ),
   }
+}
+
+/** The unit of the two reading fields while the report can be edited. */
+export function chosenOdometerUnit(
+  options: ResponderVehicleOption[],
+  chosenPlate: string,
+): OdometerUnit {
+  const plate = plateDigits(chosenPlate)
+  return odometerUnitOf(options.find((vehicle) => vehicle.plate === plate)?.odometer_unit)
 }
 
 /** Keep a plate the responder already chose; otherwise take the new default. */
@@ -111,15 +134,16 @@ export function mergeFillVehicleChoices(
 export async function fetchResponderVehicleChoices(
   userId: string,
   existingPlate?: string | null,
+  savedReport?: SavedReport,
 ): Promise<{ options: ResponderVehicleOption[]; selectedPlate: string }> {
   const vehicles = await queryVehiclesWithDefaultFallback<VehicleRowForFill>(
-    'plate_number, model, archived, is_default',
+    'plate_number, model, archived, is_default, odometer_unit',
     async (select) => {
       const { data, error } = await supabase.from('vehicles').select(select).eq('user_id', userId)
       return { data, error }
     },
   )
-  return responderVehicleChoices(vehicles, existingPlate)
+  return responderVehicleChoices(vehicles, existingPlate, savedReport)
 }
 
 export type ResponderFillContext = {
@@ -144,6 +168,8 @@ export type ResponderFillContext = {
   draft: ResponderFillDraft
   /** Registered vehicles for this user — plate is selected from this list only. */
   vehicles: ResponderVehicleOption[]
+  /** The report as loaded. Its unit is the one its saved readings were typed in. */
+  savedReport?: SavedReport
 }
 
 export function deriveEventStatusAfterParticipation(
@@ -341,7 +367,7 @@ export async function fetchResponderFillContext(
           shift_lead:profiles!events_shift_lead_id_fkey(full_name, callsign),
           ${EVENT_SECONDARY_LEADS_EMBED},
           responders:event_responders(
-            id, responder_id, vehicle_plate, odometer_start, odometer_end,
+            id, responder_id, vehicle_plate, odometer_start, odometer_end, odometer_unit,
             total_km, route, treatment_detail, treatment_notes, status, updated_at,
             ${RESPONDER_FINALIZED_AT_FIELD}
             treated_plates:event_treated_plates(plate_type, plate_number, model, color, left_where, manufacturer, logo_slug, sort_order)
@@ -350,7 +376,7 @@ export async function fetchResponderFillContext(
   const [{ data: event, error: eventError }, vehicles] = await Promise.all([
     supabase.from('events').select(eventSelect).eq('id', eventId).maybeSingle(),
     queryVehiclesWithDefaultFallback(
-      'plate_number, model, archived, is_default',
+      'plate_number, model, archived, is_default, odometer_unit',
       async (select) => {
         const { data, error } = await supabase
           .from('vehicles')
@@ -389,6 +415,7 @@ export async function fetchResponderFillContext(
       vehicle_plate: string | null
       odometer_start: number | null
       odometer_end: number | null
+      odometer_unit: string
       total_km: number | null
       route: string | null
       treatment_detail: string | null
@@ -427,7 +454,7 @@ async function fetchResponderFillContextWithPlateQuery(
           shift_lead:profiles!events_shift_lead_id_fkey(full_name, callsign),
           ${EVENT_SECONDARY_LEADS_EMBED},
           responders:event_responders(
-            id, responder_id, vehicle_plate, odometer_start, odometer_end,
+            id, responder_id, vehicle_plate, odometer_start, odometer_end, odometer_unit,
             total_km, route, treatment_detail, treatment_notes, status, updated_at,
             ${RESPONDER_FINALIZED_AT_FIELD}
           )
@@ -435,7 +462,7 @@ async function fetchResponderFillContextWithPlateQuery(
   const [{ data: event, error: eventError }, vehicles] = await Promise.all([
     supabase.from('events').select(eventSelect).eq('id', eventId).maybeSingle(),
     queryVehiclesWithDefaultFallback(
-      'plate_number, model, archived, is_default',
+      'plate_number, model, archived, is_default, odometer_unit',
       async (select) => {
         const { data, error } = await supabase
           .from('vehicles')
@@ -468,6 +495,7 @@ async function fetchResponderFillContextWithPlateQuery(
       vehicle_plate: string | null
       odometer_start: number | null
       odometer_end: number | null
+      odometer_unit: string
       total_km: number | null
       route: string | null
       treatment_detail: string | null
@@ -512,6 +540,7 @@ function buildResponderFillContext(
     vehicle_plate: string | null
     odometer_start: number | null
     odometer_end: number | null
+    odometer_unit: string
     total_km: number | null
     route: string | null
     treatment_detail: string | null
@@ -520,12 +549,7 @@ function buildResponderFillContext(
     updated_at: string | null
     finalized_at?: string | null
   },
-  vehicles: {
-    plate_number?: string | null
-    model?: string | null
-    archived?: boolean | null
-    is_default?: boolean | null
-  }[],
+  vehicles: VehicleRowForFill[],
   treatedPlates: TreatedPlate[],
 ): ResponderFillContext {
   const totalKm = mine.total_km
@@ -534,9 +558,15 @@ function buildResponderFillContext(
   const odometerEnd =
     mine.odometer_end != null ? String(mine.odometer_end) : ''
 
+  const savedReport: SavedReport = {
+    status: mine.status,
+    plate: plateDigits(mine.vehicle_plate ?? ''),
+    odometer_unit: mine.odometer_unit,
+  }
   const { options: vehicleOptions, selectedPlate } = responderVehicleChoices(
     vehicles,
     mine.vehicle_plate,
+    savedReport,
   )
 
   return {
@@ -559,6 +589,7 @@ function buildResponderFillContext(
     updated_at: mine.updated_at,
     finalized_at: mine.finalized_at ?? null,
     vehicles: vehicleOptions,
+    savedReport,
     draft: {
       vehicle_plate: selectedPlate,
       odometer_start: odometerStart,
