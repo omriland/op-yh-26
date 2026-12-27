@@ -213,18 +213,21 @@ set search_path = public
 as $$
 declare
   v_same_car boolean := false;
+  v_km_changed boolean := true;
   v_vehicle_unit text;
 begin
   if tg_op = 'UPDATE' then
     v_same_car := new.vehicle_type = old.vehicle_type
       and new.personal_vehicle_id is not distinct from old.personal_vehicle_id;
+    v_km_changed := (new.odometer_start, new.odometer_end, new.total_km)
+      is distinct from (old.odometer_start, old.odometer_end, old.total_km);
   end if;
 
   if v_same_car
     and old.odometer_start is not null and old.odometer_end is not null
-    and new.odometer_start is not null and new.odometer_end is not null
+    and (new.odometer_start is not null or new.odometer_end is not null)
   then
-    -- Both readings are in: they keep the unit they were typed in.
+    -- Documented: a correction is typed in the same unit. Clearing both readings starts over.
     new.odometer_unit := old.odometer_unit;
   elsif new.vehicle_type = 'personal' then
     select v.odometer_unit
@@ -241,11 +244,16 @@ begin
     new.odometer_unit := 'km';
   end if;
 
-  -- Miles, or a total that was converted from miles until now: compute it here, because
-  -- the Android app sends end - start. A total saved without both readings stays as it is.
+  -- Compute the total here: the Android app sends end - start, and a form opened before an
+  -- admin changed the car's unit sends a total in the old unit. A total saved without both
+  -- readings stays as it is, and so does an old km shift whose km nobody touches.
   if new.odometer_start is not null
     and new.odometer_end is not null
-    and (new.odometer_unit = 'mi' or (tg_op = 'UPDATE' and old.odometer_unit = 'mi'))
+    and (
+      new.odometer_unit = 'mi'
+      or (tg_op = 'UPDATE' and old.odometer_unit = 'mi')
+      or (new.vehicle_type = 'personal' and v_km_changed)
+    )
   then
     new.total_km := public.odometer_trip_km(
       new.odometer_start, new.odometer_end, new.odometer_unit

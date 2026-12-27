@@ -257,3 +257,19 @@ select pg_temp.expect(pg_temp.report_km('before'), 12::numeric, 'a reopened repo
 -- Moving a report to another person looks up that person's vehicle.
 update public.event_responders set responder_id = :dan where id = 'forged';
 select pg_temp.expect(pg_temp.report_unit('forged'), 'km', 'a report moved to someone without that vehicle is km');
+
+-- A car that was km when the shift was documented and is miles now.
+insert into public.vehicles (id, user_id, plate_number) values ('cccccccc-cccc-cccc-cccc-cccccccccccc', :dan, '88-888-88');
+insert into public.shifts (id, vehicle_type, personal_vehicle_id, odometer_start, odometer_end, total_km)
+values ('corrected', 'personal', 'cccccccc-cccc-cccc-cccc-cccccccccccc', 100, 155, 55);
+update public.vehicles set odometer_unit = 'mi' where user_id = :dan;
+update public.shifts set odometer_end = null, total_km = null where id = 'corrected';
+select pg_temp.expect(pg_temp.shift_unit('corrected'), 'km', 'the reading that stays keeps the unit of the shift');
+update public.shifts set odometer_end = 160, total_km = 60 where id = 'corrected';
+select pg_temp.expect(pg_temp.shift_unit('corrected'), 'mi', 'half a shift takes the current unit of the car');
+
+-- A form that still thought the car was miles.
+update public.vehicles set odometer_unit = 'km' where user_id = :dan;
+insert into public.shifts (id, vehicle_type, personal_vehicle_id, odometer_start, odometer_end, total_km)
+values ('stale form', 'personal', 'cccccccc-cccc-cccc-cccc-cccccccccccc', 100, 130, 48);
+select pg_temp.expect(pg_temp.shift_km('stale form'), 30::numeric, 'a private-car total always matches its readings');
