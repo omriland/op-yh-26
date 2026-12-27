@@ -76,6 +76,7 @@ export type SaveUserInput = {
     model: string
     archived?: boolean
     odometer_unit: OdometerUnit
+    odometer_unit_changed?: boolean
   }[]
   addresses: PersistableAddress[]
 }
@@ -124,7 +125,7 @@ export async function fetchAdminUsers(): Promise<AdminUserRow[]> {
   const ids = (profiles ?? []).map((row) => row.id)
   if (ids.length === 0) return []
 
-  const [{ data: roleRows }, { data: vehicleRows }, { data: addressRows }, { data: loginRows }] =
+  const [{ data: roleRows }, { data: vehicleRows, error: vehiclesError }, { data: addressRows }, { data: loginRows }] =
     await Promise.all([
       supabase.from('user_roles').select('user_id, role').in('user_id', ids),
       supabase
@@ -137,6 +138,9 @@ export async function fetchAdminUsers(): Promise<AdminUserRow[]> {
         .in('user_id', ids),
       supabase.rpc('admin_list_last_sign_in'),
     ])
+
+  // A form opened without the user's vehicles would delete them when it is saved.
+  if (vehiclesError) throw vehiclesError
 
   const lastSignInByUser = new Map(
     ((loginRows ?? []) as { user_id: string; last_sign_in_at: string | null }[]).map((row) => [
@@ -413,17 +417,23 @@ export async function syncUserAddresses(
   return { error: null }
 }
 
-/** What an active vehicle row is saved with. Changing the unit leaves finished reports as they are. */
+/**
+ * What an active vehicle row is saved with. A saved vehicle's unit is sent only when the admin
+ * changed it here, so an old open form cannot undo a unit that someone else just set.
+ */
 export function adminVehicleFields(vehicle: {
+  id?: string
   plate_number: string
   model: string
   odometer_unit: OdometerUnit
+  odometer_unit_changed?: boolean
 }) {
+  const sendsUnit = !vehicle.id || vehicle.odometer_unit_changed
   return {
     plate_number: plateNumberForSave(vehicle.plate_number) || vehicle.plate_number.trim(),
     model: vehicle.model.trim(),
     archived: false,
-    odometer_unit: vehicle.odometer_unit,
+    ...(sendsUnit ? { odometer_unit: vehicle.odometer_unit } : {}),
   }
 }
 

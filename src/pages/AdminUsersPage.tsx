@@ -160,6 +160,7 @@ type DraftVehicle = {
   model: string
   archived: boolean
   odometer_unit: OdometerUnit
+  odometer_unit_changed?: boolean
 }
 
 type Draft = {
@@ -773,6 +774,7 @@ export function AdminUsersPage({ editUserId, onOpenPersonalFile }: AdminUsersPag
             model: vehicle.model,
             archived: vehicle.archived,
             odometer_unit: odometerUnitOf(vehicle.odometer_unit),
+            odometer_unit_changed: vehicle.odometer_unit_changed,
           })),
           addresses,
         })
@@ -1688,6 +1690,7 @@ export function AdminUsersPage({ editUserId, onOpenPersonalFile }: AdminUsersPag
                         vehicles[index] = {
                           ...vehicle,
                           odometer_unit: odometerUnitOf(event.target.value),
+                          odometer_unit_changed: true,
                         }
                         setDraft({ ...draft, vehicles })
                       }}
