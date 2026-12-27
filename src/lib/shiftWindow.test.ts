@@ -188,10 +188,10 @@ describe('canCreateShiftEvent', () => {
   const insideWindow = at('2026-11-22T10:00:00.000Z')
   const tooEarly = at('2026-11-22T06:29:59.999Z')
   const tooLate = at('2026-12-22T15:00:00.000Z')
-  const none = { canManage: false, isAdmin: false, viewerAssigned: false }
+  const none = { canManage: false, managesEveryShift: false, viewerAssigned: false }
   const roles = {
-    manager: { ...none, canManage: true },
-    admin: { ...none, isAdmin: true },
+    lead: { ...none, canManage: true },
+    admin: { ...none, managesEveryShift: true },
     'assigned crew': { ...none, viewerAssigned: true },
   }
 
@@ -209,8 +209,8 @@ describe('canCreateShiftEvent', () => {
     it(`${name}: false before the window`, () => {
       expect(canCreateShiftEvent({ ...role, shift: LIVE_SHIFT, now: tooEarly })).toBe(false)
     })
-    it(`${name}: false after the window`, () => {
-      expect(canCreateShiftEvent({ ...role, shift: LIVE_SHIFT, now: tooLate })).toBe(false)
+    it(`${name}: ${name === 'admin'} after the window`, () => {
+      expect(canCreateShiftEvent({ ...role, shift: LIVE_SHIFT, now: tooLate })).toBe(name === 'admin')
     })
     it(`${name}: false when the shift has no hours`, () => {
       expect(

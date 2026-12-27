@@ -155,9 +155,11 @@ export function canReopenShiftBornEvent(input: {
 /**
  * Whether the media section may be written to. A shift with hours follows the event
  * window (it opens 30 minutes before the start, which can be the day before the shift
- * date); a shift without hours keeps the shift-date rule.
+ * date); a shift without hours keeps the shift-date rule. None of these stop a מנהל or
+ * מנהל־על (managerMayWrite, from managerMayWriteShiftMedia).
  */
 export function shiftBornMediaWritable(input: {
+  managerMayWrite: boolean
   assigned: boolean
   cancelled: boolean
   canManage: boolean
@@ -166,6 +168,7 @@ export function shiftBornMediaWritable(input: {
   eventWindowOpen: boolean
   beforeShiftDate: boolean
 }): boolean {
+  if (input.managerMayWrite) return true
   if (!input.assigned || input.cancelled) return false
   const tooEarly = input.hasHours ? !input.eventWindowOpen : input.beforeShiftDate
   return !tooEarly && (input.canManage || !input.crewEditExpired)

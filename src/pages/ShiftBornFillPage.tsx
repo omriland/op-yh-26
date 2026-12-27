@@ -4,6 +4,7 @@ import { useAuth } from '../lib/auth'
 import { jerusalemToday } from '../lib/shifts'
 import { isShiftEventWindowOpen, shiftWindowPhase, type ShiftPhase } from '../lib/shiftWindow'
 import { canManageShifts } from '../lib/shiftEditAccess'
+import { managerMayWriteShiftMedia } from '../lib/managerShiftAccess'
 import { canChangeShiftEventType, canDeleteFilledShiftEvent } from '../lib/shiftManagerAccess'
 import { deleteEvent, eventDeleteConfirmBody, eventDeleteConfirmTitle } from '../lib/events'
 import { crewEditExpired, SHIFT_CREW_EDIT_EXPIRED_MESSAGE } from '../lib/shiftCrewEditLimit'
@@ -322,6 +323,9 @@ export function ShiftBornFillPage({ eventId, onBack, onCompleted }: ShiftBornFil
     reopenWindowOpen: reopenOpen,
   })
   const canWriteMedia = shiftBornMediaWritable({
+    managerMayWrite: ctx
+      ? managerMayWriteShiftMedia({ origin: 'shift', is_cancelled: ctx.event.is_cancelled }, roles)
+      : false,
     assigned,
     cancelled: Boolean(ctx?.event.is_cancelled),
     canManage,

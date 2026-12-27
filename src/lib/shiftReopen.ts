@@ -1,5 +1,6 @@
 import type { AppRole } from './auth'
 import { formatDateTime } from './format'
+import { managesEveryShift } from './managerShiftAccess'
 import type { ShiftStatus } from './status'
 import { reopenWindowOpen } from './shiftReopenWindow'
 import { supabase } from './supabase'
@@ -32,25 +33,28 @@ export function shiftReopenLine(reopenedUntil: string): string {
 }
 
 /**
- * Only the super admin, and only on a shift whose stamp is נסגרה (finished). While a window is
- * still open the button stays, so a second press can change the days: reopening an event moves
- * the stamp off נסגרה, and the database accepts that second press.
+ * For a מנהל and a מנהל־על, on a shift the crew can no longer fill: its stamp is נסגרה
+ * (finished), or the crew's 30 days have passed, filled or not. While a window is still open
+ * the button stays, so a second press can change the days: reopening an event moves the stamp
+ * off נסגרה, and the database accepts that second press.
  */
-export function canOfferShiftReopen(
-  roles: readonly AppRole[],
-  logStatus: ShiftStatus,
-  windowOpen = false,
-): boolean {
-  return roles.includes('super_admin') && (logStatus === 'closed' || windowOpen)
+export function canOfferShiftReopen(input: {
+  roles: readonly AppRole[]
+  logStatus: ShiftStatus
+  windowOpen: boolean
+  crewDaysPassed: boolean
+}): boolean {
+  if (!managesEveryShift(input.roles)) return false
+  return input.logStatus === 'closed' || input.windowOpen || input.crewDaysPassed
 }
 
-/** Ending a window early is offered to the super admin while it is open. */
+/** Ending a window early is offered to a מנהל and a מנהל־על while it is open. */
 export function canEndShiftReopen(
   roles: readonly AppRole[],
   reopenedUntil: string | null | undefined,
   now: Date,
 ): boolean {
-  return roles.includes('super_admin') && reopenWindowOpen(reopenedUntil, now)
+  return managesEveryShift(roles) && reopenWindowOpen(reopenedUntil, now)
 }
 
 export function validReopenDays(days: number): boolean {
@@ -93,6 +97,14 @@ export function reopenDialogEvents(events: readonly ReopenableShiftEvent[]): Reo
         ? { id: event.id, label: reopenEventLabel(event), selectable: false, note: SHIFT_REOPEN_CANCELLED_NOTE }
         : { id: event.id, label: reopenEventLabel(event), selectable: true, note: null },
     )
+}
+
+/** Tells the manager that the events the crew never finished open by themselves. */
+export function unfinishedEventsNote(events: readonly ReopenableShiftEvent[]): string | null {
+  const count = events.filter((event) => event.status !== 'done' && !event.is_cancelled).length
+  if (count === 0) return null
+  if (count === 1) return 'אירוע אחד שעוד לא הושלם ייפתח למתנדבים למילוי.'
+  return `${count} אירועים שעוד לא הושלמו ייפתחו למתנדבים למילוי.`
 }
 
 /** Only ticked events that are still selectable are sent. */

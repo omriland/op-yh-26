@@ -57,13 +57,28 @@ export function isShiftEventWindowOpen(
   return nowMs < closesMs || reopenWindowOpen(shift.crew_reopened_until, now)
 }
 
+/**
+ * The same window for one viewer. A מנהל or מנהל־על (managesEveryShift) is not stopped by its
+ * end, only by its start and by a shift without hours, as in the database.
+ */
+export function isShiftEventWindowOpenFor(
+  viewer: { managesEveryShift: boolean },
+  shift: { starts_at: string | null; ends_at: string | null; crew_reopened_until?: string | null },
+  now: Date,
+): boolean {
+  if (!viewer.managesEveryShift) return isShiftEventWindowOpen(shift, now)
+  if (!shift.starts_at || !shift.ends_at) return false
+  const opensMs = new Date(shift.starts_at).getTime() - SHIFT_EVENT_OPENS_BEFORE_MINUTES * MINUTE_MS
+  return opensMs <= now.getTime()
+}
+
 export function canCreateShiftEvent(input: {
   canManage: boolean
-  isAdmin: boolean
+  managesEveryShift: boolean
   viewerAssigned: boolean
   shift: { starts_at: string | null; ends_at: string | null; crew_reopened_until?: string | null }
   now: Date
 }): boolean {
-  const mayCreate = input.canManage || input.isAdmin || input.viewerAssigned
-  return mayCreate && isShiftEventWindowOpen(input.shift, input.now)
+  const mayCreate = input.canManage || input.managesEveryShift || input.viewerAssigned
+  return mayCreate && isShiftEventWindowOpenFor(input, input.shift, input.now)
 }

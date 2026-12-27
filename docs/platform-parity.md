@@ -105,6 +105,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 | Event detail with responders and status | all | ✅ | ✅ | ✅ | |
 | Download an event as a PDF report (`ייצוא דוח`) | admin | ✅ | — | — | Web-only |
 | Photo and video gallery | all | ✅ | ✅ | ✅ | Phones: inside fill and event view |
+| Add photos to a shift event without being on its crew, at any time | admin, super admin | ✅ | not checked | not checked | Web and database 2026-12-27. The database accepts it from the phones too; whether they show the button to a manager off the crew was not checked |
 | Take a photo from the event's photo area | all | ✅ | not checked | not checked | Web 2026-12-26: `צילום תמונה` opens the camera on Android browsers; on iPhone the browser's own menu, not checked on a real phone |
 | Photo size picked on the phone or computer | all | ✅ up to 50 MB | not checked | not checked | Web 2026-12-20 (was 30 MB, 20 MB before); shrunk to 1600 px, at most 1.5 MB before upload; RAW/DNG refused with a message; videos stay 25 MB |
 | Link a photo to a treated vehicle | responder | ✅ | ✅ | ✅ | Web 2026-11-03 |
@@ -143,7 +144,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 | My shifts (המשמרות שלי) | responder | ✅ | ✅ | ✅ | |
 | Shift hours with overlap checks | shift lead | ✅ | ❌ | ❌ | Web 2026-11-22 |
 | Live shift screen, crew completes events | crew | ✅ | ❌ | ❌ | Web 2026-11-22 |
-| אירוע חדש inside a shift: from 30 minutes before the start until 30 days after the end | crew, shift lead, admin | ✅ | ❌ | ❌ | Web and database 2026-12-10. The same window for everyone; the server refuses outside it. A shift without hours never offers it, and shifts made on the phones have no hours. |
+| אירוע חדש inside a shift: from 30 minutes before the start until 30 days after the end | crew, shift lead, admin | ✅ | ❌ | ❌ | Web and database 2026-12-10. The same window for everyone; the server refuses outside it. A shift without hours never offers it, and shifts made on the phones have no hours. Since 2026-12-27 the 30 days do not stop an admin or super admin, here or for סימון כבוטל. |
 | Delete an empty event on the shift you are on | crew | ✅ | ❌ | ❌ | Web 2026-12-02. A shift lead on the crew can delete it even when they are not that shift's lead. A filled event stays. |
 | Shift-born events: shared crew report | crew | ✅ | ✅ | ❌ | Android 0.3.51; iPhone only lists them |
 | Crew enters shift odometer | crew | ✅ | ✅ | ❌ | On a private-car shift only admin and super admin set kilometres (web and database, 2026-12-09). Android's kilometre sheet still shows for others and fails with its generic save-failed text until a release hides it. iPhone writes no shift kilometres. |
@@ -151,7 +152,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 | ניידת במקום on a live-shift event | crew | ✅ | ❌ | ❌ | Web: optional text, 16 characters, on the shared report. Column `events.on_site_patrol`. Phones read the same table and do not show or write the field yet. |
 | מנהל משמרות: change סוג אירוע of a shift event, edit private-car מד אוץ, delete another אחמ״ש's shift event (filled: מנהל משמרות and מנהל־על only) | מנהל משמרות, admin, super admin | ✅ | ❌ | ❌ | Web and database 2026-12-11; web only. Android and iPhone treat the person as an אחמ״ש, so the database refuses these there. |
 | Super admin reopens a responder log | super admin | ✅ | — | — | Web-only |
-| Super admin reopens a finished shift (נסגרה) for the crew | super admin | ✅ | — | — | Web and database 2026-12-20, web only by nature. Button `פתיחת המשמרת לתיעוד` on the shift screen, at any age of a finished shift: the crew gets a window (1 to 30 days, 7 by default) with the rights of the first 30 days, and the super admin can also put chosen done events back to in progress. Stored in `shifts.crew_reopened_until` (also `crew_reopened_by`, `crew_reopened_at`). The phones call the same database functions, so a save from a phone is accepted during the window. Neither phone has a button for it, and I did not check in the phone repos whether they show anything for a reopened shift or let a volunteer reopen a done event. |
+| Manager reopens a finished shift (נסגרה), or one past its 30 days, for the crew | admin, super admin | ✅ | — | — | Web and database 2026-12-20, web only by nature. Button `פתיחת המשמרת לתיעוד` on the shift screen, at any age of a finished shift: the crew gets a window (1 to 30 days, 7 by default) with the rights of the first 30 days, and the super admin can also put chosen done events back to in progress. Stored in `shifts.crew_reopened_until` (also `crew_reopened_by`, `crew_reopened_at`). The phones call the same database functions, so a save from a phone is accepted during the window. Neither phone has a button for it, and I did not check in the phone repos whether they show anything for a reopened shift or let a volunteer reopen a done event. |
 
 ## Volunteer profile and availability
 
@@ -234,6 +235,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 
 ## Change log
 
+- 2026-12-27: web and database: a מנהל and a מנהל־על can always work on a shift. They add photos to any event of a shift without being on its crew, and add an event or mark one cancelled after the 30 days. `פתיחת המשמרת לתיעוד` now also shows to a מנהל, and also on a shift whose 30 days passed before its events were filled. Android and iPhone not changed, no phone release needed.
 - 2026-12-26: web: מיקום הנת״צ also shows in the cockpit form. Picking a junction in מיקום no longer replaces a כביש the person chose; it fills the road only when it is empty, עירוני, or was filled in by an earlier junction. Android and iPhone not checked for the road rule.
 - 2026-12-26: web: in an Android browser, the event's photo area has `צילום תמונה`, which opens the phone's camera, next to `בחירה מהגלריה`, which opens the gallery as before. Android's own picker stopped offering the camera. iPhone and computers keep the one button. The Android and iPhone apps not changed.
 - 2026-12-25: web: a search sentence can combine conditions: my part in the event, who led or volunteered, shift or regular events, kind and number of treated vehicles, ק״מ (leads and admins), what is missing in the report, weekday and hours. Search covers the new site by default; admins add the old site with `הרחבת החיפוש לאתר הישן`.

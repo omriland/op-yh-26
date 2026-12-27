@@ -24,8 +24,10 @@ import {
   reopenShiftForCrew,
   reopenWindowOpen,
   shiftReopenLine,
+  unfinishedEventsNote,
   validReopenDays,
 } from '../../lib/shiftReopen'
+import { crewEditExpired } from '../../lib/shiftCrewEditLimit'
 import { shiftRecordLogStatus } from '../../lib/shiftLogStatus'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
@@ -36,6 +38,7 @@ import { useToast } from '../ui/Toast'
 type ShiftReopenPanelProps = {
   shift: {
     id: string
+    shift_date: string
     vehicle_type: ShiftVehicleType
     ends_at: string | null
     odometer_start: number | null
@@ -48,7 +51,7 @@ type ShiftReopenPanelProps = {
 }
 
 /**
- * The reopen line for everyone who sees the shift, and the super admin's buttons.
+ * The reopen line for everyone who sees the shift, and the buttons of a מנהל or מנהל־על.
  * The stamp is not written here: it follows the events and the odometers by itself.
  */
 export function ShiftReopenPanel({ shift, reopenedUntil, onChanged }: ShiftReopenPanelProps) {
@@ -70,9 +73,15 @@ export function ShiftReopenPanel({ shift, reopenedUntil, onChanged }: ShiftReope
     born_events: bornEvents,
   })
   const open = reopenWindowOpen(reopenedUntil, now)
-  const offer = canOfferShiftReopen(roles, logStatus, open)
+  const offer = canOfferShiftReopen({
+    roles,
+    logStatus,
+    windowOpen: open,
+    crewDaysPassed: crewEditExpired({ shift_date: shift.shift_date, ends_at: shift.ends_at }, now),
+  })
   const mayEnd = canEndShiftReopen(roles, reopenedUntil, now)
   const dialogEvents = reopenDialogEvents(bornEvents)
+  const unfinishedNote = unfinishedEventsNote(bornEvents)
   const dayCount = Number(days)
   const daysValid = days.trim() !== '' && validReopenDays(dayCount)
 
@@ -170,6 +179,7 @@ export function ShiftReopenPanel({ shift, reopenedUntil, onChanged }: ShiftReope
       >
         <div className="stack-4">
           <p className="t-body">{SHIFT_REOPEN_BODY}</p>
+          {unfinishedNote ? <p className="t-body">{unfinishedNote}</p> : null}
           <TextField
             label={SHIFT_REOPEN_DAYS_LABEL}
             numeric

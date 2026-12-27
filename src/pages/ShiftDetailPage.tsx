@@ -10,6 +10,7 @@ import {
   type ShiftBornEventSummary,
   type ShiftDetail,
 } from '../lib/shifts'
+import { managesEveryShift } from '../lib/managerShiftAccess'
 import { shiftEditButtonVisible, shiftEditLockedMessage } from '../lib/shiftEditAccess'
 import { deleteShift, deleteShiftAsLead } from '../lib/shiftForm'
 import { getShiftDeleteAccess } from '../lib/shiftDelete'
@@ -27,6 +28,7 @@ import {
   canCreateShiftEvent,
   crewCanEdit,
   isShiftEventWindowOpen,
+  isShiftEventWindowOpenFor,
   shiftWindowPhase,
   type ShiftPhase,
 } from '../lib/shiftWindow'
@@ -419,15 +421,20 @@ export function ShiftDetailPage({
     reopenedUntil,
     now,
   })
+  const viewerManagesEveryShift = managesEveryShift(roles)
   const windowShift = { ...shift, crew_reopened_until: reopenedUntil }
   const canCreateEvent = canCreateShiftEvent({
     canManage,
-    isAdmin,
+    managesEveryShift: viewerManagesEveryShift,
     viewerAssigned,
     shift: windowShift,
     now,
   })
-  const eventWindowOpen = isShiftEventWindowOpen(windowShift, now)
+  const eventWindowOpen = isShiftEventWindowOpenFor(
+    { managesEveryShift: viewerManagesEveryShift },
+    windowShift,
+    now,
+  )
 
   function askDeleteShiftEvent(eventId: string) {
     setEventDeleteError(null)
