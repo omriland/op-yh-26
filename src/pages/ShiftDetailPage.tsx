@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { ChevronRight, ClipboardList } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { listShiftEvents } from '../lib/shiftListEvents'
@@ -10,9 +10,11 @@ import {
   type ShiftBornEventSummary,
   type ShiftDetail,
 } from '../lib/shifts'
+import { managesEveryShift } from '../lib/managerShiftAccess'
 import { shiftEditButtonVisible, shiftEditLockedMessage } from '../lib/shiftEditAccess'
 import { deleteShift, deleteShiftAsLead } from '../lib/shiftForm'
 import { getShiftDeleteAccess } from '../lib/shiftDelete'
+import { showsNewShiftEventButton } from '../lib/shiftActionsMenu'
 import { shiftRecordLogStatus } from '../lib/shiftLogStatus'
 import { formatDate, formatNumber, formatPlate, monoClass } from '../lib/format'
 import { Avatar } from '../components/ui/Avatar'
@@ -27,6 +29,7 @@ import {
   canCreateShiftEvent,
   crewCanEdit,
   isShiftEventWindowOpen,
+  isShiftEventWindowOpenFor,
   shiftWindowPhase,
   type ShiftPhase,
 } from '../lib/shiftWindow'
@@ -34,7 +37,8 @@ import { canDeleteShiftEvent } from '../lib/currentShift'
 import { isShiftBornEventEmpty } from '../lib/shiftBornEvents'
 import { supabase } from '../lib/supabase'
 import { NewShiftEventSheet } from '../components/shifts/NewShiftEventSheet'
-import { ShiftReopenPanel } from '../components/shifts/ShiftReopenPanel'
+import { ShiftActionsMenu } from '../components/shifts/ShiftActionsMenu'
+import { ShiftReopenNotice } from '../components/shifts/ShiftReopenNotice'
 import { useShiftReopenedUntil } from '../components/shifts/useShiftReopenedUntil'
 import { shiftStamp } from '../lib/status'
 import {
@@ -123,8 +127,9 @@ type LiveShiftScreenProps = {
   canManage: boolean
   canCreateEvent: boolean
   showEdit: boolean
+  /** The ⋮ of a manager; the crew keeps its own buttons. */
+  actionsMenu: ReactNode
   reopenedUntil: string | null
-  onReopenChanged: () => void
   freezeViewer: ReturnType<typeof useFreezeViewer>
   onEdit: () => void
   onNewEvent: () => void
@@ -140,8 +145,8 @@ function LiveShiftScreen({
   canManage,
   canCreateEvent,
   showEdit,
+  actionsMenu,
   reopenedUntil,
-  onReopenChanged,
   freezeViewer,
   onEdit,
   onNewEvent,
@@ -173,7 +178,10 @@ function LiveShiftScreen({
             <p className="t-caption text-muted">{timeLeftLabel(shift.ends_at, now)}</p>
           ) : null}
         </div>
-        <StampChip {...liveStamp(shift, phase)} header />
+        <span className="detail__title-end">
+          <StampChip {...liveStamp(shift, phase)} header />
+          {actionsMenu}
+        </span>
       </div>
 
       {showEdit ? (
@@ -184,7 +192,7 @@ function LiveShiftScreen({
         </div>
       ) : null}
 
-      <ShiftReopenPanel shift={shift} reopenedUntil={reopenedUntil} onChanged={onReopenChanged} />
+      <ShiftReopenNotice reopenedUntil={reopenedUntil} />
 
       {canCreateEvent ? (
         <Button block onClick={onNewEvent}>
@@ -402,8 +410,9 @@ export function ShiftDetailPage({
   const now = new Date()
   const phase = shiftWindowPhase(shift, now)
   const isLive = crewCanEdit(phase)
+  const manages = canManage || isAdmin
   const canEdit = shiftEditButtonVisible({
-    manages: canManage || isAdmin,
+    manages,
     viewerAssigned,
     shiftDate: shift.shift_date,
     phase,
@@ -412,22 +421,27 @@ export function ShiftDetailPage({
     now,
   })
   const editLockedMessage = shiftEditLockedMessage({
-    manages: canManage || isAdmin,
+    manages,
     viewerAssigned,
     shiftDate: shift.shift_date,
     endsAt: shift.ends_at,
     reopenedUntil,
     now,
   })
+  const viewerManagesEveryShift = managesEveryShift(roles)
   const windowShift = { ...shift, crew_reopened_until: reopenedUntil }
   const canCreateEvent = canCreateShiftEvent({
     canManage,
-    isAdmin,
+    managesEveryShift: viewerManagesEveryShift,
     viewerAssigned,
     shift: windowShift,
     now,
   })
-  const eventWindowOpen = isShiftEventWindowOpen(windowShift, now)
+  const eventWindowOpen = isShiftEventWindowOpenFor(
+    { managesEveryShift: viewerManagesEveryShift },
+    windowShift,
+    now,
+  )
 
   function askDeleteShiftEvent(eventId: string) {
     setEventDeleteError(null)
@@ -495,6 +509,21 @@ export function ShiftDetailPage({
     show('המשמרת נמחקה', 'done')
     onDeleted()
   }
+
+  const newEventAsButton = showsNewShiftEventButton({ canCreateEvent, phase, manages })
+  const actionsMenu = manages ? (
+    <ShiftActionsMenu
+      shift={shift}
+      reopenedUntil={reopenedUntil}
+      canEdit={canEdit}
+      canCreateEvent={canCreateEvent && !newEventAsButton}
+      deleteAccess={isLive ? { kind: 'hidden' } : deleteAccess}
+      onEdit={onEdit}
+      onNewEvent={() => setNewEventOpen(true)}
+      onAskDelete={() => setConfirmDelete(true)}
+      onReopenChanged={() => setReloadCount((count) => count + 1)}
+    />
+  ) : null
 
   const eventCancelDialog = (
     <AlertDialog
@@ -570,11 +599,11 @@ export function ShiftDetailPage({
           shift={shift}
           phase={phase}
           bornEvents={bornEvents}
-          canManage={canManage || isAdmin}
+          canManage={manages}
           canCreateEvent={canCreateEvent}
-          showEdit={canEdit}
+          showEdit={canEdit && !manages}
+          actionsMenu={actionsMenu}
           reopenedUntil={reopenedUntil}
-          onReopenChanged={() => setReloadCount((count) => count + 1)}
           freezeViewer={freezeViewer}
           onEdit={onEdit}
           onNewEvent={() => setNewEventOpen(true)}
@@ -622,42 +651,26 @@ export function ShiftDetailPage({
           </p>
         </div>
         {/* The one rotated stamp in the system belongs on a record's own header. */}
-        <StampChip {...shiftStamp(shiftRecordLogStatus(shift), shiftWindowPhase(shift, new Date()))} header />
+        <span className="detail__title-end">
+          <StampChip {...shiftStamp(shiftRecordLogStatus(shift), shiftWindowPhase(shift, new Date()))} header />
+          {actionsMenu}
+        </span>
       </div>
 
-      {canEdit || editLockedMessage || deleteAccess.kind !== 'hidden' ? (
+      {(canEdit && !manages) || editLockedMessage ? (
         <div className="detail__actions">
-          {canEdit ? (
+          {canEdit && !manages ? (
             <Button variant="secondary" onClick={onEdit}>
               עריכה
             </Button>
           ) : null}
           {editLockedMessage ? <p className="t-caption text-muted">{editLockedMessage}</p> : null}
-          {deleteAccess.kind === 'allowed' ? (
-            <Button variant="ghost" onClick={() => setConfirmDelete(true)}>
-              מחיקה
-            </Button>
-          ) : null}
-          {deleteAccess.kind === 'blocked' ? (
-            <>
-              <Button variant="ghost" disabled aria-describedby="shift-delete-blocked-reason">
-                מחיקה
-              </Button>
-              <p id="shift-delete-blocked-reason" className="t-caption text-muted">
-                {deleteAccess.reason}
-              </p>
-            </>
-          ) : null}
         </div>
       ) : null}
 
-      <ShiftReopenPanel
-        shift={shift}
-        reopenedUntil={reopenedUntil}
-        onChanged={() => setReloadCount((count) => count + 1)}
-      />
+      <ShiftReopenNotice reopenedUntil={reopenedUntil} />
 
-      {canCreateEvent ? (
+      {newEventAsButton ? (
         <Button block onClick={() => setNewEventOpen(true)}>
           אירוע חדש
         </Button>
@@ -752,7 +765,7 @@ export function ShiftDetailPage({
                   const mayDelete =
                     isShiftBornEventEmpty(snapshot) &&
                     canDeleteShiftEvent({
-                      canManage: canManage || isAdmin,
+                      canManage: manages,
                       canCreateEvent,
                       empty: true,
                       done: event.status === 'done',

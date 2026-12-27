@@ -52,6 +52,7 @@ import {
 } from '../lib/eventIncomplete'
 import { eventReleasedFromEvent } from '../lib/eventResponderRelease'
 import { crewEditExpired } from '../lib/shiftCrewEditLimit'
+import { managerMayWriteShiftMedia } from '../lib/managerShiftAccess'
 import { useShiftReopenedUntil } from '../components/shifts/useShiftReopenedUntil'
 import { shiftBornFillStamp } from '../lib/shiftBornEvents'
 import { StampChip } from '../components/ui/StampChip'
@@ -316,6 +317,13 @@ export function EventDetailPage({
         new Date(),
       )
     : false
+  const viewerOnEvent = event.responders.some((row) => row.responder_id === user?.id)
+  const crewMayWriteMedia =
+    viewerOnEvent &&
+    !event.is_cancelled &&
+    (isAdmin || roles.includes('shift_lead') || !crewWindowClosed)
+  const canWriteMedia =
+    Boolean(user?.id) && (crewMayWriteMedia || managerMayWriteShiftMedia(event, roles))
   const managesEvent = viewerManagesEvent({ isEventLead: eventLead, isAdmin })
   const showLeadKm = responderCardShowsLeadKm({ hasLeadRole: canSeeLeadKm })
   const missingLeadFields = missingEventFields(event)
@@ -635,12 +643,7 @@ export function EventDetailPage({
           ) : null}
           <EventMediaGallery
             eventId={event.id}
-            canWrite={
-              Boolean(user?.id) &&
-              !event.is_cancelled &&
-              event.responders.some((row) => row.responder_id === user?.id) &&
-              (isAdmin || roles.includes('shift_lead') || !crewWindowClosed)
-            }
+            canWrite={canWriteMedia}
             showEmptyCopy
             viewerId={user?.id ?? null}
           />

@@ -22,6 +22,7 @@ import {
   reopenWindowOpen,
   shiftReopenError,
   shiftReopenLine,
+  unfinishedEventsNote,
   validReopenDays,
 } from './shiftReopen'
 import { deriveShiftLogStatus } from './shiftLogStatus'
@@ -107,7 +108,7 @@ describe('isShiftEventWindowOpen and canCreateShiftEvent with a reopen', () => {
   })
 
   it('lets a crew member add an event on an old shift only during the reopen', () => {
-    const base = { canManage: false, isAdmin: false, viewerAssigned: true, now: NOW }
+    const base = { canManage: false, managesEveryShift: false, viewerAssigned: true, now: NOW }
     expect(canCreateShiftEvent({ ...base, shift: OLD_HOURS })).toBe(false)
     expect(canCreateShiftEvent({ ...base, shift: { ...OLD_HOURS, crew_reopened_until: FUTURE } })).toBe(true)
   })
@@ -247,33 +248,54 @@ describe('the shared report during a reopen', () => {
 })
 
 describe('canOfferShiftReopen and canEndShiftReopen', () => {
-  it('offers the button to the super admin on a finished shift, at any age', () => {
-    expect(canOfferShiftReopen(['super_admin'], 'closed')).toBe(true)
-    expect(canOfferShiftReopen(['super_admin', 'admin', 'shift_lead'], 'closed')).toBe(true)
+  const finished = { logStatus: 'closed' as const, windowOpen: false, crewDaysPassed: false }
+  const unfinished = { ...finished, logStatus: 'draft' as const }
+  const managers = [['admin'], ['super_admin']] as const
+  const others = [['shift_manager', 'shift_lead', 'responder'], ['shift_lead'], ['responder']] as const
+
+  it('offers the button to a מנהל and to a מנהל־על on a finished shift', () => {
+    for (const roles of managers) expect(canOfferShiftReopen({ ...finished, roles })).toBe(true)
   })
 
-  it('never offers it on a shift that was not finished', () => {
-    expect(canOfferShiftReopen(['super_admin'], 'draft')).toBe(false)
-    expect(canOfferShiftReopen(['super_admin'], 'in_progress')).toBe(false)
-  })
-
-  it('keeps it for a second press while the window is open, after an event was reopened', () => {
-    expect(canOfferShiftReopen(['super_admin'], 'draft', true)).toBe(true)
-    expect(canOfferShiftReopen(['admin'], 'draft', true)).toBe(false)
-    expect(canOfferShiftReopen(['super_admin'], 'draft', false)).toBe(false)
-  })
-
-  it('does not offer it to a מנהל, a מנהל משמרות, an אחמ״ש or a volunteer', () => {
-    for (const roles of [['admin'], ['shift_manager', 'shift_lead', 'responder'], ['shift_lead'], ['responder']] as const) {
-      expect(canOfferShiftReopen(roles, 'closed')).toBe(false)
+  it('does not offer it on an unfinished shift while the crew still has its 30 days', () => {
+    for (const roles of managers) {
+      expect(canOfferShiftReopen({ ...unfinished, roles })).toBe(false)
+      expect(canOfferShiftReopen({ ...unfinished, logStatus: 'in_progress', roles })).toBe(false)
     }
   })
 
-  it('offers ending a window only to the super admin while it is open', () => {
-    expect(canEndShiftReopen(['super_admin'], FUTURE, NOW)).toBe(true)
-    expect(canEndShiftReopen(['super_admin'], PAST, NOW)).toBe(false)
-    expect(canEndShiftReopen(['super_admin'], null, NOW)).toBe(false)
-    expect(canEndShiftReopen(['admin'], FUTURE, NOW)).toBe(false)
+  it('offers it on an unfinished shift once the 30 days have passed', () => {
+    for (const roles of managers) {
+      expect(canOfferShiftReopen({ ...unfinished, crewDaysPassed: true, roles })).toBe(true)
+      expect(canOfferShiftReopen({ ...unfinished, logStatus: 'in_progress', crewDaysPassed: true, roles })).toBe(true)
+    }
+  })
+
+  it('keeps it for a second press while the window is open, after an event was reopened', () => {
+    for (const roles of managers) expect(canOfferShiftReopen({ ...unfinished, windowOpen: true, roles })).toBe(true)
+  })
+
+  it('never offers it to a מנהל משמרות, an אחמ״ש or a volunteer', () => {
+    const everyReason = { logStatus: 'closed' as const, windowOpen: true, crewDaysPassed: true }
+    for (const roles of others) expect(canOfferShiftReopen({ ...everyReason, roles })).toBe(false)
+  })
+
+  it('offers ending a window only to those two, only while it is open', () => {
+    for (const roles of managers) {
+      expect(canEndShiftReopen(roles, FUTURE, NOW)).toBe(true)
+      expect(canEndShiftReopen(roles, PAST, NOW)).toBe(false)
+      expect(canEndShiftReopen(roles, null, NOW)).toBe(false)
+    }
+    for (const roles of others) expect(canEndShiftReopen(roles, FUTURE, NOW)).toBe(false)
+  })
+
+  it('counts the events the crew never finished, without done and cancelled ones', () => {
+    const event = (id: string, status: string, is_cancelled = false) => ({ id, status, is_cancelled })
+    const done = event('a', 'done')
+    const cancelled = event('b', 'in_progress', true)
+    expect(unfinishedEventsNote([done, cancelled])).toBeNull()
+    expect(unfinishedEventsNote([done, cancelled, event('c', 'in_progress')])).toContain('אירוע אחד')
+    expect(unfinishedEventsNote([done, event('c', 'in_progress'), event('d', 'in_progress')])).toMatch(/^2 אירועים/)
   })
 
   it('agrees with the shift stamp: a reopened event moves a closed shift off נסגרה', () => {

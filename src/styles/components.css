@@ -4860,6 +4860,17 @@ html[data-keyboard-open] .event-form__footer {
   gap: var(--space-4);
 }
 
+:not(.stack-4) > .detail__title-row + .banner {
+  margin-block-start: var(--space-4);
+}
+
+.detail__title-end {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .detail__actions {
   display: flex;
   flex-wrap: wrap;
@@ -6011,6 +6022,18 @@ html[data-keyboard-open] .event-form__footer {
 
 .overflow-menu__panel button.is-danger {
   color: var(--status-alert);
+}
+
+.overflow-menu__panel button[aria-disabled='true'],
+.overflow-menu__panel button[aria-disabled='true']:hover {
+  background: transparent;
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.overflow-menu__hint {
+  display: block;
+  max-width: 260px;
 }
 
 .contact-card {

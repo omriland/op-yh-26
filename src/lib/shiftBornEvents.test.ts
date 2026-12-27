@@ -365,6 +365,7 @@ describe('canReopenShiftBornEvent', () => {
 
 describe('shiftBornMediaWritable', () => {
   const base = {
+    managerMayWrite: false,
     assigned: true,
     cancelled: false,
     canManage: false,
@@ -388,6 +389,12 @@ describe('shiftBornMediaWritable', () => {
   it('refuses people off the crew and cancelled events', () => {
     expect(shiftBornMediaWritable({ ...base, assigned: false })).toBe(false)
     expect(shiftBornMediaWritable({ ...base, cancelled: true })).toBe(false)
+  })
+
+  it('lets a manager in who is off the crew, before the window and long after it', () => {
+    const manager = { ...base, managerMayWrite: true, assigned: false }
+    expect(shiftBornMediaWritable({ ...manager, eventWindowOpen: false })).toBe(true)
+    expect(shiftBornMediaWritable({ ...manager, eventWindowOpen: false, crewEditExpired: true })).toBe(true)
   })
 
   it('refuses crew after their edit time is over, but not leads and admins', () => {
