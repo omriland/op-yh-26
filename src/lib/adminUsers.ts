@@ -76,7 +76,7 @@ export type SaveUserInput = {
     model: string
     archived?: boolean
     odometer_unit: OdometerUnit
-    odometer_unit_changed?: boolean
+    saved_odometer_unit?: OdometerUnit
   }[]
   addresses: PersistableAddress[]
 }
@@ -418,22 +418,29 @@ export async function syncUserAddresses(
 }
 
 /**
- * What an active vehicle row is saved with. A saved vehicle's unit is sent only when the admin
- * changed it here, so an old open form cannot undo a unit that someone else just set.
+ * The unit to save, or nothing when it is still the one the form was opened with, so an old open
+ * form cannot undo a unit that someone else just set.
  */
+export function changedOdometerUnit(vehicle: {
+  odometer_unit: OdometerUnit
+  saved_odometer_unit?: OdometerUnit
+}): { odometer_unit?: OdometerUnit } {
+  if (vehicle.odometer_unit === vehicle.saved_odometer_unit) return {}
+  return { odometer_unit: vehicle.odometer_unit }
+}
+
+/** What an active vehicle row is saved with. */
 export function adminVehicleFields(vehicle: {
-  id?: string
   plate_number: string
   model: string
   odometer_unit: OdometerUnit
-  odometer_unit_changed?: boolean
+  saved_odometer_unit?: OdometerUnit
 }) {
-  const sendsUnit = !vehicle.id || vehicle.odometer_unit_changed
   return {
     plate_number: plateNumberForSave(vehicle.plate_number) || vehicle.plate_number.trim(),
     model: vehicle.model.trim(),
     archived: false,
-    ...(sendsUnit ? { odometer_unit: vehicle.odometer_unit } : {}),
+    ...changedOdometerUnit(vehicle),
   }
 }
 
@@ -471,7 +478,7 @@ async function syncUserVehicles(
     if (vehicle.archived) {
       const { error } = await supabase
         .from('vehicles')
-        .update({ archived: true })
+        .update({ archived: true, ...changedOdometerUnit(vehicle) })
         .eq('id', vehicle.id!)
         .eq('user_id', userId)
       if (error) {

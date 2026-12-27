@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { adminVehicleFields } from './adminUsers'
+import { adminVehicleFields, changedOdometerUnit } from './adminUsers'
 
 describe('adminVehicleFields', () => {
   it('saves the unit the admin chose', () => {
@@ -9,10 +9,10 @@ describe('adminVehicleFields', () => {
   })
 
   const savedVehicle = {
-    id: 'vehicle-1',
     plate_number: '1234567',
     model: 'פורד',
     odometer_unit: 'km' as const,
+    saved_odometer_unit: 'km' as const,
   }
 
   it('leaves the saved unit alone when the admin did not change it', () => {
@@ -20,9 +20,18 @@ describe('adminVehicleFields', () => {
   })
 
   it('sends the unit of a saved vehicle once the admin changed it', () => {
-    expect(adminVehicleFields({ ...savedVehicle, odometer_unit_changed: true })).toHaveProperty(
+    expect(adminVehicleFields({ ...savedVehicle, odometer_unit: 'mi' })).toHaveProperty(
       'odometer_unit',
-      'km',
+      'mi',
     )
+  })
+})
+
+describe('changedOdometerUnit', () => {
+  it('gives the new unit to an archived vehicle too, and nothing when it was put back', () => {
+    expect(changedOdometerUnit({ odometer_unit: 'mi', saved_odometer_unit: 'km' })).toEqual({
+      odometer_unit: 'mi',
+    })
+    expect(changedOdometerUnit({ odometer_unit: 'km', saved_odometer_unit: 'km' })).toEqual({})
   })
 })
