@@ -510,7 +510,7 @@ export function ShiftDetailPage({
     onDeleted()
   }
 
-  const newEventAsButton = showsNewShiftEventButton({ canCreateEvent, isLive, manages })
+  const newEventAsButton = showsNewShiftEventButton({ canCreateEvent, phase, manages })
   const actionsMenu = manages ? (
     <ShiftActionsMenu
       shift={shift}

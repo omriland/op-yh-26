@@ -30,6 +30,11 @@ type ShiftActionsMenuProps = {
   onReopenChanged: () => void
 }
 
+/** Two changes to the window at once would race, so both wait while one is being saved. */
+function changesReopenWindow(actionId: ShiftMenuActionId): boolean {
+  return actionId === 'reopen' || actionId === 'end_reopen'
+}
+
 /** The ⋮ beside the stamp: everything a manager can do with the shift itself. */
 export function ShiftActionsMenu({
   shift,
@@ -92,7 +97,7 @@ export function ShiftActionsMenu({
         items={actions.map((action) => ({
           label: action.label,
           danger: action.danger,
-          disabled: action.disabled || (action.id === 'end_reopen' && endingReopen),
+          disabled: action.disabled || (endingReopen && changesReopenWindow(action.id)),
           hint: action.hint,
           onSelect: handlers[action.id],
         }))}

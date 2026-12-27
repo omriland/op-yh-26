@@ -6024,6 +6024,13 @@ html[data-keyboard-open] .event-form__footer {
   color: var(--status-alert);
 }
 
+.overflow-menu__panel button[aria-disabled='true'],
+.overflow-menu__panel button[aria-disabled='true']:hover {
+  background: transparent;
+  color: var(--text-muted);
+  cursor: default;
+}
+
 .overflow-menu__hint {
   display: block;
   max-width: 260px;

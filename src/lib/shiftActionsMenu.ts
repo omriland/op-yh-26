@@ -1,5 +1,6 @@
 import type { ShiftDeleteAccess } from './shiftDelete'
 import { SHIFT_REOPEN_BUTTON, SHIFT_REOPEN_CLOSE_BUTTON } from './shiftReopen'
+import type { ShiftPhase } from './shiftWindow'
 
 export type ShiftMenuActionId = 'edit' | 'new_event' | 'reopen' | 'end_reopen' | 'delete'
 
@@ -43,13 +44,14 @@ export function shiftMenuActions(access: ShiftMenuAccess): ShiftMenuAction[] {
 }
 
 /**
- * Opening an event is the main act of a running shift, and of the crew that still documents
- * it, so there it stays a button. A manager of a finished shift finds it in the ⋮ menu.
+ * Opening an event is the main act of a shift that starts soon or runs, and of the crew that
+ * still documents it, so there it stays a button. Once the shift is closed, a manager finds
+ * it in the ⋮ menu.
  */
 export function showsNewShiftEventButton(input: {
   canCreateEvent: boolean
-  isLive: boolean
+  phase: ShiftPhase
   manages: boolean
 }): boolean {
-  return input.canCreateEvent && (input.isLive || !input.manages)
+  return input.canCreateEvent && (input.phase !== 'closed' || !input.manages)
 }

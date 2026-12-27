@@ -43,6 +43,13 @@ describe('shiftMenuActions', () => {
     expect(actions.map((action) => action.id)).toEqual([id])
   })
 
+  it('an allowed delete can be pressed and explains nothing', () => {
+    const [action] = shiftMenuActions({ ...NOTHING_ALLOWED, deleteAccess: { kind: 'allowed' } })
+    expect(action.id).toBe('delete')
+    expect(action.disabled).toBe(false)
+    expect(action.hint).toBeUndefined()
+  })
+
   it('keeps a blocked delete in the menu, disabled, with its reason', () => {
     const [action] = shiftMenuActions({
       ...NOTHING_ALLOWED,
@@ -53,21 +60,23 @@ describe('shiftMenuActions', () => {
 })
 
 describe('showsNewShiftEventButton', () => {
-  it('a manager of a finished shift gets it in the menu, not as a button', () => {
-    expect(showsNewShiftEventButton({ canCreateEvent: true, isLive: false, manages: true })).toBe(false)
+  it('a manager of a closed shift gets it in the menu, not as a button', () => {
+    expect(showsNewShiftEventButton({ canCreateEvent: true, phase: 'closed', manages: true })).toBe(false)
   })
 
-  it('stays a button during the shift, for everyone who may create', () => {
-    expect(showsNewShiftEventButton({ canCreateEvent: true, isLive: true, manages: true })).toBe(true)
-    expect(showsNewShiftEventButton({ canCreateEvent: true, isLive: true, manages: false })).toBe(true)
+  it.each(['planned', 'active', 'finishing'] as const)(
+    'stays a button for a manager while the shift is %s',
+    (phase) => {
+      expect(showsNewShiftEventButton({ canCreateEvent: true, phase, manages: true })).toBe(true)
+    },
+  )
+
+  it('stays a button for the crew after the shift closed', () => {
+    expect(showsNewShiftEventButton({ canCreateEvent: true, phase: 'closed', manages: false })).toBe(true)
   })
 
-  it('stays a button for the crew after the shift', () => {
-    expect(showsNewShiftEventButton({ canCreateEvent: true, isLive: false, manages: false })).toBe(true)
-  })
-
-  it('never shows to a viewer who may not create an event', () => {
-    expect(showsNewShiftEventButton({ canCreateEvent: false, isLive: true, manages: true })).toBe(false)
-    expect(showsNewShiftEventButton({ canCreateEvent: false, isLive: false, manages: false })).toBe(false)
+  it.each([true, false])('never shows without the right to create (manages: %s)', (manages) => {
+    expect(showsNewShiftEventButton({ canCreateEvent: false, phase: 'active', manages })).toBe(false)
+    expect(showsNewShiftEventButton({ canCreateEvent: false, phase: 'closed', manages })).toBe(false)
   })
 })

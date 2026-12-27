@@ -16,6 +16,9 @@ export type OverflowMenuItem = {
   hint?: string
 }
 
+/** scrollHeight leaves out the 1px border above and below. */
+const PANEL_BORDER_HEIGHT = 2
+
 type OverflowMenuProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -38,6 +41,7 @@ export function OverflowMenu({
   const [coords, setCoords] = useState<{ top: number; left: number; maxHeight: number } | null>(
     null,
   )
+  const placed = coords !== null
 
   useLayoutEffect(() => {
     if (!open || !triggerRef.current) {
@@ -52,7 +56,7 @@ export function OverflowMenu({
 
       const rect = triggerEl.getBoundingClientRect()
       const unconstrained = panelEl
-        ? panelEl.scrollHeight
+        ? panelEl.scrollHeight + PANEL_BORDER_HEIGHT
         : items.length * OVERFLOW_MENU_MIN_HEIGHT + 8
       setCoords(
         placeOverflowMenuPanel({
@@ -71,12 +75,12 @@ export function OverflowMenu({
       window.removeEventListener('resize', place)
       window.removeEventListener('scroll', place, true)
     }
-  }, [open, items.length])
+    // `placed`: the first pass guesses the height, the second measures the drawn panel.
+  }, [open, items.length, placed])
 
   // The panel is portaled to the end of <body>, so Tab from the trigger never reaches it.
-  const placed = coords !== null
   useEffect(() => {
-    if (open && placed) panelRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
+    if (open && placed) panelRef.current?.querySelector<HTMLButtonElement>('button')?.focus()
   }, [open, placed])
 
   useEffect(() => {
@@ -95,7 +99,7 @@ export function OverflowMenu({
       }
       if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
       const buttons = [
-        ...(panelRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []),
+        ...(panelRef.current?.querySelectorAll<HTMLButtonElement>('button') ?? []),
       ]
       if (buttons.length === 0) return
       event.preventDefault()
@@ -144,7 +148,7 @@ export function OverflowMenu({
                   type="button"
                   role="menuitem"
                   className={item.danger ? 'is-danger' : undefined}
-                  disabled={item.disabled}
+                  aria-disabled={item.disabled || undefined}
                   onClick={(event) => {
                     event.stopPropagation()
                     if (item.disabled) return
