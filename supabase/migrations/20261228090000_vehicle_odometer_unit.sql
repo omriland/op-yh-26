@@ -77,6 +77,25 @@ revoke all on function public.odometer_trip_km(numeric, numeric, text) from publ
 grant execute on function public.odometer_trip_km(numeric, numeric, text)
   to authenticated, service_role;
 
+-- The Android app's client library names itself on every request (supabase-kt/3.1.4).
+create or replace function public.is_android_app_request()
+returns boolean
+language plpgsql
+stable
+set search_path = public
+as $$
+begin
+  return coalesce(
+    nullif(current_setting('request.headers', true), '')::json ->> 'x-client-info',
+    ''
+  ) like 'supabase-kt/%';
+exception when others then
+  return false;
+end;
+$$;
+
+revoke all on function public.is_android_app_request() from public, anon, authenticated;
+
 create or replace function public.set_responder_odometer_unit()
 returns trigger
 language plpgsql
@@ -118,8 +137,10 @@ begin
   end if;
 
   -- The Android gap report's "replace" sends end - start as km. On a miles vehicle that
-  -- is the raw miles, so save the km the person meant to approve.
+  -- is the raw miles, so save the km the person meant to approve. Only for that app: on the
+  -- website a person who types this number means km.
   if tg_op = 'UPDATE'
+    and public.is_android_app_request()
     and new.odometer_unit = 'mi'
     and new.status = 'done'
     and old.total_km is not null

@@ -138,6 +138,11 @@ select pg_temp.expect(pg_temp.report_km('large'), 48::numeric, 'the website appr
 
 insert into public.event_responders (id, responder_id, vehicle_plate, odometer_start, odometer_end, total_km, status)
 values ('phone', :noa, '12-345-67', 84210, 84240, 20, 'done');
+set request.headers = '{"x-client-info": "supabase-js-web/2.0.0"}';
+update public.event_responders set total_km = 30 where id = 'phone';
+select pg_temp.expect(pg_temp.report_km('phone'), 30::numeric, 'a lead who types 30 km on the website gets 30');
+update public.event_responders set total_km = 20 where id = 'phone';
+set request.headers = '{"x-client-info": "supabase-kt/3.1.4"}';
 update public.event_responders set total_km = 30 where id = 'phone';
 select pg_temp.expect(pg_temp.report_km('phone'), 48::numeric, 'the Android app approves the gap with raw miles and 48 km is saved');
 
@@ -145,6 +150,7 @@ insert into public.event_responders (id, responder_id, vehicle_plate, odometer_s
 values ('late lead', :noa, '12-345-67', 84210, 84240, 'done');
 update public.event_responders set total_km = 30 where id = 'late lead';
 select pg_temp.expect(pg_temp.report_km('late lead'), 30::numeric, 'the first km a lead enters is not taken for miles');
+reset request.headers;
 
 insert into public.event_responders (id, responder_id, vehicle_plate, total_km, odometer_unit)
 values ('forged', :noa, '765-43-210', 45, 'mi');
