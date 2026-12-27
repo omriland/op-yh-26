@@ -4860,6 +4860,10 @@ html[data-keyboard-open] .event-form__footer {
   gap: var(--space-4);
 }
 
+:not(.stack-4) > .detail__title-row + .banner {
+  margin-block-start: var(--space-4);
+}
+
 .detail__title-end {
   display: inline-flex;
   flex-shrink: 0;
