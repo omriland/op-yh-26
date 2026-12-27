@@ -222,6 +222,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 | Closed lists settings (הגדרות) | admin | ✅ | ✅ | ❌ | |
 | Broadcast (תפוצה) to volunteers | admin | ✅ | ✅ | ❌ | |
 | Give the מנהל משמרות role (an אחמ״ש with the shift powers of a super admin) | admin | ✅ | ❌ | ❌ | Web and database 2026-12-11, web only. Android reads roles as plain text and ignores a name it does not know, so a מנהל משמרות shows there as an אחמ״ש and keeps every אחמ״ש power. Android's users screen builds its role boxes from its own list: saving that user there removes `shift_manager`. An Android release has to come before the web users screen goes live. iPhone not checked (paused). |
+| Set a vehicle to count ק״מ or miles; reports and shifts typed in miles are saved in km (×1.61) | admin sets, all | ✅ | ❌ | ❌ | Web and database 2026-12-27. The database converts, so a phone that sends the raw readings saves correct km. Until a phone release, its labels, live totals and Android's gap report still call miles km. |
 | Remove a volunteer's vehicle | admin | ✅ | ✅ | ✅ | Android: "הסרת רכב" button in AdminUsersScreen.kt |
 | Bulk invite script, SMS provider, locations queue, junction aliases | admin | ✅ | — | — | Web-only |
 | Personal file (תיקים אישיים) | people on the access list | ✅ | ❌ | ❌ | Web. Each note has eight checkboxes, then free text. Phones have no page and read none of the tables. |
@@ -235,6 +236,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 
 ## Change log
 
+- 2026-12-27: web and database: a מנהל can mark a vehicle as counted in miles on the user form (every vehicle starts as ק״מ). The volunteer types what the odometer shows and sees the ק״מ; the event page, the shift page, the PDF and the km gap report show ק״מ only. A finished report keeps the unit it was typed in. Android and iPhone: no screen yet, saved km are right.
 - 2026-12-27: web: on the shift page, a manager's actions (edit, new event on a finished shift, reopen, end the reopening, delete) sit in one ⋮ menu beside the stamp. The crew keeps its buttons. Android and iPhone unchanged.
 - 2026-12-27: web and database: a מנהל and a מנהל־על can always work on a shift. They add photos to any event of a shift without being on its crew, and add an event or mark one cancelled after the 30 days. `פתיחת המשמרת לתיעוד` now also shows to a מנהל, and also on a shift whose 30 days passed before its events were filled. Android and iPhone not changed, no phone release needed.
 - 2026-12-26: web: מיקום הנת״צ also shows in the cockpit form. Picking a junction in מיקום no longer replaces a כביש the person chose; it fills the road only when it is empty, עירוני, or was filled in by an earlier junction. Android and iPhone not checked for the road rule.

@@ -1,6 +1,7 @@
 import type { AppRole } from './auth'
 import { compareAdminUsers } from './adminUserStatus'
 import { findDuplicatePlate, phoneDigits, plateNumberForSave } from './format'
+import { odometerUnitOf, type OdometerUnit } from './odometerUnit'
 import { supabase } from './supabase'
 import { syncUserRolesDiff } from './syncUserRolesDiff'
 import { fetchAdminLastActive, mergeLastActive } from './userPresence'
@@ -18,6 +19,7 @@ export type AdminVehicle = {
   plate_number: string
   model: string
   archived: boolean
+  odometer_unit: OdometerUnit
 }
 
 export type AdminUserRow = {
@@ -53,7 +55,7 @@ export type InviteUserInput = {
   phone?: string | null
   volunteer_status: VolunteerStatus
   roles: AppRole[]
-  vehicles: { plate_number: string; model: string }[]
+  vehicles: { plate_number: string; model: string; odometer_unit: OdometerUnit }[]
   addresses: PersistableAddress[]
 }
 
@@ -68,7 +70,14 @@ export type SaveUserInput = {
   /** Set when the profile is linked to the volunteer system, which then owns the status. */
   volunteer_system_callsign: string | null
   roles: AppRole[]
-  vehicles: { id?: string; plate_number: string; model: string; archived?: boolean }[]
+  vehicles: {
+    id?: string
+    plate_number: string
+    model: string
+    archived?: boolean
+    odometer_unit: OdometerUnit
+    odometer_unit_changed?: boolean
+  }[]
   addresses: PersistableAddress[]
 }
 
@@ -116,12 +125,12 @@ export async function fetchAdminUsers(): Promise<AdminUserRow[]> {
   const ids = (profiles ?? []).map((row) => row.id)
   if (ids.length === 0) return []
 
-  const [{ data: roleRows }, { data: vehicleRows }, { data: addressRows }, { data: loginRows }] =
+  const [{ data: roleRows }, { data: vehicleRows, error: vehiclesError }, { data: addressRows }, { data: loginRows }] =
     await Promise.all([
       supabase.from('user_roles').select('user_id, role').in('user_id', ids),
       supabase
         .from('vehicles')
-        .select('id, user_id, plate_number, model, archived')
+        .select('id, user_id, plate_number, model, archived, odometer_unit')
         .in('user_id', ids),
       supabase
         .from('user_addresses')
@@ -129,6 +138,9 @@ export async function fetchAdminUsers(): Promise<AdminUserRow[]> {
         .in('user_id', ids),
       supabase.rpc('admin_list_last_sign_in'),
     ])
+
+  // A form opened without the user's vehicles would delete them when it is saved.
+  if (vehiclesError) throw vehiclesError
 
   const lastSignInByUser = new Map(
     ((loginRows ?? []) as { user_id: string; last_sign_in_at: string | null }[]).map((row) => [
@@ -179,6 +191,7 @@ export async function fetchAdminUsers(): Promise<AdminUserRow[]> {
         plate_number: row.plate_number as string,
         model: row.model as string,
         archived: Boolean(row.archived),
+        odometer_unit: odometerUnitOf(row.odometer_unit),
       })),
     addresses: (addressRows ?? [])
       .filter((row) => row.user_id === profile.id)
@@ -404,6 +417,37 @@ export async function syncUserAddresses(
   return { error: null }
 }
 
+/**
+ * A saved vehicle's unit is sent only when the admin chose one in this form, so an old open form
+ * cannot undo a unit that someone else just set. A retry after a failed save sends it again.
+ */
+export function chosenVehicleUnit(vehicle: {
+  id?: string
+  odometer_unit: OdometerUnit
+  odometer_unit_changed?: boolean
+}): { odometer_unit?: OdometerUnit } {
+  const isNewVehicle = !vehicle.id
+  return isNewVehicle || vehicle.odometer_unit_changed
+    ? { odometer_unit: vehicle.odometer_unit }
+    : {}
+}
+
+/** What an active vehicle row is saved with. */
+export function adminVehicleFields(vehicle: {
+  id?: string
+  plate_number: string
+  model: string
+  odometer_unit: OdometerUnit
+  odometer_unit_changed?: boolean
+}) {
+  return {
+    plate_number: plateNumberForSave(vehicle.plate_number) || vehicle.plate_number.trim(),
+    model: vehicle.model.trim(),
+    archived: false,
+    ...chosenVehicleUnit(vehicle),
+  }
+}
+
 async function syncUserVehicles(
   userId: string,
   nextVehicles: SaveUserInput['vehicles'],
@@ -438,7 +482,7 @@ async function syncUserVehicles(
     if (vehicle.archived) {
       const { error } = await supabase
         .from('vehicles')
-        .update({ archived: true })
+        .update({ archived: true, ...chosenVehicleUnit(vehicle) })
         .eq('id', vehicle.id!)
         .eq('user_id', userId)
       if (error) {
@@ -447,16 +491,11 @@ async function syncUserVehicles(
       continue
     }
 
-    const plate = plateNumberForSave(vehicle.plate_number) || vehicle.plate_number.trim()
-    const model = vehicle.model.trim()
-    if (!plate || !model) continue
+    const fields = adminVehicleFields(vehicle)
+    if (!fields.plate_number || !fields.model) continue
     const { error } = await supabase
       .from('vehicles')
-      .update({
-        plate_number: plate,
-        model,
-        archived: false,
-      })
+      .update(fields)
       .eq('id', vehicle.id!)
       .eq('user_id', userId)
     if (error) {
@@ -474,9 +513,7 @@ async function syncUserVehicles(
     const { error } = await supabase.from('vehicles').insert(
       toInsert.map((vehicle) => ({
         user_id: userId,
-        plate_number: plateNumberForSave(vehicle.plate_number) || vehicle.plate_number.trim(),
-        model: vehicle.model.trim(),
-        archived: false,
+        ...adminVehicleFields(vehicle),
       })),
     )
     if (error) {

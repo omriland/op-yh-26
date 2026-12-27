@@ -102,6 +102,12 @@ import {
   isVehicleAttachedToEvents,
   vehicleRemoveMode,
 } from '../lib/vehicles'
+import {
+  ODOMETER_UNIT_ADMIN_HINT,
+  ODOMETER_UNIT_OPTIONS,
+  odometerUnitOf,
+  type OdometerUnit,
+} from '../lib/odometerUnit'
 import { useIsDesktop } from '../lib/useMediaQuery'
 import { Avatar } from '../components/ui/Avatar'
 import { Button, IconButton } from '../components/ui/Button'
@@ -153,6 +159,8 @@ type DraftVehicle = {
   plate_number: string
   model: string
   archived: boolean
+  odometer_unit: OdometerUnit
+  odometer_unit_changed?: boolean
 }
 
 type Draft = {
@@ -195,6 +203,7 @@ function draftFromUser(user: AdminUserRow): Draft {
       plate_number: formatPlate(vehicle.plate_number),
       model: vehicle.model,
       archived: vehicle.archived,
+      odometer_unit: vehicle.odometer_unit,
     })),
     addresses: draftsFromRows(user.addresses),
   }
@@ -701,6 +710,7 @@ export function AdminUsersPage({ editUserId, onOpenPersonalFile }: AdminUsersPag
             .map((v) => ({
               plate_number: v.plate_number,
               model: v.model,
+              odometer_unit: odometerUnitOf(v.odometer_unit),
             })),
           addresses,
         })
@@ -763,6 +773,8 @@ export function AdminUsersPage({ editUserId, onOpenPersonalFile }: AdminUsersPag
             plate_number: vehicle.plate_number,
             model: vehicle.model,
             archived: vehicle.archived,
+            odometer_unit: odometerUnitOf(vehicle.odometer_unit),
+            odometer_unit_changed: vehicle.odometer_unit_changed,
           })),
           addresses,
         })
@@ -1629,6 +1641,9 @@ export function AdminUsersPage({ editUserId, onOpenPersonalFile }: AdminUsersPag
               <div className="form-section">
                 <h3 className="form-section__heading">רכבים</h3>
               </div>
+              {draft.vehicles.length > 0 ? (
+                <p className="t-caption text-muted">{ODOMETER_UNIT_ADMIN_HINT}</p>
+              ) : null}
               {draft.vehicles.map((vehicle, index) => (
                 <div
                   key={vehicle.key}
@@ -1662,6 +1677,21 @@ export function AdminUsersPage({ editUserId, onOpenPersonalFile }: AdminUsersPag
                       onChange={(event) => {
                         const vehicles = [...draft.vehicles]
                         vehicles[index] = { ...vehicle, model: event.target.value }
+                        setDraft({ ...draft, vehicles })
+                      }}
+                    />
+                    <SelectField
+                      label="מד האוץ נספר ב"
+                      disabled={vehicle.archived}
+                      value={odometerUnitOf(vehicle.odometer_unit)}
+                      options={ODOMETER_UNIT_OPTIONS}
+                      onChange={(event) => {
+                        const vehicles = [...draft.vehicles]
+                        vehicles[index] = {
+                          ...vehicle,
+                          odometer_unit: odometerUnitOf(event.target.value),
+                          odometer_unit_changed: true,
+                        }
                         setDraft({ ...draft, vehicles })
                       }}
                     />
@@ -1707,6 +1737,7 @@ export function AdminUsersPage({ editUserId, onOpenPersonalFile }: AdminUsersPag
                         plate_number: '',
                         model: '',
                         archived: false,
+                        odometer_unit: 'km',
                       },
                     ],
                   })

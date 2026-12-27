@@ -9,6 +9,14 @@ import { odometerUnitOf, type OdometerUnit } from '../../supabase/functions/_sha
  */
 const KM_PER_100_MILES = 161
 
+export const ODOMETER_UNIT_OPTIONS: { value: OdometerUnit; label: string }[] = [
+  { value: 'km', label: 'ק״מ' },
+  { value: 'mi', label: 'מייל' },
+]
+
+export const ODOMETER_UNIT_ADMIN_HINT =
+  'רכב שמד האוץ שלו נספר במייל: המתנדב מקליד מיילים והמערכת ממירה לק״מ. שינוי היחידה לא משנה דיווחים שהושלמו, אלא אם פותחים אותם מחדש.'
+
 export const MILES_VEHICLE_FILL_HINT =
   'הרכב הזה נספר במייל. הקלידו את המספר שמופיע במד האוץ, וההמרה לק״מ אוטומטית.'
 
