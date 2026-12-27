@@ -81,12 +81,7 @@ describe('shiftOdometerUnit', () => {
     odometer_end: 155,
     odometer_unit: 'km',
   }
-  const draft = {
-    vehicle_type: 'personal',
-    personal_vehicle_id: 'ford',
-    odometer_start: 100,
-    odometer_end: 155,
-  }
+  const draft = { vehicle_type: 'personal', personal_vehicle_id: 'ford' }
 
   it('follows the private car on a new shift', () => {
     expect(shiftOdometerUnit(draft, 'mi', null)).toBe('mi')

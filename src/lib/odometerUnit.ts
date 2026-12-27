@@ -58,30 +58,28 @@ export function convertedFromMilesHint(
   return `הומר מ־${formatNumber(end - start)} מייל`
 }
 
-type ShiftOdometerDraft = {
-  vehicle_type: string
-  personal_vehicle_id: string | null
+type ShiftCar = { vehicle_type: string; personal_vehicle_id: string | null }
+
+export type SavedShiftOdometer = ShiftCar & {
   odometer_start: number | null
   odometer_end: number | null
+  odometer_unit: OdometerUnit
 }
-
-export type SavedShiftOdometer = ShiftOdometerDraft & { odometer_unit: OdometerUnit }
 
 /**
  * The unit the shift's readings will be saved in. Mirrors set_shift_odometer_unit() in the
- * database: a documented shift keeps its unit, anything else follows the private car.
+ * database: a documented shift keeps its unit while it is corrected, anything else follows
+ * the private car. To change the unit of a documented shift, save it without readings first.
  */
 export function shiftOdometerUnit(
-  draft: ShiftOdometerDraft,
+  draft: ShiftCar,
   privateCarUnit: OdometerUnit | null,
   saved: SavedShiftOdometer | null,
 ): OdometerUnit {
   if (draft.vehicle_type !== 'personal') return 'km'
   const sameCar =
     saved?.vehicle_type === 'personal' && saved.personal_vehicle_id === draft.personal_vehicle_id
-  const documented = [saved, draft].every(
-    (readings) => readings?.odometer_start != null && readings.odometer_end != null,
-  )
+  const documented = saved?.odometer_start != null && saved.odometer_end != null
   if (sameCar && documented) return saved.odometer_unit
   return privateCarUnit ?? (sameCar ? saved.odometer_unit : 'km')
 }

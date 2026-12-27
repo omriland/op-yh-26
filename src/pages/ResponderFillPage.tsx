@@ -34,6 +34,7 @@ import {
   MILES_VEHICLE_FILL_HINT,
   milesToKm,
   odometerFieldLabels,
+  odometerUnitOf,
   type OdometerUnit,
 } from '../lib/odometerUnit'
 import { lookupPlate } from '../lib/plateLookup'
@@ -676,7 +677,10 @@ export function ResponderFillPage({
   const mediaViewerId = fillToken ? linkResponderId : (user?.id ?? null)
   const mediaCanWrite = Boolean(mediaViewerId) && !ctx.is_cancelled
 
-  const odometerUnit = chosenOdometerUnit(ctx.vehicles, draft.vehicle_plate)
+  const odometerUnit =
+    readOnly && ctx.savedReport
+      ? odometerUnitOf(ctx.savedReport.odometer_unit)
+      : chosenOdometerUnit(ctx.vehicles, draft.vehicle_plate)
   const odometerLabels = odometerFieldLabels(odometerUnit)
 
   const { stamp, note: kmNote } = fillHeaderStatus({

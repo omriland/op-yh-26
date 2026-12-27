@@ -111,6 +111,7 @@ export function responderVehicleChoices(
   }
 }
 
+/** The unit of the two reading fields while the report can be edited. */
 export function chosenOdometerUnit(
   options: ResponderVehicleOption[],
   chosenPlate: string,
@@ -167,7 +168,7 @@ export type ResponderFillContext = {
   draft: ResponderFillDraft
   /** Registered vehicles for this user — plate is selected from this list only. */
   vehicles: ResponderVehicleOption[]
-  /** The report as loaded. Missing on a fill link, where the server picks each unit. */
+  /** The report as loaded. Its unit is the one its saved readings were typed in. */
   savedReport?: SavedReport
 }
 
