@@ -12,6 +12,8 @@ export type OverflowMenuItem = {
   onSelect: () => void
   danger?: boolean
   disabled?: boolean
+  /** Small line under the label, such as why the item is disabled. */
+  hint?: string
 }
 
 type OverflowMenuProps = {
@@ -153,6 +155,9 @@ export function OverflowMenu({
                   }}
                 >
                   {item.label}
+                  {item.hint ? (
+                    <span className="overflow-menu__hint t-caption text-muted">{item.hint}</span>
+                  ) : null}
                 </button>
               ))}
             </div>,
