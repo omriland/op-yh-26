@@ -189,7 +189,8 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 | Map labels colored by volunteer status, with icons | all | ✅ | ❌ | ❌ | Web since 2026-12-24; phone apps not checked for their own colors |
 | Police station layer | all | ✅ | ✅ | ✅ | |
 | Kilometre posts layer | all | ✅ | ✅ | ✅ | Android: milePosts layer in MapScreen.kt |
-| Address search with nearby responders | all | ✅ | ✅ | ✅ | Android: NearbySheet in MapScreen.kt |
+| Address search with nearby responders | all | ✅ | ✅ | ✅ | Android: NearbyPanel in MapScreen.kt |
+| Nearby responders by road distance | all | ✅ | 🔶 | ❌ | Web since 2026-12-27; needs the `driving-distance` function |
 | Fullscreen map in a phone browser | all | ✅ | — | — | Web since 2026-12-24; the map page only, not the cockpit map |
 
 ## Reports and fuel
@@ -236,6 +237,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 
 ## Change log
 
+- 2026-12-27: web and edge function: the map's `מתנדבים קרובים` list shows and sorts by ק״מ by road instead of a straight line. The new `driving-distance` function asks OSRM's public server and sends it coordinates only. While waiting, a small loader says `מחשב מרחקי נסיעה…` and each distance is marked אווירי; the same mark stays when the server does not answer within 6 seconds. The list still covers 30 ק״מ in a straight line. Android: built, waits for a release. iPhone still shows a straight line.
 - 2026-12-27: web and database: a מנהל can mark a vehicle as counted in miles on the user form (every vehicle starts as ק״מ). The volunteer types what the odometer shows and sees the ק״מ; the event page, the shift page, the PDF and the km gap report show ק״מ only. A finished report keeps the unit it was typed in. Android and iPhone: no screen yet, saved km are right.
 - 2026-12-27: web: on the shift page, a manager's actions (edit, new event on a finished shift, reopen, end the reopening, delete) sit in one ⋮ menu beside the stamp. The crew keeps its buttons. Android and iPhone unchanged.
 - 2026-12-27: web and database: a מנהל and a מנהל־על can always work on a shift. They add photos to any event of a shift without being on its crew, and add an event or mark one cancelled after the 30 days. `פתיחת המשמרת לתיעוד` now also shows to a מנהל, and also on a shift whose 30 days passed before its events were filled. Android and iPhone not changed, no phone release needed.

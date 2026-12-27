@@ -44,6 +44,8 @@ import {
   type MapPin,
   type NearbyResponder,
 } from '../../lib/userAddresses'
+import { useRowsSlideOnReorder } from '../../lib/useRowsSlideOnReorder'
+import { useRoadKm, type RoadKmStatus } from '../../lib/useRoadKm'
 import type { CockpitEventPin } from '../../lib/cockpit'
 import { fetchLiveMapPins, subscribeLiveMapPins, type LiveMapPin } from '../../lib/liveMapPins'
 import { freshLivePins, LIVE_PIN_STALE_CHECK_MS, planLivePinSync } from '../../lib/liveTrack'
@@ -170,27 +172,26 @@ export function OpsMapPanel({
 
   const visibleLivePins = useMemo(() => freshLivePins(livePins, clockMs), [livePins, clockMs])
 
+  const { roadKm, status: roadKmStatus } = useRoadKm(origin, pins)
   const nearby = useMemo(
-    () => (origin && pins ? nearbyResponders(pins, origin, SEARCH_VIEW_RADIUS_KM) : []),
-    [origin, pins],
+    () => (origin && pins ? nearbyResponders(pins, origin, SEARCH_VIEW_RADIUS_KM, roadKm) : []),
+    [origin, pins, roadKm],
   )
 
   function handleSearchChange(next: typeof search) {
     setSearch(next)
-    if (next.location_place_id && next.location_lat != null && next.location_lng != null) {
-      setIgnoreEventFocus(true)
-      setOrigin({
-        location: next.location,
-        lat: next.location_lat,
-        lng: next.location_lng,
-      })
-      setFocusUserId(null)
-      return
-    }
     if (!next.location.trim()) {
       setOrigin(null)
       setFocusUserId(null)
     }
+  }
+
+  /** Only a real pick starts a search. Leaving the field also restores the last place through onChange. */
+  function handlePlacePick(next: typeof search) {
+    if (next.location_lat == null || next.location_lng == null) return
+    setIgnoreEventFocus(true)
+    setOrigin({ location: next.location, lat: next.location_lat, lng: next.location_lng })
+    setFocusUserId(null)
   }
 
   function handleNearbyFocus(userId: string) {
@@ -198,6 +199,9 @@ export function OpsMapPanel({
     setFocusUserId(userId)
   }
 
+  const focusedPin = focusUserId
+    ? (origin ? nearby : (pins ?? [])).find((row) => row.userId === focusUserId)
+    : undefined
   const activeFocusEventId = ignoreEventFocus ? undefined : focusEventId
 
   const hasPins = (pins?.length ?? 0) > 0 || eventPins.length > 0 || visibleLivePins.length > 0
@@ -225,6 +229,7 @@ export function OpsMapPanel({
             placeholder="הקלידו כתובת ובחרו מהרשימה"
             value={search}
             onChange={handleSearchChange}
+            onPlaceCommit={handlePlacePick}
             onAutocompleteUnavailable={() =>
               show('השלמת כתובת מגוגל אינה זמינה כרגע.', 'alert')
             }
@@ -233,6 +238,7 @@ export function OpsMapPanel({
             <NearbyRespondersList
               origin={origin}
               rows={nearby}
+              roadKmStatus={roadKmStatus}
               hasPins={pins.length > 0}
               focusUserId={focusUserId}
               onFocus={handleNearbyFocus}
@@ -251,6 +257,8 @@ export function OpsMapPanel({
               livePins={visibleLivePins}
               origin={origin}
               focusUserId={focusUserId}
+              focusLat={focusedPin?.lat}
+              focusLng={focusedPin?.lng}
               focusEventId={activeFocusEventId}
               focusEventRequestId={focusEventRequestId}
               onEventSelect={onEventSelect}
@@ -268,16 +276,21 @@ export function OpsMapPanel({
 function NearbyRespondersList({
   origin,
   rows,
+  roadKmStatus,
   hasPins,
   focusUserId,
   onFocus,
 }: {
   origin: SearchOrigin
   rows: NearbyResponder[]
+  roadKmStatus: RoadKmStatus
   hasPins: boolean
   focusUserId: string | null
   onFocus: (userId: string) => void
 }) {
+  const listRef = useRef<HTMLOListElement>(null)
+  useRowsSlideOnReorder(listRef, rows)
+
   return (
     <section className="user-map-nearby" aria-label="מתנדבים קרובים">
       <div className="form-section">
@@ -285,9 +298,10 @@ function NearbyRespondersList({
       </div>
       <p className="t-caption text-muted">{origin.location}</p>
       <p className="t-caption text-muted">
-        מתנדבים בטווח {formatMapDistanceKm(SEARCH_VIEW_RADIUS_KM)}, לפי הכתובת הקרובה ביותר. לחצו על
-        מתנדב כדי למקד את המפה.
+        מתנדבים בטווח {formatMapDistanceKm(SEARCH_VIEW_RADIUS_KM)} בקו אווירי, לפי הכתובת הקרובה
+        ביותר. לחצו על מתנדב כדי למקד את המפה.
       </p>
+      {rows.length > 0 ? <RoadKmStatusLine status={roadKmStatus} /> : null}
       {rows.length === 0 ? (
         <p className="t-body text-muted">
           {hasPins
@@ -295,9 +309,9 @@ function NearbyRespondersList({
             : 'אין כתובות מתנדבים להשוואה.'}
         </p>
       ) : (
-        <ol className="user-map-nearby__list">
+        <ol className="user-map-nearby__list" ref={listRef}>
           {rows.map((row) => (
-            <li key={row.userId}>
+            <li key={row.userId} data-row-key={row.userId}>
               <button
                 type="button"
                 className={[
@@ -314,13 +328,49 @@ function NearbyRespondersList({
                 </span>
                 <span className="user-map-nearby__meta t-caption text-secondary">
                   {row.name} · <span className="mono">{formatMapDistanceKm(row.km)}</span>
+                  {row.isRoadKm ? null : ' אווירי'}
                 </span>
               </button>
             </li>
           ))}
         </ol>
       )}
+      {rows.length > 0 && roadKmStatus === 'ready' ? <RoadKmCredit /> : null}
     </section>
+  )
+}
+
+/** One line in every state, so the list under it does not move when the distances arrive. */
+function RoadKmStatusLine({ status }: { status: RoadKmStatus }) {
+  return (
+    <p className="user-map-nearby__status t-caption text-secondary" role="status">
+      {status === 'loading' ? (
+        <>
+          <span className="user-map-nearby__spinner" aria-hidden="true" />
+          מחשב מרחקי נסיעה…
+        </>
+      ) : status === 'failed' ? (
+        'אין כרגע מרחק נסיעה. מוצג מרחק אווירי.'
+      ) : (
+        'לפי מרחק נסיעה בכביש'
+      )}
+    </p>
+  )
+}
+
+/** OpenStreetMap's terms and the routing server's policy ask for the credit and both links. */
+function RoadKmCredit() {
+  return (
+    <p className="t-caption text-muted">
+      מרחקי הנסיעה לפי OSRM ונתוני{' '}
+      <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
+        OpenStreetMap
+      </a>
+      .{' '}
+      <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noreferrer">
+        תיקון טעות במפה
+      </a>
+    </p>
   )
 }
 
@@ -329,7 +379,7 @@ function applyMapView(
   pins: MapPin[],
   eventPins: CockpitEventPin[],
   origin: SearchOrigin | null,
-  focusUserId: string | null,
+  focus: { lat: number; lng: number } | null,
   focusEventId?: string | null,
 ): boolean {
   session.searchOverlay?.setMap(null)
@@ -361,14 +411,8 @@ function applyMapView(
     return true
   }
 
-  const focus = focusUserId
-    ? (origin
-        ? nearbyResponders(pins, origin, SEARCH_VIEW_RADIUS_KM).find((row) => row.userId === focusUserId)
-        : pins.find((pin) => pin.userId === focusUserId))
-    : null
-
   if (focus) {
-    session.map.panTo({ lat: focus.lat, lng: focus.lng })
+    session.map.panTo(focus)
     session.map.setZoom(OPS_MAP_FOCUS_ZOOM)
     return true
   }
@@ -386,6 +430,8 @@ function OpsMapCanvas({
   livePins,
   origin,
   focusUserId,
+  focusLat,
+  focusLng,
   focusEventId,
   focusEventRequestId,
   onEventSelect,
@@ -398,6 +444,9 @@ function OpsMapCanvas({
   livePins: LiveMapPin[]
   origin: SearchOrigin | null
   focusUserId: string | null
+  /** The focused volunteer's address. A road distance can change it, which must not move a map the user moved. */
+  focusLat?: number
+  focusLng?: number
   focusEventId?: string
   focusEventRequestId?: number
   onEventSelect?: (eventId: string) => void
@@ -617,7 +666,7 @@ function OpsMapCanvas({
       pins,
       eventPins,
       origin,
-      focusUserId,
+      focusLat !== undefined && focusLng !== undefined ? { lat: focusLat, lng: focusLng } : null,
       focusEventId,
     )
     viewInitializedRef.current = true
@@ -625,7 +674,7 @@ function OpsMapCanvas({
       eventFocusAppliedKeyRef.current = eventFocusKey
     }
     if (!moved) applyingViewRef.current = false
-  }, [mapReady, origin, focusUserId, focusEventId, focusEventRequestId, pins, eventPins])
+  }, [mapReady, origin, focusUserId, focusLat, focusLng, focusEventId, focusEventRequestId, pins, eventPins])
 
   useEffect(() => {
     const session = sessionRef.current

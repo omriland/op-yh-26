@@ -237,6 +237,8 @@ export type NearbyResponder = {
   lat: number
   lng: number
   km: number
+  /** True when km is the drive by road, false when it is a straight line. */
+  isRoadKm: boolean
 }
 
 export function haversineKm(
@@ -252,6 +254,13 @@ export function haversineKm(
     Math.sin(dLat / 2) ** 2 +
     Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2
   return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+}
+
+/** Kilometres by road, keyed by `pointKey`. A point with no entry has no known road distance. */
+export type RoadKmByPoint = ReadonlyMap<string, number>
+
+export function pointKey({ lat, lng }: { lat: number; lng: number }): string {
+  return `${lat},${lng}`
 }
 
 export function formatMapDistanceKm(km: number): string {
@@ -280,17 +289,29 @@ export function mapBoundsForRadiusKm(
   }
 }
 
+type MeasuredKm = Pick<NearbyResponder, 'km' | 'isRoadKm'>
+
+/** A road distance beats a straight line, which is always the shorter of the two. */
+function isCloser(candidate: MeasuredKm, current: MeasuredKm): boolean {
+  if (candidate.isRoadKm !== current.isRoadKm) return candidate.isRoadKm
+  return candidate.km < current.km
+}
+
+/** `maxKm` is always a straight line. `roadKm` replaces the straight line wherever it has the point. */
 export function nearbyResponders(
   pins: MapPin[],
   origin: { lat: number; lng: number },
   maxKm?: number,
+  roadKm?: RoadKmByPoint,
 ): NearbyResponder[] {
   const best = new Map<string, NearbyResponder>()
   for (const pin of pins) {
-    const km = haversineKm(origin.lat, origin.lng, pin.lat, pin.lng)
-    if (maxKm != null && km > maxKm) continue
+    const airKm = haversineKm(origin.lat, origin.lng, pin.lat, pin.lng)
+    if (maxKm != null && airKm > maxKm) continue
+    const drivingKm = roadKm?.get(pointKey(pin))
+    const measured = { km: drivingKm ?? airKm, isRoadKm: drivingKm !== undefined }
     const current = best.get(pin.userId)
-    if (current && current.km <= km) continue
+    if (current && !isCloser(measured, current)) continue
     best.set(pin.userId, {
       userId: pin.userId,
       fullName: pin.fullName,
@@ -300,10 +321,16 @@ export function nearbyResponders(
       formattedAddress: pin.formattedAddress,
       lat: pin.lat,
       lng: pin.lng,
-      km,
+      ...measured,
     })
   }
-  return [...best.values()].sort((a, b) => a.km - b.km || a.callsign.localeCompare(b.callsign, 'he'))
+  // Straight lines go after road distances: set side by side, they would look closer than they are.
+  return [...best.values()].sort(
+    (a, b) =>
+      Number(b.isRoadKm) - Number(a.isRoadKm) ||
+      a.km - b.km ||
+      a.callsign.localeCompare(b.callsign, 'he'),
+  )
 }
 
 function emptySlot(kind: 'home' | 'work' | 'other'): AddressDraft {

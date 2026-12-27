@@ -72,10 +72,12 @@ So a volunteer **cannot edit their own address** — only view it. Editing is ad
 
 ### Distance / "nearby volunteers"
 
-Pure functions in `userAddresses.ts`, no server round-trip:
+The list opens with straight lines and re-sorts when the road distances arrive (`useRoadKm`, `roadDistance.ts`). They come from the `driving-distance` edge function, which the Android app calls too. It asks OSRM's public server (`_shared/drivingDistance.ts`), sending coordinates only, at most one request a second per function instance. That server's policy also asks for the OpenStreetMap credit and the "fix the map" link under the list. When it does not answer, the straight line stays and is marked אווירי. A highway junction is one point for the whole interchange, so a road distance to it can be off by the way to the right carriageway.
+
+Pure functions in `userAddresses.ts`:
 - `haversineKm` (line 244) — great-circle distance.
 - `mapBoundsForRadiusKm` (line 270) — degrees-per-km approximation for a bounding box (used to frame the map, not to filter — filtering is exact haversine).
-- `nearbyResponders(pins, origin, maxKm)` (line 285) — best (closest) address per volunteer within `maxKm`, sorted by distance then callsign. `SEARCH_VIEW_RADIUS_KM = 30`.
+- `nearbyResponders(pins, origin, maxKm, roadKm)` (line 285) — best (closest) address per volunteer within `maxKm` (always a straight line), by road where `roadKm` has the address, sorted by distance then callsign. `SEARCH_VIEW_RADIUS_KM = 30`.
 
 This powers the "מתנדבים קרובים" panel in `OpsMapPanel.tsx` when a shift lead searches an address (`LocationPlacesField` in `allowFreeText={false}` mode — search must resolve to a real Places pin).
 
