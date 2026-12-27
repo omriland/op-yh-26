@@ -43,7 +43,6 @@ describe('the vehicle odometer unit migration', () => {
     expect(names).toContain('event_responders_fill_odometer_unit')
     expect(names).toContain('event_responders_km_gap_auto_approve')
     expect([...names].sort()[0]).toBe('event_responders_fill_odometer_unit')
-    expect('event_responders_default_vehicle_plate' < 'event_responders_fill_odometer_unit').toBe(true)
   })
 
   it('converts a shift total before the private-car guard compares it', () => {

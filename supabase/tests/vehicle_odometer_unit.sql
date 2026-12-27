@@ -229,3 +229,25 @@ select pg_temp.expect(pg_temp.shift_km('private'), 50::numeric, 'the total follo
 insert into public.shifts (id, vehicle_type, odometer_start, odometer_end, total_km, odometer_unit)
 values ('patrol', 'patrol_center', 10, 40, 30, 'mi');
 select pg_temp.expect(pg_temp.shift_km('patrol'), 30::numeric, 'a patrol shift saves km as before');
+
+-- Deleting an account clears the car of its shifts and keeps the shifts.
+insert into public.shifts (id, vehicle_type, personal_vehicle_id, odometer_start, odometer_end, total_km)
+values ('deleted owner', 'personal', :ford, 84300, 84355, 55);
+update public.shifts set personal_vehicle_id = null where id = 'deleted owner';
+select pg_temp.expect(pg_temp.shift_unit('deleted owner'), 'mi', 'a shift keeps its unit when its car is cleared');
+select pg_temp.expect(pg_temp.shift_km('deleted owner'), 89::numeric, 'a shift keeps its km when its car is cleared');
+
+-- An old shift with a total but only one reading.
+insert into public.shifts (id, vehicle_type, personal_vehicle_id, odometer_start, total_km)
+values ('one reading', 'personal', :mazda, 100, 40);
+update public.vehicles set odometer_unit = 'mi' where id = :mazda;
+update public.shifts set notes = 'x' where id = 'one reading';
+select pg_temp.expect(pg_temp.shift_km('one reading'), 40::numeric, 'a total without both readings is not erased');
+
+-- A report that was km when finished, reopened after the vehicle was corrected to miles.
+update public.event_responders set status = 'done' where id = 'before';
+select pg_temp.expect(pg_temp.report_km('before'), 12::numeric, 'a reopened report is compared in km converted from miles (48), so a gap of 36 waits');
+
+-- Moving a report to another person looks up that person's vehicle.
+update public.event_responders set responder_id = :dan where id = 'forged';
+select pg_temp.expect(pg_temp.report_unit('forged'), 'km', 'a report moved to someone without that vehicle is km');

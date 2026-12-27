@@ -29,15 +29,24 @@ alter table public.event_responders
 alter table public.shifts
   add column if not exists odometer_unit text not null default 'km';
 
-alter table public.vehicles drop constraint if exists vehicles_odometer_unit_check;
-alter table public.vehicles
-  add constraint vehicles_odometer_unit_check check (odometer_unit in ('km', 'mi'));
-alter table public.event_responders drop constraint if exists event_responders_odometer_unit_check;
-alter table public.event_responders
-  add constraint event_responders_odometer_unit_check check (odometer_unit in ('km', 'mi'));
-alter table public.shifts drop constraint if exists shifts_odometer_unit_check;
-alter table public.shifts
-  add constraint shifts_odometer_unit_check check (odometer_unit in ('km', 'mi'));
+-- Added once, so a later deploy does not lock and scan the tables again.
+do $$
+declare
+  v_table text;
+begin
+  foreach v_table in array array['vehicles', 'event_responders', 'shifts'] loop
+    if not exists (
+      select 1 from pg_constraint
+      where conrelid = format('public.%I', v_table)::regclass
+        and conname = v_table || '_odometer_unit_check'
+    ) then
+      execute format(
+        'alter table public.%I add constraint %I check (odometer_unit in (''km'', ''mi''))',
+        v_table, v_table || '_odometer_unit_check'
+      );
+    end if;
+  end loop;
+end $$;
 
 comment on column public.vehicles.odometer_unit is
   'What the vehicle''s odometer counts: km or mi. Set by an admin.';
@@ -201,15 +210,21 @@ begin
     into v_vehicle_unit
     from public.vehicles v
     where v.id = new.personal_vehicle_id;
-    new.odometer_unit := coalesce(v_vehicle_unit, 'km');
+    -- Deleting an account clears the car of its shifts: the readings keep their unit.
+    new.odometer_unit := coalesce(
+      v_vehicle_unit,
+      case when tg_op = 'UPDATE' and old.vehicle_type = 'personal' then old.odometer_unit end,
+      'km'
+    );
   else
     new.odometer_unit := 'km';
   end if;
 
   -- Miles, or a total that was converted from miles until now: compute it here, because
-  -- the Android app sends end - start.
-  if new.odometer_unit = 'mi'
-    or (tg_op = 'UPDATE' and old.odometer_unit = 'mi')
+  -- the Android app sends end - start. A total saved without both readings stays as it is.
+  if new.odometer_start is not null
+    and new.odometer_end is not null
+    and (new.odometer_unit = 'mi' or (tg_op = 'UPDATE' and old.odometer_unit = 'mi'))
   then
     new.total_km := public.odometer_trip_km(
       new.odometer_start, new.odometer_end, new.odometer_unit
