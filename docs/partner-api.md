@@ -272,7 +272,7 @@ Full fill context for one assignment.
   "road_name": "…",
   "location": "…",
   "shift_lead_name": "…",
-  "vehicles": [{ "plate": "1234567", "model": "…" }],
+  "vehicles": [{ "plate": "1234567", "model": "…", "odometer_unit": "km" }],
   "allowed_plates": ["1234567"],
   "draft": {
     "vehicle_plate": "1234567",
@@ -312,6 +312,8 @@ Full fill context for one assignment.
 ```
 
 `draft.vehicle_plate` and `vehicles[].plate` / `allowed_plates` are **digits only** (no hyphens).
+
+`vehicles[].odometer_unit`: `km` | `mi`, what that vehicle's odometer counts. For `mi`, ask the volunteer for miles and send the two readings exactly as the odometer shows them. Do not convert: Yahpaz computes the kilometres itself.
 
 `event_status`: `draft` | `in_progress` | `partial` | `done`
 

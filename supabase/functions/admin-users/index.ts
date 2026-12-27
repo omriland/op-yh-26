@@ -10,12 +10,13 @@ import { type AdminClient, deleteUserAccount, jwtSessionId } from "../_shared/de
 import { deliverInvite } from "../_shared/inviteDelivery.ts";
 import { normalizeInviteRoles } from "../_shared/inviteRoles.ts";
 import { inviteExpiresAt, isInviteExpired, reusableInviteToken } from "../_shared/inviteTtl.ts";
+import { odometerUnitOf } from "../_shared/odometerUnit.ts";
 
 installDatadogLogs("admin-users");
 
 type AppRole = "admin" | "shift_manager" | "shift_lead" | "responder";
 
-type VehicleInput = { plate_number: string; model: string };
+type VehicleInput = { plate_number: string; model: string; odometer_unit?: unknown };
 
 type VolunteerStatus =
   | "administration"
@@ -1068,6 +1069,7 @@ async function handleInvite(
         user_id: userId,
         plate_number: formatPlate(trim(vehicle.plate_number)),
         model: trim(vehicle.model),
+        odometer_unit: odometerUnitOf(vehicle.odometer_unit),
       })),
     );
 

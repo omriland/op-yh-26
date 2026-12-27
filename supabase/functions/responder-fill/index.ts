@@ -35,6 +35,7 @@ import {
   resolveOwnPlates,
   subjectDigits,
 } from "../_shared/fillMedia.ts";
+import { odometerUnitForReport } from "../_shared/odometerUnit.ts";
 
 installDatadogLogs("responder-fill");
 
@@ -309,6 +310,7 @@ type AssignmentRow = {
   vehicle_plate: string | null;
   odometer_start: number | null;
   odometer_end: number | null;
+  odometer_unit: string;
   total_km: number | null;
   route: string | null;
   treatment_detail: string | null;
@@ -329,7 +331,7 @@ async function findAssignmentByToken(
   const { data, error } = await adminClient
     .from("event_responders")
     .select(
-      `id, event_id, responder_id, vehicle_plate, odometer_start, odometer_end, total_km,
+      `id, event_id, responder_id, vehicle_plate, odometer_start, odometer_end, odometer_unit, total_km,
        route, treatment_detail, treatment_notes, status, updated_at, finalized_at,
        fill_token_hash, fill_token_expires_at, fill_ready_emailed_at`,
     )
@@ -409,7 +411,7 @@ async function buildFillContext(adminClient: SupabaseClient, assignment: Assignm
       .maybeSingle(),
     adminClient
       .from("vehicles")
-      .select("plate_number, model, archived, is_default")
+      .select("plate_number, model, archived, is_default, odometer_unit")
       .eq("user_id", assignment.responder_id),
     adminClient
       .from("event_treated_plates")
@@ -445,11 +447,19 @@ async function buildFillContext(adminClient: SupabaseClient, assignment: Assignm
       model: String(vehicle.model ?? "").trim(),
       archived: Boolean(vehicle.archived),
       isDefault: Boolean(vehicle.is_default) && !vehicle.archived,
+      odometer_unit: vehicle.odometer_unit,
     }))
     .filter((vehicle) => vehicle.plate)
     .filter((vehicle) => !vehicle.archived || vehicle.plate === existingPlate);
 
-  const vehicleOptions = vehicleMapped.map(({ plate, model }) => ({ plate, model }));
+  const vehicleOptions = vehicleMapped.map(({ plate, model, odometer_unit }) => ({
+    plate,
+    model,
+    odometer_unit: odometerUnitForReport(
+      { plate, odometer_unit },
+      { status: assignment.status, plate: existingPlate, odometer_unit: assignment.odometer_unit },
+    ),
+  }));
   const selectedPlate = pickDefaultVehiclePlate(
     vehicleMapped.map(({ plate, isDefault }) => ({ plate, isDefault })),
     existingPlate,

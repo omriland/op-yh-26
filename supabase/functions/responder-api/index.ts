@@ -12,6 +12,7 @@ import {
   finishedLogStillEditable,
   WINDOW_CLOSED_ERROR,
 } from "../_shared/responderLogEditWindow.ts";
+import { odometerUnitForReport } from "../_shared/odometerUnit.ts";
 
 installDatadogLogs("responder-api");
 
@@ -236,6 +237,7 @@ type Assignment = {
   vehicle_plate: string | null;
   odometer_start: number | null;
   odometer_end: number | null;
+  odometer_unit: string;
   route: string | null;
   treatment_detail: string | null;
   treatment_notes: string | null;
@@ -267,7 +269,7 @@ async function loadAssignment(
     .select(
       `
       id, event_id, responder_id, status, finalized_at, vehicle_plate, odometer_start, odometer_end,
-      route, treatment_detail, treatment_notes, total_km, ended_at,
+      odometer_unit, route, treatment_detail, treatment_notes, total_km, ended_at,
       event:events!inner(
         id, origin, status, is_cancelled, event_date, police_event_id,
         patrol_callsign, patrol_callsign_number, location,
@@ -584,7 +586,7 @@ async function eventPayload(admin: SupabaseClient, assignment: Assignment, userI
   const platesAllowed = await allowedPlates(admin, userId, assignment.vehicle_plate);
   const { data: vehicles } = await admin
     .from("vehicles")
-    .select("plate_number, model, archived, is_default")
+    .select("plate_number, model, archived, is_default, odometer_unit")
     .eq("user_id", userId);
   const existing = assignment.vehicle_plate ? plateDigits(assignment.vehicle_plate) : "";
   const vehicleMapped = (vehicles ?? [])
@@ -593,9 +595,17 @@ async function eventPayload(admin: SupabaseClient, assignment: Assignment, userI
       model: String(v.model ?? "").trim(),
       archived: Boolean(v.archived),
       isDefault: Boolean(v.is_default) && !v.archived,
+      odometer_unit: v.odometer_unit,
     }))
     .filter((v) => v.plate && (!v.archived || v.plate === existing));
-  const vehicleOptions = vehicleMapped.map(({ plate, model }) => ({ plate, model }));
+  const vehicleOptions = vehicleMapped.map(({ plate, model, odometer_unit }) => ({
+    plate,
+    model,
+    odometer_unit: odometerUnitForReport(
+      { plate, odometer_unit },
+      { status: assignment.status, plate: existing, odometer_unit: assignment.odometer_unit },
+    ),
+  }));
 
   const { data: plates } = await admin
     .from("event_treated_plates")
