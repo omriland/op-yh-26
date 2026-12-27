@@ -9,12 +9,14 @@ import {
   inviteAdminUser,
   resendAdminInvite,
   saveAdminUser,
+  savedUnitAfterFailedSave,
   setAdminUserActive,
   setAdminUserEmail,
   setAdminUserPassword,
   syncUserAddresses,
   unarchiveAdminVehicle,
   type AdminUserRow,
+  type SavedOdometerUnit,
 } from '../lib/adminUsers'
 import {
   applyStashedCreateUserDraft,
@@ -160,7 +162,7 @@ type DraftVehicle = {
   model: string
   archived: boolean
   odometer_unit: OdometerUnit
-  saved_odometer_unit?: OdometerUnit
+  saved_odometer_unit?: SavedOdometerUnit
 }
 
 type Draft = {
@@ -173,6 +175,12 @@ type Draft = {
   roles: AppRole[]
   vehicles: DraftVehicle[]
   addresses: AddressDraft[]
+}
+
+/** A form left open from before units existed has none, and then the unit counts as unchanged km. */
+function savedUnitOfDraft(vehicle: DraftVehicle): SavedOdometerUnit | undefined {
+  if (!vehicle.id) return undefined
+  return vehicle.saved_odometer_unit === null ? null : odometerUnitOf(vehicle.saved_odometer_unit)
 }
 
 function emptyDraft(): Draft {
@@ -775,12 +783,20 @@ export function AdminUsersPage({ editUserId, onOpenPersonalFile }: AdminUsersPag
             model: vehicle.model,
             archived: vehicle.archived,
             odometer_unit: odometerUnitOf(vehicle.odometer_unit),
-            saved_odometer_unit: vehicle.saved_odometer_unit,
+            saved_odometer_unit: savedUnitOfDraft(vehicle),
           })),
           addresses,
         })
         if (result.error) {
           setFormError(result.error)
+          setDraft({
+            ...draft,
+            vehicles: draft.vehicles.map((vehicle) => ({
+              ...vehicle,
+              saved_odometer_unit: savedUnitAfterFailedSave(vehicle),
+            })),
+          })
+          void refreshUsers()
           return
         }
         show('המשתמש נשמר', 'done')

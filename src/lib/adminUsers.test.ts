@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { adminVehicleFields, changedOdometerUnit } from './adminUsers'
+import { adminVehicleFields, changedOdometerUnit, savedUnitAfterFailedSave } from './adminUsers'
 
 describe('adminVehicleFields', () => {
   it('saves the unit the admin chose', () => {
@@ -33,5 +33,21 @@ describe('changedOdometerUnit', () => {
       odometer_unit: 'mi',
     })
     expect(changedOdometerUnit({ odometer_unit: 'km', saved_odometer_unit: 'km' })).toEqual({})
+  })
+})
+
+describe('savedUnitAfterFailedSave', () => {
+  it('sends the unit again when the admin puts it back after a save that failed midway', () => {
+    const afterFailure = savedUnitAfterFailedSave({ odometer_unit: 'mi', saved_odometer_unit: 'km' })
+    expect(
+      changedOdometerUnit({ odometer_unit: 'km', saved_odometer_unit: afterFailure }),
+    ).toEqual({ odometer_unit: 'km' })
+  })
+
+  it('still sends nothing for a unit the admin never touched', () => {
+    const afterFailure = savedUnitAfterFailedSave({ odometer_unit: 'km', saved_odometer_unit: 'km' })
+    expect(
+      changedOdometerUnit({ odometer_unit: 'km', saved_odometer_unit: afterFailure }),
+    ).toEqual({})
   })
 })
