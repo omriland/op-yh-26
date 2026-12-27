@@ -59,9 +59,6 @@ export type InviteUserInput = {
   addresses: PersistableAddress[]
 }
 
-/** The unit a form was opened with. `null` means a save failed midway, so the stored unit is unknown. */
-export type SavedOdometerUnit = OdometerUnit | null
-
 export type SaveUserInput = {
   id: string
   full_name: string
@@ -79,7 +76,7 @@ export type SaveUserInput = {
     model: string
     archived?: boolean
     odometer_unit: OdometerUnit
-    saved_odometer_unit?: SavedOdometerUnit
+    odometer_unit_changed?: boolean
   }[]
   addresses: PersistableAddress[]
 }
@@ -421,37 +418,33 @@ export async function syncUserAddresses(
 }
 
 /**
- * The unit to save, or nothing when it is still the one the form was opened with, so an old open
- * form cannot undo a unit that someone else just set.
+ * A saved vehicle's unit is sent only when the admin chose one in this form, so an old open form
+ * cannot undo a unit that someone else just set. A retry after a failed save sends it again.
  */
-export function changedOdometerUnit(vehicle: {
+export function chosenVehicleUnit(vehicle: {
+  id?: string
   odometer_unit: OdometerUnit
-  saved_odometer_unit?: SavedOdometerUnit
+  odometer_unit_changed?: boolean
 }): { odometer_unit?: OdometerUnit } {
-  if (vehicle.odometer_unit === vehicle.saved_odometer_unit) return {}
-  return { odometer_unit: vehicle.odometer_unit }
-}
-
-/** After a failed save, a changed unit may or may not be stored, so the next save must send it. */
-export function savedUnitAfterFailedSave(vehicle: {
-  odometer_unit: OdometerUnit
-  saved_odometer_unit?: SavedOdometerUnit
-}): SavedOdometerUnit | undefined {
-  return vehicle.odometer_unit === vehicle.saved_odometer_unit ? vehicle.saved_odometer_unit : null
+  const isNewVehicle = !vehicle.id
+  return isNewVehicle || vehicle.odometer_unit_changed
+    ? { odometer_unit: vehicle.odometer_unit }
+    : {}
 }
 
 /** What an active vehicle row is saved with. */
 export function adminVehicleFields(vehicle: {
+  id?: string
   plate_number: string
   model: string
   odometer_unit: OdometerUnit
-  saved_odometer_unit?: SavedOdometerUnit
+  odometer_unit_changed?: boolean
 }) {
   return {
     plate_number: plateNumberForSave(vehicle.plate_number) || vehicle.plate_number.trim(),
     model: vehicle.model.trim(),
     archived: false,
-    ...changedOdometerUnit(vehicle),
+    ...chosenVehicleUnit(vehicle),
   }
 }
 
@@ -489,7 +482,7 @@ async function syncUserVehicles(
     if (vehicle.archived) {
       const { error } = await supabase
         .from('vehicles')
-        .update({ archived: true, ...changedOdometerUnit(vehicle) })
+        .update({ archived: true, ...chosenVehicleUnit(vehicle) })
         .eq('id', vehicle.id!)
         .eq('user_id', userId)
       if (error) {

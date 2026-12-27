@@ -9,14 +9,12 @@ import {
   inviteAdminUser,
   resendAdminInvite,
   saveAdminUser,
-  savedUnitAfterFailedSave,
   setAdminUserActive,
   setAdminUserEmail,
   setAdminUserPassword,
   syncUserAddresses,
   unarchiveAdminVehicle,
   type AdminUserRow,
-  type SavedOdometerUnit,
 } from '../lib/adminUsers'
 import {
   applyStashedCreateUserDraft,
@@ -162,7 +160,7 @@ type DraftVehicle = {
   model: string
   archived: boolean
   odometer_unit: OdometerUnit
-  saved_odometer_unit?: SavedOdometerUnit
+  odometer_unit_changed?: boolean
 }
 
 type Draft = {
@@ -175,12 +173,6 @@ type Draft = {
   roles: AppRole[]
   vehicles: DraftVehicle[]
   addresses: AddressDraft[]
-}
-
-/** A form left open from before units existed has none, and then the unit counts as unchanged km. */
-function savedUnitOfDraft(vehicle: DraftVehicle): SavedOdometerUnit | undefined {
-  if (!vehicle.id) return undefined
-  return vehicle.saved_odometer_unit === null ? null : odometerUnitOf(vehicle.saved_odometer_unit)
 }
 
 function emptyDraft(): Draft {
@@ -212,7 +204,6 @@ function draftFromUser(user: AdminUserRow): Draft {
       model: vehicle.model,
       archived: vehicle.archived,
       odometer_unit: vehicle.odometer_unit,
-      saved_odometer_unit: vehicle.odometer_unit,
     })),
     addresses: draftsFromRows(user.addresses),
   }
@@ -783,20 +774,12 @@ export function AdminUsersPage({ editUserId, onOpenPersonalFile }: AdminUsersPag
             model: vehicle.model,
             archived: vehicle.archived,
             odometer_unit: odometerUnitOf(vehicle.odometer_unit),
-            saved_odometer_unit: savedUnitOfDraft(vehicle),
+            odometer_unit_changed: vehicle.odometer_unit_changed,
           })),
           addresses,
         })
         if (result.error) {
           setFormError(result.error)
-          setDraft({
-            ...draft,
-            vehicles: draft.vehicles.map((vehicle) => ({
-              ...vehicle,
-              saved_odometer_unit: savedUnitAfterFailedSave(vehicle),
-            })),
-          })
-          void refreshUsers()
           return
         }
         show('המשתמש נשמר', 'done')
@@ -1707,6 +1690,7 @@ export function AdminUsersPage({ editUserId, onOpenPersonalFile }: AdminUsersPag
                         vehicles[index] = {
                           ...vehicle,
                           odometer_unit: odometerUnitOf(event.target.value),
+                          odometer_unit_changed: true,
                         }
                         setDraft({ ...draft, vehicles })
                       }}
