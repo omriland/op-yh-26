@@ -44,6 +44,7 @@ import {
   type MapPin,
   type NearbyResponder,
 } from '../../lib/userAddresses'
+import { useRoadKm, type RoadKmStatus } from '../../lib/useRoadKm'
 import type { CockpitEventPin } from '../../lib/cockpit'
 import { fetchLiveMapPins, subscribeLiveMapPins, type LiveMapPin } from '../../lib/liveMapPins'
 import { freshLivePins, LIVE_PIN_STALE_CHECK_MS, planLivePinSync } from '../../lib/liveTrack'
@@ -170,9 +171,10 @@ export function OpsMapPanel({
 
   const visibleLivePins = useMemo(() => freshLivePins(livePins, clockMs), [livePins, clockMs])
 
+  const { roadKm, status: roadKmStatus } = useRoadKm(origin, pins)
   const nearby = useMemo(
-    () => (origin && pins ? nearbyResponders(pins, origin, SEARCH_VIEW_RADIUS_KM) : []),
-    [origin, pins],
+    () => (origin && pins ? nearbyResponders(pins, origin, SEARCH_VIEW_RADIUS_KM, roadKm) : []),
+    [origin, pins, roadKm],
   )
 
   function handleSearchChange(next: typeof search) {
@@ -233,6 +235,7 @@ export function OpsMapPanel({
             <NearbyRespondersList
               origin={origin}
               rows={nearby}
+              roadKmStatus={roadKmStatus}
               hasPins={pins.length > 0}
               focusUserId={focusUserId}
               onFocus={handleNearbyFocus}
@@ -250,6 +253,7 @@ export function OpsMapPanel({
               eventPins={eventPins}
               livePins={visibleLivePins}
               origin={origin}
+              nearby={nearby}
               focusUserId={focusUserId}
               focusEventId={activeFocusEventId}
               focusEventRequestId={focusEventRequestId}
@@ -268,12 +272,14 @@ export function OpsMapPanel({
 function NearbyRespondersList({
   origin,
   rows,
+  roadKmStatus,
   hasPins,
   focusUserId,
   onFocus,
 }: {
   origin: SearchOrigin
   rows: NearbyResponder[]
+  roadKmStatus: RoadKmStatus
   hasPins: boolean
   focusUserId: string | null
   onFocus: (userId: string) => void
@@ -285,9 +291,10 @@ function NearbyRespondersList({
       </div>
       <p className="t-caption text-muted">{origin.location}</p>
       <p className="t-caption text-muted">
-        מתנדבים בטווח {formatMapDistanceKm(SEARCH_VIEW_RADIUS_KM)}, לפי הכתובת הקרובה ביותר. לחצו על
-        מתנדב כדי למקד את המפה.
+        מתנדבים בטווח {formatMapDistanceKm(SEARCH_VIEW_RADIUS_KM)} בקו אווירי, לפי הכתובת הקרובה
+        ביותר. לחצו על מתנדב כדי למקד את המפה.
       </p>
+      {rows.length > 0 ? <RoadKmNote status={roadKmStatus} /> : null}
       {rows.length === 0 ? (
         <p className="t-body text-muted">
           {hasPins
@@ -314,6 +321,7 @@ function NearbyRespondersList({
                 </span>
                 <span className="user-map-nearby__meta t-caption text-secondary">
                   {row.name} · <span className="mono">{formatMapDistanceKm(row.km)}</span>
+                  {row.isRoadKm ? null : ' אווירי'}
                 </span>
               </button>
             </li>
@@ -324,11 +332,36 @@ function NearbyRespondersList({
   )
 }
 
+/** OpenStreetMap's terms and the routing server's policy ask for the credit and both links. */
+function RoadKmNote({ status }: { status: RoadKmStatus }) {
+  return (
+    <p className="t-caption text-muted" role="status">
+      {status === 'loading' ? (
+        'מחשבים מרחק נסיעה. בינתיים מוצג מרחק אווירי.'
+      ) : status === 'failed' ? (
+        'אין כרגע מרחק נסיעה. מוצג מרחק אווירי.'
+      ) : (
+        <>
+          המרחק הוא בנסיעה בכביש, לפי OSRM ונתוני{' '}
+          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
+            OpenStreetMap
+          </a>
+          .{' '}
+          <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noreferrer">
+            תיקון טעות במפה
+          </a>
+        </>
+      )}
+    </p>
+  )
+}
+
 function applyMapView(
   session: MapSession,
   pins: MapPin[],
   eventPins: CockpitEventPin[],
   origin: SearchOrigin | null,
+  nearby: NearbyResponder[],
   focusUserId: string | null,
   focusEventId?: string | null,
 ): boolean {
@@ -362,9 +395,7 @@ function applyMapView(
   }
 
   const focus = focusUserId
-    ? (origin
-        ? nearbyResponders(pins, origin, SEARCH_VIEW_RADIUS_KM).find((row) => row.userId === focusUserId)
-        : pins.find((pin) => pin.userId === focusUserId))
+    ? (origin ? nearby : pins).find((row) => row.userId === focusUserId)
     : null
 
   if (focus) {
@@ -385,6 +416,7 @@ function OpsMapCanvas({
   eventPins,
   livePins,
   origin,
+  nearby,
   focusUserId,
   focusEventId,
   focusEventRequestId,
@@ -397,6 +429,7 @@ function OpsMapCanvas({
   eventPins: CockpitEventPin[]
   livePins: LiveMapPin[]
   origin: SearchOrigin | null
+  nearby: NearbyResponder[]
   focusUserId: string | null
   focusEventId?: string
   focusEventRequestId?: number
@@ -405,6 +438,9 @@ function OpsMapCanvas({
   fill: boolean
   touchFullscreen: boolean
 }) {
+  /** A ref, so road distances that arrive later re-sort the list without moving the map. */
+  const nearbyRef = useRef(nearby)
+  nearbyRef.current = nearby
   const hostRef = useRef<HTMLDivElement>(null)
   const sessionRef = useRef<MapSession | null>(null)
   const staticOverlaysRef = useRef<MapPinOverlay[]>([])
@@ -617,6 +653,7 @@ function OpsMapCanvas({
       pins,
       eventPins,
       origin,
+      nearbyRef.current,
       focusUserId,
       focusEventId,
     )

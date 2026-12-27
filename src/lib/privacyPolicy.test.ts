@@ -45,6 +45,12 @@ describe('PRIVACY_POLICY', () => {
     expect(text).toMatch(/מי נדרש עדכון/)
   })
 
+  it('says that address coordinates go to an outside routing server, without names', () => {
+    const text = privacyPolicyPlainText()
+    expect(text).toMatch(/נקודות הציון של הכתובות .* נשלחות לשרת ניווט ציבורי/)
+    expect(text).toMatch(/בלי שמות/)
+  })
+
   it('describes first-tier providers and unnamed cyber monitoring', () => {
     const text = privacyPolicyPlainText()
     expect(text).toMatch(/ספקי שירות מהשורה הראשונה/)

@@ -642,7 +642,7 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
-          for fn in admin-users delete-account phone-otp plate-scan privacy-policy send-email smart-search transcribe-feedback unit-broadcast user-feedback; do
+          for fn in admin-users delete-account driving-distance phone-otp plate-scan privacy-policy send-email smart-search transcribe-feedback unit-broadcast user-feedback; do
             echo "Deploying $fn"
             supabase functions deploy "$fn" --project-ref rtvizpsfvtjowbimugns
           done
