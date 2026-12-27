@@ -1,5 +1,6 @@
 import { plateDigits, plateNumberForSave } from './format'
 import { queryVehiclesWithDefaultFallback } from './defaultVehicle'
+import type { OdometerUnit } from './odometerUnit'
 import { supabase } from './supabase'
 
 export type VehicleRow = {
@@ -8,6 +9,7 @@ export type VehicleRow = {
   model: string
   archived: boolean
   is_default: boolean
+  odometer_unit: OdometerUnit
 }
 
 export type VehicleRemoveMode = 'archive' | 'delete'
@@ -23,6 +25,13 @@ export const VEHICLE_ARCHIVE_CONFIRM =
 
 const DUPLICATE_PLATE_ERROR =
   'לא ניתן לשייך את אותה לוחית רישוי יותר מפעם אחת לאותו משתמש.'
+
+export function profileVehicleLabel(
+  vehicle: Pick<VehicleRow, 'model' | 'archived' | 'odometer_unit'>,
+): string {
+  const model = vehicle.archived ? `${vehicle.model} (בארכיון)` : vehicle.model
+  return vehicle.odometer_unit === 'mi' ? `${model} · נספר במייל` : model
+}
 
 export function vehicleRemoveMode(attached: boolean): VehicleRemoveMode {
   return attached ? 'archive' : 'delete'
@@ -83,7 +92,7 @@ export function ownVehicleWriteError(
 
 export async function fetchOwnVehicles(userId: string): Promise<VehicleRow[]> {
   return queryVehiclesWithDefaultFallback(
-    'id, plate_number, model, archived, is_default',
+    'id, plate_number, model, archived, is_default, odometer_unit',
     async (select) => {
       const { data, error } = await supabase
         .from('vehicles')

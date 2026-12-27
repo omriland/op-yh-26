@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  profileVehicleLabel,
   SET_DEFAULT_VEHICLE_LABEL,
   isProfileVehicleEditing,
   leftoverUnsavedVehicleDrafts,
@@ -7,6 +8,17 @@ import {
   vehicleFieldsForSave,
   vehicleRemoveMode,
 } from './vehicles'
+
+describe('profileVehicleLabel', () => {
+  it('says when a vehicle counts miles, and says nothing for km', () => {
+    expect(profileVehicleLabel({ model: 'פורד', archived: false, odometer_unit: 'mi' })).toBe('פורד · נספר במייל')
+    expect(profileVehicleLabel({ model: 'מאזדה', archived: false, odometer_unit: 'km' })).toBe('מאזדה')
+  })
+
+  it('keeps the archive note', () => {
+    expect(profileVehicleLabel({ model: 'פורד', archived: true, odometer_unit: 'mi' })).toBe('פורד (בארכיון) · נספר במייל')
+  })
+})
 
 describe('vehicleRemoveMode', () => {
   it('archives when the vehicle is attached to an event or shift', () => {

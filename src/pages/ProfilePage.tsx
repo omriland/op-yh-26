@@ -18,7 +18,9 @@ import {
   SET_DEFAULT_VEHICLE_LABEL,
   fetchOwnVehicles,
   setDefaultVehicle,
+  profileVehicleLabel,
 } from '../lib/vehicles'
+import { odometerUnitOf, type OdometerUnit } from '../lib/odometerUnit'
 import { Avatar } from '../components/ui/Avatar'
 import { LicensePlate } from '../components/ui/LicensePlate'
 import { Button } from '../components/ui/Button'
@@ -51,6 +53,7 @@ type VehicleDraft = {
   model: string
   archived: boolean
   is_default: boolean
+  odometer_unit: OdometerUnit
 }
 
 function sortProfileVehicles(vehicles: VehicleDraft[]): VehicleDraft[] {
@@ -68,6 +71,7 @@ function toDraft(vehicle: {
   model: string
   archived: boolean
   is_default: boolean
+  odometer_unit?: string | null
 }): VehicleDraft {
   return {
     key: vehicle.id,
@@ -76,6 +80,7 @@ function toDraft(vehicle: {
     model: vehicle.model,
     archived: Boolean(vehicle.archived),
     is_default: Boolean(vehicle.is_default),
+    odometer_unit: odometerUnitOf(vehicle.odometer_unit),
   }
 }
 
@@ -356,7 +361,7 @@ export function ProfilePage({ onOpenBotSettings }: { onOpenBotSettings?: () => v
               vehicles.map((vehicle) => (
                 <Ledger key={vehicle.key}>
                   <LedgerRow
-                    label={vehicle.archived ? `${vehicle.model} (בארכיון)` : vehicle.model}
+                    label={profileVehicleLabel(vehicle)}
                     value={
                       <span className="profile-vehicle">
                         <LicensePlate plate={formatPlate(vehicle.plate_number)} />

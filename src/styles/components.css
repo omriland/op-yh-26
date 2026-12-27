@@ -5896,7 +5896,7 @@ html[data-keyboard-open] .event-form__footer {
 
 @media (min-width: 641px) {
   .vehicle-row__fields {
-    grid-template-columns: 1fr 1fr auto;
+    grid-template-columns: 1fr 1fr minmax(120px, 0.6fr) auto;
   }
 
   .vehicle-row__fields .icon-btn,

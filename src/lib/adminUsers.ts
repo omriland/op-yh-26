@@ -1,6 +1,7 @@
 import type { AppRole } from './auth'
 import { compareAdminUsers } from './adminUserStatus'
 import { findDuplicatePlate, phoneDigits, plateNumberForSave } from './format'
+import { odometerUnitOf, type OdometerUnit } from './odometerUnit'
 import { supabase } from './supabase'
 import { syncUserRolesDiff } from './syncUserRolesDiff'
 import { fetchAdminLastActive, mergeLastActive } from './userPresence'
@@ -18,6 +19,7 @@ export type AdminVehicle = {
   plate_number: string
   model: string
   archived: boolean
+  odometer_unit: OdometerUnit
 }
 
 export type AdminUserRow = {
@@ -53,7 +55,7 @@ export type InviteUserInput = {
   phone?: string | null
   volunteer_status: VolunteerStatus
   roles: AppRole[]
-  vehicles: { plate_number: string; model: string }[]
+  vehicles: { plate_number: string; model: string; odometer_unit: OdometerUnit }[]
   addresses: PersistableAddress[]
 }
 
@@ -68,7 +70,13 @@ export type SaveUserInput = {
   /** Set when the profile is linked to the volunteer system, which then owns the status. */
   volunteer_system_callsign: string | null
   roles: AppRole[]
-  vehicles: { id?: string; plate_number: string; model: string; archived?: boolean }[]
+  vehicles: {
+    id?: string
+    plate_number: string
+    model: string
+    archived?: boolean
+    odometer_unit: OdometerUnit
+  }[]
   addresses: PersistableAddress[]
 }
 
@@ -121,7 +129,7 @@ export async function fetchAdminUsers(): Promise<AdminUserRow[]> {
       supabase.from('user_roles').select('user_id, role').in('user_id', ids),
       supabase
         .from('vehicles')
-        .select('id, user_id, plate_number, model, archived')
+        .select('id, user_id, plate_number, model, archived, odometer_unit')
         .in('user_id', ids),
       supabase
         .from('user_addresses')
@@ -179,6 +187,7 @@ export async function fetchAdminUsers(): Promise<AdminUserRow[]> {
         plate_number: row.plate_number as string,
         model: row.model as string,
         archived: Boolean(row.archived),
+        odometer_unit: odometerUnitOf(row.odometer_unit),
       })),
     addresses: (addressRows ?? [])
       .filter((row) => row.user_id === profile.id)
@@ -404,6 +413,20 @@ export async function syncUserAddresses(
   return { error: null }
 }
 
+/** What an active vehicle row is saved with. Changing the unit leaves finished reports as they are. */
+export function adminVehicleFields(vehicle: {
+  plate_number: string
+  model: string
+  odometer_unit: OdometerUnit
+}) {
+  return {
+    plate_number: plateNumberForSave(vehicle.plate_number) || vehicle.plate_number.trim(),
+    model: vehicle.model.trim(),
+    archived: false,
+    odometer_unit: vehicle.odometer_unit,
+  }
+}
+
 async function syncUserVehicles(
   userId: string,
   nextVehicles: SaveUserInput['vehicles'],
@@ -447,16 +470,11 @@ async function syncUserVehicles(
       continue
     }
 
-    const plate = plateNumberForSave(vehicle.plate_number) || vehicle.plate_number.trim()
-    const model = vehicle.model.trim()
-    if (!plate || !model) continue
+    const fields = adminVehicleFields(vehicle)
+    if (!fields.plate_number || !fields.model) continue
     const { error } = await supabase
       .from('vehicles')
-      .update({
-        plate_number: plate,
-        model,
-        archived: false,
-      })
+      .update(fields)
       .eq('id', vehicle.id!)
       .eq('user_id', userId)
     if (error) {
@@ -474,9 +492,7 @@ async function syncUserVehicles(
     const { error } = await supabase.from('vehicles').insert(
       toInsert.map((vehicle) => ({
         user_id: userId,
-        plate_number: plateNumberForSave(vehicle.plate_number) || vehicle.plate_number.trim(),
-        model: vehicle.model.trim(),
-        archived: false,
+        ...adminVehicleFields(vehicle),
       })),
     )
     if (error) {
