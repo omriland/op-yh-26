@@ -90,6 +90,12 @@ describe('nearbyResponders with road distances', () => {
     expect(row?.km).toBeCloseTo(8.3, 1)
   })
 
+  it('lists people without a road distance after those who have one', () => {
+    const pins = [pin('beit-shemesh', beitShemesh), pin('modiin', modiin)]
+    const rows = nearbyResponders(pins, shaarHagai, 30, new Map([[pointKey(modiin), 14]]))
+    expect(rows.map((row) => row.userId)).toEqual(['modiin', 'beit-shemesh'])
+  })
+
   it('prefers a known drive over a shorter straight line of the same person', () => {
     const pins = [pin('a', beitShemesh, 'בית'), pin('a', modiin, 'עבודה')]
     const [row] = nearbyResponders(pins, shaarHagai, 30, new Map([[pointKey(modiin), 14]]))

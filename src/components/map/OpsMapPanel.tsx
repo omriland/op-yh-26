@@ -40,6 +40,7 @@ import {
   mapBoundsForRadiusKm,
   mapUserPinChrome,
   nearbyResponders,
+  pointKey,
   SEARCH_VIEW_RADIUS_KM,
   type MapPin,
   type NearbyResponder,
@@ -181,11 +182,15 @@ export function OpsMapPanel({
     setSearch(next)
     if (next.location_place_id && next.location_lat != null && next.location_lng != null) {
       setIgnoreEventFocus(true)
-      setOrigin({
+      const nextOrigin = {
         location: next.location,
         lat: next.location_lat,
         lng: next.location_lng,
-      })
+      }
+      // Leaving the field restores the same place. Keeping its object keeps the road distances.
+      setOrigin((current) =>
+        current && pointKey(current) === pointKey(nextOrigin) ? current : nextOrigin,
+      )
       setFocusUserId(null)
       return
     }
@@ -200,6 +205,9 @@ export function OpsMapPanel({
     setFocusUserId(userId)
   }
 
+  const focusedPin = focusUserId
+    ? (origin ? nearby : (pins ?? [])).find((row) => row.userId === focusUserId)
+    : undefined
   const activeFocusEventId = ignoreEventFocus ? undefined : focusEventId
 
   const hasPins = (pins?.length ?? 0) > 0 || eventPins.length > 0 || visibleLivePins.length > 0
@@ -253,8 +261,8 @@ export function OpsMapPanel({
               eventPins={eventPins}
               livePins={visibleLivePins}
               origin={origin}
-              nearby={nearby}
-              focusUserId={focusUserId}
+              focusLat={focusedPin?.lat}
+              focusLng={focusedPin?.lng}
               focusEventId={activeFocusEventId}
               focusEventRequestId={focusEventRequestId}
               onEventSelect={onEventSelect}
@@ -361,8 +369,7 @@ function applyMapView(
   pins: MapPin[],
   eventPins: CockpitEventPin[],
   origin: SearchOrigin | null,
-  nearby: NearbyResponder[],
-  focusUserId: string | null,
+  focus: { lat: number; lng: number } | null,
   focusEventId?: string | null,
 ): boolean {
   session.searchOverlay?.setMap(null)
@@ -394,12 +401,8 @@ function applyMapView(
     return true
   }
 
-  const focus = focusUserId
-    ? (origin ? nearby : pins).find((row) => row.userId === focusUserId)
-    : null
-
   if (focus) {
-    session.map.panTo({ lat: focus.lat, lng: focus.lng })
+    session.map.panTo(focus)
     session.map.setZoom(OPS_MAP_FOCUS_ZOOM)
     return true
   }
@@ -416,8 +419,8 @@ function OpsMapCanvas({
   eventPins,
   livePins,
   origin,
-  nearby,
-  focusUserId,
+  focusLat,
+  focusLng,
   focusEventId,
   focusEventRequestId,
   onEventSelect,
@@ -429,8 +432,9 @@ function OpsMapCanvas({
   eventPins: CockpitEventPin[]
   livePins: LiveMapPin[]
   origin: SearchOrigin | null
-  nearby: NearbyResponder[]
-  focusUserId: string | null
+  /** The focused volunteer's address. It follows the list when a road distance changes the address. */
+  focusLat?: number
+  focusLng?: number
   focusEventId?: string
   focusEventRequestId?: number
   onEventSelect?: (eventId: string) => void
@@ -438,9 +442,6 @@ function OpsMapCanvas({
   fill: boolean
   touchFullscreen: boolean
 }) {
-  /** A ref, so road distances that arrive later re-sort the list without moving the map. */
-  const nearbyRef = useRef(nearby)
-  nearbyRef.current = nearby
   const hostRef = useRef<HTMLDivElement>(null)
   const sessionRef = useRef<MapSession | null>(null)
   const staticOverlaysRef = useRef<MapPinOverlay[]>([])
@@ -453,7 +454,8 @@ function OpsMapCanvas({
   const applyingViewRef = useRef(true)
   const viewInitializedRef = useRef(false)
   const prevOriginRef = useRef(origin)
-  const prevFocusUserIdRef = useRef(focusUserId)
+  const prevFocusLatRef = useRef(focusLat)
+  const prevFocusLngRef = useRef(focusLng)
   const prevFocusEventIdRef = useRef(focusEventId)
   const prevFocusEventRequestIdRef = useRef(focusEventRequestId)
   const eventFocusAppliedKeyRef = useRef<string | null>(null)
@@ -637,13 +639,15 @@ function OpsMapCanvas({
       initialized: viewInitializedRef.current,
       originChanged: origin !== prevOriginRef.current,
       focusChanged:
-        focusUserId !== prevFocusUserIdRef.current ||
+        focusLat !== prevFocusLatRef.current ||
+        focusLng !== prevFocusLngRef.current ||
         focusEventId !== prevFocusEventIdRef.current ||
         focusEventRequestId !== prevFocusEventRequestIdRef.current ||
         eventFocusReady,
     })
     prevOriginRef.current = origin
-    prevFocusUserIdRef.current = focusUserId
+    prevFocusLatRef.current = focusLat
+    prevFocusLngRef.current = focusLng
     prevFocusEventIdRef.current = focusEventId
     prevFocusEventRequestIdRef.current = focusEventRequestId
     if (!shouldRefitOpsMapView(trigger, userHasMovedMapRef.current)) return
@@ -653,8 +657,7 @@ function OpsMapCanvas({
       pins,
       eventPins,
       origin,
-      nearbyRef.current,
-      focusUserId,
+      focusLat !== undefined && focusLng !== undefined ? { lat: focusLat, lng: focusLng } : null,
       focusEventId,
     )
     viewInitializedRef.current = true
@@ -662,7 +665,7 @@ function OpsMapCanvas({
       eventFocusAppliedKeyRef.current = eventFocusKey
     }
     if (!moved) applyingViewRef.current = false
-  }, [mapReady, origin, focusUserId, focusEventId, focusEventRequestId, pins, eventPins])
+  }, [mapReady, origin, focusLat, focusLng, focusEventId, focusEventRequestId, pins, eventPins])
 
   useEffect(() => {
     const session = sessionRef.current

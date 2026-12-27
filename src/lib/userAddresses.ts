@@ -324,7 +324,13 @@ export function nearbyResponders(
       ...measured,
     })
   }
-  return [...best.values()].sort((a, b) => a.km - b.km || a.callsign.localeCompare(b.callsign, 'he'))
+  // Straight lines go after road distances: set side by side, they would look closer than they are.
+  return [...best.values()].sort(
+    (a, b) =>
+      Number(b.isRoadKm) - Number(a.isRoadKm) ||
+      a.km - b.km ||
+      a.callsign.localeCompare(b.callsign, 'he'),
+  )
 }
 
 function emptySlot(kind: 'home' | 'work' | 'other'): AddressDraft {

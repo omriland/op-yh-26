@@ -27,7 +27,9 @@ const OSRM_USER_AGENT = "driving-distance/1.0";
 
 const requestQueue = createRequestQueue();
 
-class QueueFullError extends Error {}
+class QueueFullError extends Error {
+  override name = "QueueFullError";
+}
 
 async function fetchTableKilometres(
   origin: Coordinate,
@@ -72,16 +74,23 @@ Deno.serve(async (req) => {
     const request = parseDistanceRequest(await req.json().catch(() => null));
     if (!request) return json(400, { error: "invalid_body" });
 
-    try {
-      const tables = await Promise.all(
-        splitIntoTables(request.points).map((points) => fetchTableKilometres(request.origin, points)),
-      );
-      return json(200, { km: tables.flat() });
-    } catch (error) {
-      if (error instanceof QueueFullError) return json(429, { error: "busy" });
+    const tables = splitIntoTables(request.points);
+    const results = await Promise.allSettled(
+      tables.map((points) => fetchTableKilometres(request.origin, points)),
+    );
+    const failures = results.flatMap((result) => result.status === "rejected" ? [result.reason] : []);
+    for (const failure of failures) {
       // The error name only: a fetch error's message can hold the address with the coordinates.
-      console.error("driving-distance routing failed", error instanceof Error ? error.name : "unknown");
-      return json(502, { error: "routing_failed" });
+      console.error("driving-distance routing failed", failure instanceof Error ? failure.name : "unknown");
     }
+    if (failures.length === results.length) {
+      const isBusy = failures.every((failure) => failure instanceof QueueFullError);
+      return isBusy ? json(429, { error: "busy" }) : json(502, { error: "routing_failed" });
+    }
+    // One failed table must not cost the distances of the other.
+    const km = results.flatMap((result, index) =>
+      result.status === "fulfilled" ? result.value : tables[index].map(() => null)
+    );
+    return json(200, { km });
   });
 });
