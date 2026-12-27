@@ -5,7 +5,8 @@ type Point = { lat: number; lng: number }
 
 /** The driving-distance function refuses a longer list; the farthest points keep the straight line. */
 export const MAX_ROAD_POINTS = 198
-const ROAD_DISTANCE_TIMEOUT_MS = 10_000
+/** Past this the straight lines are more useful than more waiting. */
+const ROAD_DISTANCE_TIMEOUT_MS = 6000
 
 /** Each different point within the radius once, nearest first. */
 export function pointsToMeasure(points: readonly Point[], origin: Point, maxKm: number): Point[] {

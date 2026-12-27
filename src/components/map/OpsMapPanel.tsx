@@ -45,6 +45,7 @@ import {
   type MapPin,
   type NearbyResponder,
 } from '../../lib/userAddresses'
+import { useRowsSlideOnReorder } from '../../lib/useRowsSlideOnReorder'
 import { useRoadKm, type RoadKmStatus } from '../../lib/useRoadKm'
 import type { CockpitEventPin } from '../../lib/cockpit'
 import { fetchLiveMapPins, subscribeLiveMapPins, type LiveMapPin } from '../../lib/liveMapPins'
@@ -292,6 +293,9 @@ function NearbyRespondersList({
   focusUserId: string | null
   onFocus: (userId: string) => void
 }) {
+  const listRef = useRef<HTMLOListElement>(null)
+  useRowsSlideOnReorder(listRef, rows)
+
   return (
     <section className="user-map-nearby" aria-label="מתנדבים קרובים">
       <div className="form-section">
@@ -302,7 +306,7 @@ function NearbyRespondersList({
         מתנדבים בטווח {formatMapDistanceKm(SEARCH_VIEW_RADIUS_KM)} בקו אווירי, לפי הכתובת הקרובה
         ביותר. לחצו על מתנדב כדי למקד את המפה.
       </p>
-      {rows.length > 0 ? <RoadKmNote status={roadKmStatus} /> : null}
+      {rows.length > 0 ? <RoadKmStatusLine status={roadKmStatus} /> : null}
       {rows.length === 0 ? (
         <p className="t-body text-muted">
           {hasPins
@@ -310,9 +314,9 @@ function NearbyRespondersList({
             : 'אין כתובות מתנדבים להשוואה.'}
         </p>
       ) : (
-        <ol className="user-map-nearby__list">
+        <ol className="user-map-nearby__list" ref={listRef}>
           {rows.map((row) => (
-            <li key={row.userId}>
+            <li key={row.userId} data-row-key={row.userId}>
               <button
                 type="button"
                 className={[
@@ -336,30 +340,41 @@ function NearbyRespondersList({
           ))}
         </ol>
       )}
+      {rows.length > 0 && roadKmStatus === 'ready' ? <RoadKmCredit /> : null}
     </section>
   )
 }
 
-/** OpenStreetMap's terms and the routing server's policy ask for the credit and both links. */
-function RoadKmNote({ status }: { status: RoadKmStatus }) {
+/** One line in every state, so the list under it does not move when the distances arrive. */
+function RoadKmStatusLine({ status }: { status: RoadKmStatus }) {
   return (
-    <p className="t-caption text-muted" role="status">
+    <p className="user-map-nearby__status t-caption text-secondary" role="status">
       {status === 'loading' ? (
-        'מחשבים מרחק נסיעה. בינתיים מוצג מרחק אווירי.'
+        <>
+          <span className="user-map-nearby__spinner" aria-hidden="true" />
+          מחשב מרחקי נסיעה…
+        </>
       ) : status === 'failed' ? (
         'אין כרגע מרחק נסיעה. מוצג מרחק אווירי.'
       ) : (
-        <>
-          המרחק הוא בנסיעה בכביש, לפי OSRM ונתוני{' '}
-          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
-            OpenStreetMap
-          </a>
-          .{' '}
-          <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noreferrer">
-            תיקון טעות במפה
-          </a>
-        </>
+        'לפי מרחק נסיעה בכביש'
       )}
+    </p>
+  )
+}
+
+/** OpenStreetMap's terms and the routing server's policy ask for the credit and both links. */
+function RoadKmCredit() {
+  return (
+    <p className="t-caption text-muted">
+      מרחקי הנסיעה לפי OSRM ונתוני{' '}
+      <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
+        OpenStreetMap
+      </a>
+      .{' '}
+      <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noreferrer">
+        תיקון טעות במפה
+      </a>
     </p>
   )
 }
