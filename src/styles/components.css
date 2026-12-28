@@ -6273,6 +6273,8 @@ html[data-keyboard-open] .event-form__footer {
 }
 
 .report-case-count--quiet {
+  /* The card's own colour, so the big icon behind does not cross the words. */
+  background: inherit;
   border-color: color-mix(in srgb, currentColor 45%, transparent);
 }
 
