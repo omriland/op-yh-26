@@ -93,6 +93,16 @@ describe('readReportAnswer', () => {
     expect(report).not.toBeNull()
     expect(report?.missing ?? []).toEqual([])
   })
+  it('forgets a missing query that was taken off, although a measure of another query has the same name', () => {
+    const page = '<b data-n="fuel.0"></b><b data-n="sum.fuel"></b>'
+    const { report } = read('<edit><old><b data-n="fuel.0"></b></old><new></new></edit>', { ...withFuel, page })
+    expect(report?.page).toBe('<b data-n="sum.fuel"></b>')
+    expect(report?.missing).toBeUndefined()
+  })
+  it('keeps a missing query that the page never names whole, because its code may build the name', () => {
+    const page = "<p>ישן</p><script>R.chart('#c', 'bar', 'fu' + 'el')</script>"
+    expect(read('<edit><old>ישן</old><new>חדש</new></edit>', { ...withFuel, page }).report?.missing).toEqual(withFuel.missing)
+  })
   it('needs both halves for a first report', () => {
     expect(read('<page><p>a</p></page>', null)).toMatchObject({ report: null, problems: ['חסר data'] })
     expect(read(dataPart(data), null)).toMatchObject({ report: null, problems: ['חסר page'] })

@@ -41,8 +41,9 @@ function openedText(report: Report, isBroken: boolean, sharedBy: string | null):
 /** What does not work in a saved report, for Claude to mend when the manager asks. */
 function openedBackground({ missing = [] }: Report, errors: string[]): string | undefined {
   const lines = [
-    ...missing.map(({ id, query }) => `- השאילתה ${id} כבר לא מוכרת במערכת, והדף עוד מציג אותה: ${JSON.stringify(query).slice(0, MAX_QUERY_CHARS)}`),
+    // First, because a long message is cut at its end.
     ...errors.map((error) => `- שגיאה בדף: ${error}`),
+    ...missing.map(({ id, query }) => `- השאילתה ${id} כבר לא מוכרת במערכת, והדף עוד מציג אותה: ${JSON.stringify(query).slice(0, MAX_QUERY_CHARS)}`),
   ]
   return lines.length > 0 ? `פתחתי דוח שמור. מה שלא עובד בו:\n${lines.join('\n')}` : undefined
 }

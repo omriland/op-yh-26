@@ -42,7 +42,9 @@ function startPrintPage(run) {
       if (visibility === 'hidden') element.style.setProperty('visibility', 'visible', 'important')
       // Paper does not scroll: what a box hides would be missing from the file.
       if (SCROLLS.test(overflowX + overflowY)) {
-        for (const [name, value] of [['overflow', 'visible'], ['height', 'auto'], ['max-height', 'none']]) element.style.setProperty(name, value, 'important')
+        const isCut = element.scrollHeight > element.clientHeight + 1
+        element.style.setProperty('overflow', 'visible', 'important')
+        if (isCut) for (const [name, value] of [['height', 'auto'], ['max-height', 'none']]) element.style.setProperty(name, value, 'important')
       }
       // On paper a fixed part is repeated on every page, over what is there.
       if (position === 'fixed' || position === 'sticky') element.style.setProperty('position', 'static', 'important')

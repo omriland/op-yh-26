@@ -51,6 +51,9 @@ export function answerStage(answer: string): string {
   return STAGES.find(([tag]) => answer.includes(tag))?.[1] ?? 'חושב'
 }
 
+/** Whether a page names a query, as in "fuel.0" or R.data.fuel. In "sum.fuel" it is a measure. */
+const speaksOf = (page: string, id: string) => new RegExp(`(?:^|[^\\w.]|\\bdata\\.)${id.replace(/\W/g, '\\$&')}(?!\\w)`).test(page)
+
 /** Reads Claude's answer and applies it to the report on screen. */
 export function readReportAnswer(answer: string, current: Report | null, vocab: ReportVocab): ReportAnswer {
   const problems: string[] = []
@@ -70,8 +73,9 @@ export function readReportAnswer(answer: string, current: Report | null, vocab: 
   if (!isChanged || problems.length > 0) return { reply, report: null, problems }
   if (!page) return { reply, report: null, problems: ['חסר page'] }
   if (!data) return { reply, report: null, problems: ['חסר data'] }
-  // A missing query is forgotten once the page no longer speaks of it, or Claude wrote another by its name.
-  const isStillMissing = ({ id }: MissingQuery) => page.includes(id) && !data.queries.some((query) => query.id === id)
+  // A missing query is forgotten once Claude took it off the page, or wrote another by its name.
+  const isTakenOff = (id: string) => speaksOf(current?.page ?? '', id) && !speaksOf(page, id)
+  const isStillMissing = ({ id }: MissingQuery) => !isTakenOff(id) && !data.queries.some((query) => query.id === id)
   const missing = current?.missing?.filter(isStillMissing) ?? []
   return { reply, report: { data, page, asked: current?.asked ?? [], ...(missing.length > 0 && { missing }) }, problems }
 }
