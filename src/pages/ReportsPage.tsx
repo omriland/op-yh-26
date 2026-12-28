@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { BarChart3, Search } from 'lucide-react'
 import { EmptyState } from '../components/ui/EmptyState'
 import { Button } from '../components/ui/Button'
+import { ReportBuilder } from '../components/reports/builder/ReportBuilder'
 import { ReportCatalogCard } from '../components/reports/ReportCatalogCard'
 import { ReportRunner } from '../components/reports/ReportRunner'
 import { LegacyReportArchive } from '../components/reports/LegacyReportArchive'
@@ -55,11 +56,12 @@ export function ReportsPage({ asTable, onOpenEvent }: ReportsPageProps) {
     return <LegacyReportArchive onBack={() => setShowLegacy(false)} />
   }
 
-  return (
+  const canBuild = isAdmin || roles.includes('super_admin')
+  const catalog = (
     <div className="stack-4">
       <div className="page-head">
         <div>
-          <h1 className="t-title">דוחות וסטטיסטיקות</h1>
+          {canBuild ? <h2 className="t-title">דוחות קבועים</h2> : <h1 className="t-title">דוחות וסטטיסטיקות</h1>}
         </div>
       </div>
 
@@ -124,4 +126,6 @@ export function ReportsPage({ asTable, onOpenEvent }: ReportsPageProps) {
       )}
     </div>
   )
+
+  return canBuild ? <ReportBuilder onOpenEvent={onOpenEvent}>{catalog}</ReportBuilder> : catalog
 }

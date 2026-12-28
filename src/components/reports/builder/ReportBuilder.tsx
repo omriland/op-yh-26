@@ -1,0 +1,104 @@
+import { useState } from 'react'
+import type { ReactNode } from 'react'
+import { SOURCE_LABELS } from '../../../../supabase/functions/_shared/reportCatalog'
+import { formatNumber } from '../../../lib/format'
+import { skippedFilters } from '../../../lib/reportBuilder/pageData'
+import type { ReportNumbers } from '../../../lib/reportBuilder/reportApi'
+import { useToast } from '../../ui/Toast'
+import { ReportChat } from './ReportChat'
+import { ReportRecordsDialog } from './ReportRecordsDialog'
+import { ReportToolbar } from './ReportToolbar'
+import { useReportBuilder } from './useReportBuilder'
+import './ReportBuilder.css'
+
+const MAX_STRANGE_NUMBERS = 5
+
+function basisText({ basis, queries }: ReportNumbers): string {
+  const counts = basis.map(({ source, count }) => `${formatNumber(count)} ${SOURCE_LABELS[source]}`)
+  const notes = skippedFilters(queries).map((note) => `${note}. `)
+  return `מבוסס על ${counts.join(', ')}. ${notes.join('')}לחיצה על מספר מציגה מה מאחוריו.`
+}
+
+type ReportBuilderProps = {
+  /** What stands on the results side until there is a report. */
+  children: ReactNode
+  onOpenEvent: (eventId: string) => void
+}
+
+/** The managers' reports screen: a chat with Claude beside the report it builds. */
+export function ReportBuilder({ children, onOpenEvent }: ReportBuilderProps) {
+  const { show: showToast } = useToast()
+  const [phoneView, setPhoneView] = useState<'chat' | 'results'>('chat')
+  const onProblem = (message: string) => showToast(message, 'alert')
+  const builder = useReportBuilder(onProblem)
+  const { version, progress, records } = builder
+  const isBusy = progress !== null
+  const isFirstReport = isBusy && !version
+
+  return (
+    <div className="report-builder" data-view={phoneView}>
+      <div className="report-builder__tabs" role="group" aria-label="תצוגה">
+        <button type="button" aria-pressed={phoneView === 'chat'} onClick={() => setPhoneView('chat')}>
+          שיחה
+        </button>
+        <button type="button" aria-pressed={phoneView === 'results'} onClick={() => setPhoneView('results')}>
+          {version ? 'הדוח' : 'דוחות קבועים'}
+        </button>
+      </div>
+      <ReportChat
+        messages={builder.messages}
+        progress={progress}
+        shown={version}
+        onAsk={(text) => void builder.ask(text)}
+        onStop={builder.stop}
+        onOpenVersion={(chosen) => {
+          builder.goTo(chosen)
+          setPhoneView('results')
+        }}
+        onStartOver={() => {
+          builder.startOver()
+          setPhoneView('chat')
+        }}
+      />
+      <section className="report-stage" aria-label="תוצאות" aria-busy={isBusy}>
+        {version ? (
+          <ReportToolbar
+            version={version}
+            canUndo={builder.canUndo}
+            isBusy={isBusy}
+            onUndo={builder.undo}
+            onRemoveFilter={builder.removeFilter}
+            onProblem={onProblem}
+          />
+        ) : null}
+        <div className="report-stage__body">
+          <div className="report-stage__pages" ref={builder.pagesRef} />
+          {isFirstReport ? (
+            <div className="report-stage__skeleton" aria-hidden="true">
+              {Array.from({ length: 8 }, (_, place) => (
+                <i key={place} />
+              ))}
+            </div>
+          ) : null}
+          {!version && !isBusy ? <div className="report-stage__home">{children}</div> : null}
+        </div>
+        {version && version.strangeNumbers.length > 0 ? (
+          <p className="report-stage__strange" role="status">
+            שימו לב: {version.strangeNumbers.slice(0, MAX_STRANGE_NUMBERS).join(', ')} נכתבו בדוח ולא הגיעו מהנתונים של המערכת.
+          </p>
+        ) : null}
+        {version ? <p className="report-stage__basis">{basisText(version.numbers)}</p> : null}
+      </section>
+      {records ? (
+        <ReportRecordsDialog
+          request={records}
+          onClose={builder.closeRecords}
+          onOpenEvent={(eventId) => {
+            builder.closeRecords()
+            onOpenEvent(eventId)
+          }}
+        />
+      ) : null}
+    </div>
+  )
+}

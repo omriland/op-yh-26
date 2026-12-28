@@ -5,7 +5,8 @@
 [build.environment]
   NODE_VERSION = "22"
 
-# Baseline browser hardening. CSP deferred (Fonts / Maps / PostHog / Supabase).
+# Baseline browser hardening. The full CSP is deferred (Fonts / Maps / PostHog / Supabase). frame-src
+# is here so that a report's sealed page, which is code Claude wrote, cannot leave to another site.
 [[headers]]
   for = "/*"
   [headers.values]
@@ -15,6 +16,7 @@
     Referrer-Policy = "strict-origin-when-cross-origin"
     Permissions-Policy = "camera=(), microphone=(self), geolocation=(self), payment=()"
     Feature-Policy = "geolocation 'self'"
+    Content-Security-Policy = "frame-src 'self' https://www.google.com https://maps.google.com https://*.posthog.com https://*.cobrowse.io"
 
 # Installers, operational map data, and the partner API are not public pages.
 [[headers]]

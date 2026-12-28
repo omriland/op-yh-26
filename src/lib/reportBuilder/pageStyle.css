@@ -1,0 +1,420 @@
+/* The default look of a report's page, in the app's colours (src/styles/tokens.css). Claude may
+   override any of it. reportFrame.ts puts this text into the sealed page. */
+:root {
+  color-scheme: light;
+  --page: #f6f8fa;
+  --card: #fff;
+  --sunken: #edf1f5;
+  --ink: #0f1b2d;
+  --ink2: #445a73;
+  --ink3: #5b6f86;
+  --accent: #1d4e89;
+  --navy: #182a47;
+  --on: #fff;
+  --subtle: #edf4fb;
+  --hair: rgba(15,27,45,.12);
+  --strong: rgba(15,27,45,.55);
+  --good: #2e7d5b;
+  --warn: #7a5410;
+  --bad: #b3382f;
+  --c1: #1d4e89;
+  --c2: #8fbceb;
+  --c3: #2e6cb4;
+  --c4: #8b9caf;
+  --c5: #ccd6e1;
+  --c6: #0f2a47;
+  --c7: #a9b8c8;
+  --c8: #5f86b0;
+}
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+html {
+  background: var(--page);
+}
+body {
+  margin: 0;
+  padding: 24px;
+  background: var(--page);
+  color: var(--ink);
+  font: 16px/24px Digits,Plex,"Segoe UI",sans-serif;
+  overflow-wrap: break-word;
+}
+h1,h2,h3,p,ul {
+  margin: 0;
+  padding: 0;
+}
+h1 {
+  font-size: 28px;
+  line-height: 36px;
+}
+h2 {
+  font-size: 18px;
+  line-height: 26px;
+  font-weight: 600;
+}
+h3 {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+}
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-align: start;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+[data-show] {
+  cursor: pointer;
+}
+[data-n][data-show]:hover {
+  text-decoration: underline dotted;
+  text-underline-offset: .2em;
+}
+:where(body>*+*) {
+  margin-block-start: 16px;
+}
+:where(.card>h2,.card>h3) {
+  margin-block-end: 8px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 12px;
+}
+.grid.small {
+  grid-template-columns: repeat(auto-fit,minmax(150px,1fr));
+}
+.card {
+  background: var(--card);
+  border: 1px solid var(--hair);
+  border-radius: 8px;
+  padding: 16px;
+}
+.wide {
+  grid-column: 1/-1;
+}
+.big {
+  font-size: 34px;
+  line-height: 1.25;
+  font-weight: 600;
+  display: block;
+  white-space: nowrap;
+}
+.muted {
+  color: var(--ink3);
+  font-size: 13px;
+  line-height: 18px;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+}
+th {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink2);
+  background: var(--sunken);
+  text-align: start;
+  height: 36px;
+  padding-inline: 10px;
+  white-space: nowrap;
+}
+td {
+  border-block-start: 1px solid var(--hair);
+  height: 42px;
+  padding-inline: 10px;
+  white-space: nowrap;
+}
+.n,.n button {
+  text-align: end;
+}
+.r-scroll {
+  overflow-x: auto;
+}
+.r-table td button:hover {
+  text-decoration: underline dotted;
+  text-underline-offset: 4px;
+}
+.r-table td button {
+  min-width: 32px;
+  min-height: 32px;
+}
+.r-none {
+  padding: 24px 0;
+  color: var(--ink3);
+}
+.r-note,.r-ticks,.r-chart small {
+  color: var(--ink3);
+  font-size: 12px;
+  line-height: 16px;
+}
+.r-note {
+  margin-block-start: 6px;
+}
+.r-legend {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-block-end: 8px;
+  font-size: 13px;
+  line-height: 18px;
+}
+.r-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.r-legend i,.r-donut i {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  flex: none;
+}
+.r-run {
+  display: flex;
+  gap: 2px;
+  height: 14px;
+  min-width: 2px;
+}
+.r-run i {
+  display: block;
+  min-width: 1px;
+  background: var(--c1);
+}
+.r-bars>button,.r-share>button {
+  display: grid;
+  grid-template-columns: minmax(64px,28%) 1fr 48px;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  min-height: 32px;
+  font-size: 14px;
+  line-height: 18px;
+  border-radius: 4px;
+}
+.r-share>button {
+  grid-template-columns: minmax(64px,28%) 1fr 44px 48px;
+}
+.r-chart button:hover {
+  background: color-mix(in srgb,var(--c1) 9%,transparent);
+}
+.r-chart b {
+  font-weight: 500;
+  text-align: end;
+}
+.r-share small {
+  text-align: end;
+}
+.r-mark {
+  font-weight: 700;
+}
+.r-bars .r-run i:last-child {
+  border-radius: 4px 0 0 4px;
+}
+.r-track {
+  background: var(--sunken);
+  border-radius: 4px;
+  height: 14px;
+  overflow: hidden;
+}
+.r-track i {
+  display: block;
+  height: 100%;
+  background: var(--c1);
+}
+.r-plot {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: var(--height,190px);
+  border-block-end: 1px solid var(--strong);
+}
+.r-columns .r-plot button {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  font-size: 13px;
+  gap: 4px;
+}
+.r-columns .r-run {
+  flex-direction: column-reverse;
+  width: 84%;
+  max-width: 48px;
+  min-height: 1px;
+  height: auto;
+}
+.r-columns .r-run i {
+  width: 100%;
+}
+.r-columns .r-run i:last-child {
+  border-radius: 4px 4px 0 0;
+}
+.r-lines svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.r-lines polyline {
+  fill: none;
+  stroke-width: 2.5;
+  vector-effect: non-scaling-stroke;
+  stroke-linejoin: round;
+}
+.r-lines small {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+}
+.r-lines button {
+  flex: 1;
+  height: 100%;
+  position: relative;
+}
+.r-lines button i {
+  position: absolute;
+  inset-inline-start: calc(50% - 4px);
+  width: 8px;
+  height: 8px;
+  margin-block-start: -4px;
+  border-radius: 50%;
+  outline: 2px solid var(--card);
+}
+.r-ticks {
+  display: flex;
+  gap: 2px;
+  margin-block-start: 6px;
+}
+.r-ticks span {
+  flex: 1;
+  text-align: center;
+  white-space: nowrap;
+}
+.r-heat {
+  overflow-x: auto;
+}
+.r-cells {
+  display: grid;
+  gap: 2px;
+  font-size: 12px;
+  line-height: 16px;
+}
+.r-heat span {
+  white-space: nowrap;
+  padding-inline-end: 4px;
+  color: var(--ink3);
+  align-self: center;
+}
+.r-heat .r-h {
+  white-space: normal;
+  text-align: center;
+  padding: 0 2px 4px;
+  align-self: end;
+}
+.r-heat button {
+  height: 32px;
+  border-radius: 3px;
+  text-align: center;
+  font-size: 13px;
+}
+.r-heat button:hover {
+  outline: 2px solid var(--ink);
+}
+.r-scatter .r-plot {
+  height: var(--height,240px);
+  border-inline-start: 1px solid var(--strong);
+}
+.r-scatter button {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  margin-inline-start: -12px;
+  margin-block-end: -12px;
+  display: grid;
+  place-items: center;
+}
+.r-scatter button i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--c1);
+  outline: 2px solid var(--card);
+}
+.r-scatter button span {
+  position: absolute;
+  inset-block-end: 20px;
+  white-space: nowrap;
+  font-size: 13px;
+  line-height: 16px;
+}
+.r-axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--ink3);
+}
+.r-donut {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: center;
+}
+.r-donut svg {
+  width: var(--height,170px);
+  flex: none;
+}
+.r-donut circle {
+  fill: none;
+  stroke-width: 6;
+}
+.r-pie circle {
+  stroke-width: 18;
+}
+.r-donut text {
+  font-size: 7px;
+  font-weight: 600;
+  text-anchor: middle;
+  fill: var(--ink);
+}
+.r-donut>div {
+  flex: 1 1 170px;
+}
+.r-donut div>button,.r-other {
+  display: grid;
+  grid-template-columns: 12px 1fr auto auto;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  min-height: 32px;
+  font-size: 14px;
+}
+@media(max-width:640px) {
+  .grid:not(.small) {
+    grid-template-columns: minmax(0,1fr);
+  }
+  .wide {
+    grid-column: auto;
+  }
+  body {
+    padding: 16px;
+  }
+  h1 {
+    font-size: 24px;
+    line-height: 32px;
+  }
+}
