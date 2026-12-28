@@ -69,9 +69,6 @@ describe('openReportPage', () => {
       ariaHidden: null as string | null,
       srcdoc: '',
       setAttribute: (name: string, value: string) => (attributes[name] = value),
-      removeAttribute: (name: string) => {
-        if (name === 'tabindex') frame.tabIndex = 0
-      },
       classList: classes,
       remove: vi.fn(),
     }
@@ -97,8 +94,11 @@ describe('openReportPage', () => {
     const { frame, classes, opening, say } = await open()
     expect([frame.tabIndex, frame.ariaHidden, classes.has('report-page--shown')]).toEqual([-1, 'true', false])
     say({ ready: true })
-    ;(await opening).show()
+    const page = await opening
+    page.show()
     expect([frame.tabIndex, frame.ariaHidden, classes.has('report-page--shown')]).toEqual([0, null, true])
+    page.setReachable(false)
+    expect([frame.tabIndex, frame.ariaHidden, classes.has('report-page--shown')]).toEqual([-1, 'true', true])
   })
   it('never closes the frame to the mouse while it is drawn, or Safari leaves it without scrolling', async () => {
     const { frame, attributes, opening, say } = await open()

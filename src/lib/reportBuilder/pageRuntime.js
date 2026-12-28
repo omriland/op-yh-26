@@ -30,6 +30,14 @@ function startReportPage(data, knownNumbers, run) {
   }
   new MutationObserver(removeFrames).observe(document, { childList: true, subtree: true })
 
+  // The page is drawn while the manager may be typing in the chat, so it takes the keyboard only
+  // after somebody touched it.
+  const ownFocus = [HTMLElement, SVGElement].map(({ prototype }) => [prototype, prototype.focus])
+  ownFocus.forEach(([prototype]) => (prototype.focus = () => {}))
+  const allowFocus = () => ownFocus.forEach(([prototype, focus]) => (prototype.focus = focus))
+  window.addEventListener('pointerdown', allowFocus, { capture: true, once: true })
+  window.addEventListener('keydown', allowFocus, { capture: true, once: true })
+
   const tell = (message) => parent.postMessage({ run, ...message }, '*')
   const tellError = (error) => tell({ error: String(error?.message ?? error).slice(0, MAX_ERROR_CHARS) })
   const guarded = (work) => {

@@ -38,7 +38,7 @@ let lastId = 0
 const nextId = () => ++lastId
 
 /** The conversation, the report on screen and every version of it. */
-export function useReportBuilder(onProblem: (message: string) => void) {
+export function useReportBuilder(onProblem: (message: string) => void, isReportCovered: boolean) {
   /** Where the sealed pages are drawn. It stays on the screen for as long as the builder does. */
   const pagesRef = useRef<HTMLDivElement>(null)
   const [messages, setMessages] = useState<BuilderMessage[]>([])
@@ -93,6 +93,8 @@ export function useReportBuilder(onProblem: (message: string) => void) {
     opened.show()
     setVersion(next)
   }, [])
+
+  useEffect(() => shownPage.current?.setReachable(!isReportCovered), [version, isReportCovered])
 
   const say = (message: Omit<BuilderMessage, 'id'>) => setMessages((all) => [...all, { ...message, id: nextId() }])
 

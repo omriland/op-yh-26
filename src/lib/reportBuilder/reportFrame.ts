@@ -20,6 +20,8 @@ export type OpenedPage = {
   strangeNumbers: string[]
   /** Brings the page into sight. Until then nothing in it can be reached. */
   show: () => void
+  /** False while something covers the page: the keyboard and screen readers skip it, and it is still drawn. */
+  setReachable: (isReachable: boolean) => void
   close: () => void
 }
 
@@ -85,15 +87,18 @@ export async function openReportPage({ box, page, data, knownNumbers, onShow }: 
   frame.className = 'report-page ph-no-capture'
   // Not `inert` and not `visibility: hidden`: Safari decides whether a frame can scroll while it is
   // drawn, and a frame that was closed to the mouse then stays without scrolling after it is shown.
-  frame.tabIndex = -1
-  frame.ariaHidden = 'true'
+  const setReachable = (isReachable: boolean) => {
+    frame.tabIndex = isReachable ? 0 : -1
+    frame.ariaHidden = isReachable ? null : 'true'
+  }
+  setReachable(false)
   let isShown = false
 
   return new Promise((resolve) => {
     const errors: string[] = []
     const finish = (strangeNumbers: string[]) => {
       clearTimeout(timeout)
-      resolve({ errors: [...new Set(errors)], strangeNumbers, show, close })
+      resolve({ errors: [...new Set(errors)], strangeNumbers, show, setReachable, close })
     }
     const hear = (event: MessageEvent<PageMessage>) => {
       if (event.source !== frame.contentWindow || event.data?.run !== run) return
@@ -104,8 +109,7 @@ export async function openReportPage({ box, page, data, knownNumbers, onShow }: 
     }
     const show = () => {
       isShown = true
-      frame.removeAttribute('tabindex')
-      frame.ariaHidden = null
+      setReachable(true)
       frame.classList.add(SHOWN_CLASS)
     }
     const close = () => {
