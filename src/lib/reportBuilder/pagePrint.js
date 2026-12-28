@@ -37,17 +37,24 @@ function startPrintPage(run) {
     document.querySelectorAll('details').forEach((details) => (details.open = true))
     for (const element of document.body.querySelectorAll('*')) {
       if (!element.matches(HOLDS_NUMBERS) && !element.querySelector(HOLDS_NUMBERS)) continue
-      const { display, visibility, position, overflowX, overflowY } = getComputedStyle(element)
+      const { display, visibility, position } = getComputedStyle(element)
       if (display === 'none') element.style.setProperty('display', openDisplay(element), 'important')
       if (visibility === 'hidden') element.style.setProperty('visibility', 'visible', 'important')
-      // Paper does not scroll: what a box hides would be missing from the file.
-      if (SCROLLS.test(overflowX + overflowY)) {
-        const isCut = element.scrollHeight > element.clientHeight + 1
-        element.style.setProperty('overflow', 'visible', 'important')
-        if (isCut) for (const [name, value] of [['height', 'auto'], ['max-height', 'none']]) element.style.setProperty(name, value, 'important')
-      }
       // On paper a fixed part is repeated on every page, over what is there.
       if (position === 'fixed' || position === 'sticky') element.style.setProperty('position', 'static', 'important')
+    }
+  }
+
+  /** Paper does not scroll: what a box hides would be missing from the file. Inner boxes first, because they make the outer ones longer. */
+  function openScrollBoxes() {
+    for (const element of [...document.body.querySelectorAll('*')].reverse()) {
+      const { overflowX, overflowY } = getComputedStyle(element)
+      if (!SCROLLS.test(overflowX + overflowY)) continue
+      const isCut = element.scrollHeight > element.clientHeight + 1
+      element.style.setProperty('overflow', 'visible', 'important')
+      if (!isCut) continue
+      element.style.setProperty('height', 'auto', 'important')
+      element.style.setProperty('max-height', 'none', 'important')
     }
   }
 
@@ -73,6 +80,7 @@ function startPrintPage(run) {
     setTimeout(() => {
       finishAnimations()
       layOpen()
+      openScrollBoxes()
       choosePaper()
       tell({ printable: true, height: document.documentElement.scrollHeight })
     }, DRAWING_MS)
