@@ -6236,9 +6236,51 @@ html[data-keyboard-open] .event-form__footer {
   white-space: pre-line;
 }
 
-.report-catalog-card__count {
-  display: block;
-  padding-block-start: var(--space-1);
+.report-catalog-card--counted .report-catalog-card__copy {
+  max-width: calc(100% - 6.5rem);
+}
+
+.report-case-count {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: var(--space-4);
+  inset-inline-end: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 6rem;
+  min-height: 5.25rem;
+  padding: var(--space-2) var(--space-1);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  text-align: center;
+}
+
+.report-case-count__number {
+  font: 700 28px/32px var(--font-mono);
+}
+
+.report-case-count--waiting {
+  background: var(--accent);
+  color: #fff;
+}
+
+.report-catalog-card--red .report-case-count--waiting,
+.report-catalog-card--blue .report-case-count--waiting {
+  background: var(--surface-raised);
+  color: var(--text-primary);
+}
+
+.report-case-count--quiet {
+  /* The card's own colour, so the big icon behind does not cross the words. */
+  background: inherit;
+  border-color: color-mix(in srgb, currentColor 45%, transparent);
+}
+
+.report-case-count--loading {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  animation: pulse 1.2s ease-in-out infinite;
 }
 
 .report-catalog-card__cta {
@@ -6325,6 +6367,10 @@ html[data-keyboard-open] .event-form__footer {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .report-case-count--loading {
+    animation: none;
+  }
+
   .report-catalog-card,
   .report-catalog-card__cta svg,
   .report-catalog-card__glyph {

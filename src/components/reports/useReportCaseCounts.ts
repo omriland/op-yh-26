@@ -12,6 +12,8 @@ export function useReportCaseCounts(
   kinds: readonly ReportKind[],
   viewer: ReportViewer,
   catalogVisible: boolean,
+  /** Goes up when a report action is saved, which can be just after the person went back here. */
+  savedActions: number,
 ): Record<string, ReportCaseCount> {
   const [counts, setCounts] = useState<Record<string, ReportCaseCount>>({})
   const { userId, isAdmin } = viewer
@@ -40,7 +42,7 @@ export function useReportCaseCounts(
     return () => {
       active = false
     }
-  }, [countedIds, userId, isAdmin, catalogVisible])
+  }, [countedIds, userId, isAdmin, catalogVisible, savedActions])
 
   return counts
 }

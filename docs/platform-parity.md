@@ -203,7 +203,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 | KM exceptions | lead, admin | ✅ | ✅ | ✅ | |
 | KM discrepancy | lead, admin | ✅ | ✅ | ✅ | |
 | Duplicate events | lead, admin | ✅ | ✅ | ✅ | |
-| Case count on the cards of open documentation, KM exceptions and duplicates | lead, admin | ✅ | ❌ | ❌ | Web 2026-12-25. Counts the last 90 days, the period these reports open on |
+| Case count on the cards of open documentation, KM gaps, KM exceptions and duplicates | lead, admin | ✅ | ❌ | ❌ | Web 2026-12-25, KM gaps (admin) and the count box since 2026-12-28. Counts the last 90 days, the period these reports open on |
 | Event preview on hover in KM exceptions and duplicates | admin | ✅ | — | — | Desktop only, web since 2026-11-27 |
 | Fuel summary table | lead, admin | ✅ | ✅ | ✅ | |
 | Fuel quarter and allocation | admin | ✅ | ✅ | ❌ | iPhone has data code, no screen |
@@ -237,6 +237,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 
 ## Change log
 
+- 2026-12-28: web: the card of the km gap report (admin only) also shows how many cases wait, and all counts moved to a box in the corner of the card, filled only when something waits. The km gap report now also reads past the first 1,000 events. Android and iPhone have no such count.
 - 2026-12-27: web and edge function: the map's `מתנדבים קרובים` list shows and sorts by ק״מ by road instead of a straight line. The new `driving-distance` function asks OSRM's public server and sends it coordinates only. While waiting, a small loader says `מחשב מרחקי נסיעה…` and each distance is marked אווירי; the same mark stays when the server does not answer within 6 seconds. The list still covers 30 ק״מ in a straight line. Android: built, waits for a release. iPhone still shows a straight line.
 - 2026-12-27: web and database: a מנהל can mark a vehicle as counted in miles on the user form (every vehicle starts as ק״מ). The volunteer types what the odometer shows and sees the ק״מ; the event page, the shift page, the PDF and the km gap report show ק״מ only. A finished report keeps the unit it was typed in. Android and iPhone: no screen yet, saved km are right.
 - 2026-12-27: web: on the shift page, a manager's actions (edit, new event on a finished shift, reopen, end the reopening, delete) sit in one ⋮ menu beside the stamp. The crew keeps its buttons. Android and iPhone unchanged.

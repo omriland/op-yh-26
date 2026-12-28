@@ -123,7 +123,8 @@ describe('hiding an event from the km gap report', () => {
       select: vi.fn().mockReturnThis(),
       gte: vi.fn().mockReturnThis(),
       lte: vi.fn().mockReturnThis(),
-      order: vi.fn().mockResolvedValue({
+      order: vi.fn().mockReturnThis(),
+      range: vi.fn().mockResolvedValue({
         data: [gappedEvent('hidden', ['r1']), gappedEvent('shown', ['r2'])],
         error: null,
       }),

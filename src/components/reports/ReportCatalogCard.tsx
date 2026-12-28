@@ -11,7 +11,8 @@ import {
   GitCompareArrows,
   Users,
 } from 'lucide-react'
-import { caseCountLabel, type ReportCaseCount } from '../../lib/reports/caseCounts'
+import type { ReportCaseCount } from '../../lib/reports/caseCounts'
+import { ReportCaseCountBox } from './ReportCaseCountBox'
 
 const OPEN_LABEL = 'לפתיחת הדוח'
 
@@ -64,22 +65,24 @@ export function ReportCatalogCard({
 }: ReportCatalogCardProps) {
   const Icon = reportCatalogIcon(id)
   const variant = forcedVariant ?? reportCatalogVariant(index)
+  const countedClass = caseCount ? ' report-catalog-card--counted' : ''
+  const cardClass = `report-catalog-card report-catalog-card--${variant}${countedClass}`
 
   return (
     <button
       type="button"
-      className={`report-catalog-card report-catalog-card--${variant}`}
+      className={cardClass}
       onClick={onOpen}
     >
       <span className="report-catalog-card__copy">
         <span className="report-catalog-card__title t-section">{title}</span>
         <span className="report-catalog-card__includes t-body">{includes}</span>
-        {caseCount ? <CaseCountLine caseCount={caseCount} /> : null}
         <span className="report-catalog-card__cta t-body-strong">
           {ctaLabel}
           <ChevronLeft size={16} strokeWidth={1.75} aria-hidden="true" />
         </span>
       </span>
+      {caseCount ? <ReportCaseCountBox caseCount={caseCount} /> : null}
       <Icon
         className="report-catalog-card__glyph"
         size={160}
@@ -87,20 +90,5 @@ export function ReportCatalogCard({
         aria-hidden="true"
       />
     </button>
-  )
-}
-
-function CaseCountLine({ caseCount }: { caseCount: ReportCaseCount }) {
-  if (caseCount.state === 'loading') {
-    return <span className="report-catalog-card__count t-body">סופר מקרים…</span>
-  }
-  if (caseCount.state === 'failed') {
-    return <span className="report-catalog-card__count t-body">לא הצלחנו לספור את המקרים</span>
-  }
-  return (
-    <span className="report-catalog-card__count">
-      <span className="t-section">{caseCountLabel(caseCount.count)}</span>{' '}
-      <span className="t-body">{caseCount.period}</span>
-    </span>
   )
 }
