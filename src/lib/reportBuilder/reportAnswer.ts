@@ -55,11 +55,13 @@ export function answerStage(answer: string): string {
 export function readReportAnswer(answer: string, current: Report | null, vocab: ReportVocab): ReportAnswer {
   const problems: string[] = []
   const reply = replyOf(answer)
-  // The code of the page may hold any text, so the data is looked for only before it.
+  // The code of the page may hold any text, so the data is looked for only before it and after it.
   const [beforePage] = answer.split('<page>')
-  const dataText = partOf(beforePage, 'data')
+  const pageEnd = answer.lastIndexOf('</page>')
+  const outsidePage = beforePage + (pageEnd < 0 ? '' : answer.slice(pageEnd))
+  const dataText = partOf(outsidePage, 'data')
   const wholePage = partOf(answer, 'page')
-  if (beforePage.includes('<data>') && dataText === null) problems.push('ה-data נקטע באמצע')
+  if (outsidePage.includes('<data>') && dataText === null) problems.push('ה-data נקטע באמצע')
   if (answer.includes('<page>') && wholePage === null) problems.push('ה-page נקטע באמצע')
 
   const data = dataText === null ? (current?.data ?? null) : readData(dataText, vocab, problems)

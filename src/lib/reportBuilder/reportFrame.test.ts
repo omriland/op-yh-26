@@ -26,6 +26,11 @@ describe('reportDocument', () => {
     expect(policy.split(';')).toEqual(["default-src 'none'", "script-src 'unsafe-inline'", "style-src 'unsafe-inline'", 'img-src data:', 'font-src data:', "form-action 'none'", "base-uri 'none'"])
     expect(html.indexOf('Content-Security-Policy')).toBeLessThan(html.indexOf('<script>'))
   })
+  it('leaves no part of the page hidden from its own document', () => {
+    const page = '<div><template ShadowRootMode="open"><iframe srcdoc="x"></iframe></template></div>'
+    const body = reportDocument(page, data, [], 7).split('<body>')[1]
+    expect(body.toLowerCase()).not.toContain('shadowrootmode')
+  })
   it('keeps markup inside the data from ending the script', () => {
     expect(html.match(/<\/script/gi)).toHaveLength(1)
     expect(html.slice(html.indexOf('<script>') + 8, html.indexOf('</script>'))).not.toContain('<script>parent')

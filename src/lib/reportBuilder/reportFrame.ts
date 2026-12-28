@@ -53,9 +53,12 @@ function readFonts(): Promise<string> {
 /** A value inside a script tag: nothing in it can end the script. */
 const inScript = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c').replace(/[\u2028\u2029]/g, ' ')
 
+/** A part of the page that its own document cannot see into, where a frame could hide from pageRuntime.js. */
+const HIDDEN_PART = /shadowrootmode/gi
+
 export function reportDocument(page: string, data: PageData, knownNumbers: string[], run: number, fonts = ''): string {
   const start = `${pageRuntime}\nstartReportPage(${inScript(data)}, ${inScript(knownNumbers)}, ${run})`
-  return `<!DOCTYPE html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${PAGE_POLICY}"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${fonts}${pageStyle}</style><script>${start}</script></head><body>${page}</body></html>`
+  return `<!DOCTYPE html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${PAGE_POLICY}"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${fonts}${pageStyle}</style><script>${start}</script></head><body>${page.replace(HIDDEN_PART, 'data-removed')}</body></html>`
 }
 
 let lastRun = 0

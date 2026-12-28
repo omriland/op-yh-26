@@ -21,6 +21,11 @@ describe('readReportAnswer', () => {
     expect(problems).toEqual([])
     expect(report?.data.title).toBe('דוח')
   })
+  it('reads data that is written after the page', () => {
+    const { report, problems } = read(`<page><h1>חודש שעבר</h1></page>${dataPart({ ...data, period: 'last_month' })}`)
+    expect(problems).toEqual([])
+    expect([report?.data.period, report?.page]).toEqual(['last_month', '<h1>חודש שעבר</h1>'])
+  })
   it('changes nothing for an answer of words only', () => {
     expect(read('<reply>אין לנו נתוני דלק</reply>')).toEqual({ reply: 'אין לנו נתוני דלק', report: null, problems: [] })
   })

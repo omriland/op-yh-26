@@ -69,7 +69,10 @@ export function ReportBuilder({ children, onOpenEvent }: ReportBuilderProps) {
             canUndo={builder.canUndo}
             isBusy={isBusy || builder.isSwitching}
             onUndo={builder.undo}
-            onRemoveFilter={builder.removeFilter}
+            onRemoveFilter={(index) => {
+              // Claude's words and its progress are in the chat, which a phone shows on its own.
+              if (builder.removeFilter(index) === 'by-claude') setPhoneView('chat')
+            }}
             onProblem={onProblem}
           />
         ) : null}

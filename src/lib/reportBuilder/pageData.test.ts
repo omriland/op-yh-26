@@ -171,9 +171,19 @@ describe('the records behind a clicked number', () => {
 
 describe('what a limit and the first day with data leave out', () => {
   const byLead = [['a', '', 'events', 40], ['b', '', 'events', 35], ['c', '', 'events', 25]] as QueryAnswer['cells']
-  it('keeps the sum of all the rows, so a share is a share of everything', () => {
-    const data = group({ by: 'lead', limit: 1 }, byLead)
-    expect([keys(data), data.total, data.whole]).toEqual([['a'], 3, [100]])
+  it('takes the whole from the count without a division, because one event can be in several rows', () => {
+    // Ten events with three volunteers each: the rows add up to 30.
+    const cells = [['a', '', 'events', 10], ['b', '', 'events', 10], ['c', '', 'events', 10]] as QueryAnswer['cells']
+    const data = group({ by: 'responder', limit: 1 }, cells, { whole: [['', '', 'events', 10]] })
+    expect([keys(data), data.total, data.whole]).toEqual([['a'], 3, [10]])
+  })
+  it('says which measures are averages', () => {
+    expect(group({ by: 'type', measures: ['events', 'avg_minutes'] }).averages).toEqual([1])
+  })
+  it('keeps the days in order when a night brings in a day that the filter took out', () => {
+    // Friday at 02:00 belongs to the night of Thursday, and its row is Friday.
+    const filters: ResolvedQuery['filters'] = [{ field: 'weekday', op: 'is_not', values: ['5'] }, { field: 'hours', op: 'is', values: ['22:00', '06:00'] }]
+    expect(keys(group({ by: 'weekday', filters }, [['5', '', 'events', 1]]))).toEqual(['0', '1', '2', '3', '4', '5', '6'])
   })
   it('keeps the latest weeks, and the largest of anything else', () => {
     // The Sundays from 29.11 to 27.12.

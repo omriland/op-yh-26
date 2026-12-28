@@ -3,8 +3,9 @@ import type { ChatTurn } from '../../../../supabase/functions/_shared/reportComp
 import { israelToday } from '../../../lib/availability'
 import { composeReport } from '../../../lib/reportBuilder/composeReport'
 import type { ComposeProgress, Trial } from '../../../lib/reportBuilder/composeReport'
-import { recordsBehind } from '../../../lib/reportBuilder/pageData'
+import { filterText, recordsBehind } from '../../../lib/reportBuilder/pageData'
 import type { RecordsRequest } from '../../../lib/reportBuilder/pageData'
+import { isFilterNamed } from '../../../lib/reportBuilder/report'
 import type { Report } from '../../../lib/reportBuilder/report'
 import { askForReport, readReportNumbers, readReportVocab } from '../../../lib/reportBuilder/reportApi'
 import type { ReportNumbers } from '../../../lib/reportBuilder/reportApi'
@@ -144,7 +145,7 @@ export function useReportBuilder(onProblem: (message: string) => void) {
   }
 
   /** Shows another version. One at a time, and never while Claude works on this one. */
-  async function change(report: Report, numbers: ReportNumbers, onShown: (shown: ReportVersion) => void) {
+  async function change(report: Report, numbers: ReportNumbers | undefined, onShown: (shown: ReportVersion) => void) {
     if (work.current) return
     const turn = new AbortController()
     work.current = turn
@@ -174,8 +175,18 @@ export function useReportBuilder(onProblem: (message: string) => void) {
     void change(report, numbers, () => setPast([...past, version]))
   }
 
-  /** Claude does it, because the headings of the page may name the filter too. */
-  const removeFilter = (filter: string) => void ask(`להסיר את הסינון „${filter}”, גם מהכותרות`)
+  /** Done here and at once, unless the words of the report name the filter: then Claude corrects them too. */
+  function removeFilter(index: number): 'here' | 'by-claude' {
+    if (!version) return 'here'
+    const { report } = version
+    const filters = report.data.filters.filter((_, place) => place !== index)
+    if (isFilterNamed(report, index)) {
+      void ask(`להסיר את הסינון „${filterText(report.data.filters[index])}”, גם מהכותרות`)
+      return 'by-claude'
+    }
+    void change({ ...report, data: { ...report.data, filters } }, undefined, () => setPast([...past, version]))
+    return 'here'
+  }
 
   function startOver() {
     work.current?.abort()

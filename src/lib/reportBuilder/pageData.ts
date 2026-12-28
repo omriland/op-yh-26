@@ -9,8 +9,9 @@ import type { DateRange, ReportFilter, ResolvedQuery } from '../../../supabase/f
 
 /** [row key, column key, measure, value], as report_compute returns them. */
 export type ReportCell = [string, string, string, number]
-/** `rowTotals`: the cells of a split query without its split. The parts of a row may not add up to it. */
-export type QueryAnswer = { cells: ReportCell[]; previous: ReportCell[] | null; rowTotals?: ReportCell[] }
+/** `rowTotals`: the cells of a split query without its split. `whole`: one number for each measure, without any division.
+ * Parts may not add up to either, because one event can belong to several people. */
+export type QueryAnswer = { cells: ReportCell[]; previous: ReportCell[] | null; rowTotals?: ReportCell[]; whole?: ReportCell[] }
 /** Full name and call sign by person id. */
 export type PeopleNames = Record<string, [string | null, string | null]>
 export type ReportRecord = Record<string, unknown> & { id: string }
@@ -33,9 +34,11 @@ export type GroupData = {
   /** Names of the columns of a split, and their keys in the same order. */
   series: string[]
   seriesKeys: string[]
-  /** How many rows there are, and the sum of every measure over all of them, also those a limit left out. */
+  /** How many rows there are, also those a limit left out. */
   total: number
+  /** Every measure without the division into rows, and which of the measures are averages. */
   whole: number[]
+  averages: number[]
   rows: GroupRow[]
 }
 export type ListData = { kind: 'list'; label: string; names: string[]; total: number; rows: { values: (string | number)[] }[] }
@@ -44,6 +47,7 @@ export type PageData = Record<string, QueryData>
 
 const UNKNOWN = 'לא ידוע'
 const NOT_IN_A_SHIFT = 'לא במשמרת'
+const AVERAGES: MeasureId[] = ['avg_minutes', 'events_per_shift']
 const definitionOf = (dimension: DimensionId): DimensionDefinition => DIMENSIONS[dimension]
 
 export const showDay = (day: string) => day.split('-').reverse().join('.')
@@ -115,7 +119,9 @@ function orderedKeys(dimension: DimensionId, query: ResolvedQuery, sizes: Map<st
     const fixed = fixedKeys(dimension, query.filters)
     const others = keys.filter((key) => !fixed.includes(key))
     const place = (key: string) => (key === '' ? order.length : order.indexOf(key))
-    return [...fixed, ...others.sort((a, b) => place(a) - place(b))]
+    const inOrder = (some: string[]) => some.sort((a, b) => place(a) - place(b))
+    // The hours of a night go over midnight, so they keep the order in which they pass.
+    return dimension === 'hour' ? [...fixed, ...inOrder(others)] : inOrder([...fixed, ...others])
   }
   return keys.sort((a, b) => sizes.get(b)! - sizes.get(a)! || labelOf(a).localeCompare(labelOf(b), 'he'))
 }
@@ -145,7 +151,7 @@ function valueFinder(cells: ReportCell[]) {
   return (key: string, part: string, measure: MeasureId) => values.get(JSON.stringify([key, part, measure])) ?? 0
 }
 
-function groupData(query: ResolvedQuery, by: DimensionId, { cells, rowTotals = [] }: QueryAnswer, names: PeopleNames): GroupData {
+function groupData(query: ResolvedQuery, by: DimensionId, { cells, rowTotals = [], whole = [] }: QueryAnswer, names: PeopleNames): GroupData {
   const measures = query.measures ?? []
   const { split } = query
   const partAt = valueFinder(cells)
@@ -176,7 +182,8 @@ function groupData(query: ResolvedQuery, by: DimensionId, { cells, rowTotals = [
     series: split ? seriesKeys.map((key) => keyLabel(split, key, names)) : [],
     seriesKeys,
     total: keys.length,
-    whole: measures.map((measure) => keys.reduce((sum, key) => sum + totalAt(key, '', measure), 0)),
+    whole: measures.map((measure) => valueFinder(whole)('', '', measure)),
+    averages: measures.flatMap((measure, place) => (AVERAGES.includes(measure) ? [place] : [])),
     rows,
   }
 }

@@ -54,10 +54,16 @@ async function compute(queries: ComputeQuery[]): Promise<ComputeAnswer> {
 }
 
 const rowTotalsId = (id: string) => `${id}.rows`
-/** What the database is asked for one query. A split query also asks for its rows without the split. */
+const wholeId = (id: string) => `${id}.whole`
+/** What the database is asked for one query. A divided query also asks for its numbers without the split and without any division. */
 function computeQueries({ id, from, to, filters, measures, by, split, previous }: ResolvedQuery): ComputeQuery[] {
   const query: ComputeQuery = { id, from, to, filters, measures, ...(by && { by }), ...(split && { split }), ...(previous && { previous }) }
-  return split ? [query, { id: rowTotalsId(id), from, to, filters, measures, by }] : [query]
+  const undivided = { from, to, filters, measures }
+  return [
+    query,
+    ...(split ? [{ id: rowTotalsId(id), ...undivided, by }] : []),
+    ...(by ? [{ id: wholeId(id), ...undivided }] : []),
+  ]
 }
 
 export type RecordsPage = { total: number; records: ReportRecord[] }
@@ -133,7 +139,7 @@ export async function readReportNumbers(report: ReportData, today: string): Prom
     data[query.id] =
       place >= 0
         ? listData(query, query.rows!, listPages[place].records, listPages[place].total)
-        : computedData(query, { ...answers[query.id], rowTotals: answers[rowTotalsId(query.id)]?.cells }, names)
+        : computedData(query, { ...answers[query.id], rowTotals: answers[rowTotalsId(query.id)]?.cells, whole: answers[wholeId(query.id)]?.cells }, names)
   }
   const basis = counted.map(({ source }) => ({ source, count: basisAnswer.answers[basisId(source)]?.cells[0]?.[3] ?? 0 }))
   return { range: resolveDates(report, today), queries, data, basis }

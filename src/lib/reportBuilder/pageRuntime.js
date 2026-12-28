@@ -14,9 +14,18 @@ function startReportPage(data, knownNumbers, run) {
   // so they are closed here, and so are frames inside the page, which would bring their own.
   window.RTCPeerConnection = undefined
   window.webkitRTCPeerConnection = undefined
-  Element.prototype.attachShadow = undefined
+  // The browser's own functions are kept aside, because the page's code can replace them.
+  const { apply } = Reflect
+  const { querySelectorAll } = Document.prototype
   const removeElement = Element.prototype.remove
-  const removeFrames = () => document.querySelectorAll('iframe,frame,object,embed').forEach((element) => removeElement.call(element))
+  Element.prototype.attachShadow = undefined
+  Element.prototype.setHTMLUnsafe = undefined
+  document.write = undefined
+  document.writeln = undefined
+  const removeFrames = () => {
+    const frames = apply(querySelectorAll, document, ['iframe,frame,object,embed'])
+    for (let place = 0; place < frames.length; place++) apply(removeElement, frames[place], [])
+  }
   new MutationObserver(removeFrames).observe(document, { childList: true, subtree: true })
 
   const tell = (message) => parent.postMessage({ run, ...message }, '*')
@@ -171,8 +180,17 @@ function startReportPage(data, knownNumbers, run) {
     return `${legend(shown.map((place) => names[place]))}<div class="r-plot r-lines"><small>${num(top)}</small>${picture}${marks.join('')}</div>${timeAxis(rows)}${leftOut}`
   }
 
+  /** The rows together, against the number without the division. A record with three volunteers is in three rows. */
+  function overlaps(query, measure) {
+    return sum(query.rows.map((row) => row.values[measure])) > query.whole[measure] * 1.005
+  }
+  function checkIsPart(id, query, measure) {
+    if (query.averages.includes(measure)) throw new Error(`אי אפשר להציג ממוצע כחלק מהשלם (שאילתה ${id}). צריך bars או columns`)
+  }
+
   function share(id, query, options) {
     const measure = options.measure ?? 0
+    checkIsPart(id, query, measure)
     const whole = query.whole[measure]
     const rows = rowsOf(query, options)
     const lines = rows.map((row) => {
@@ -180,20 +198,26 @@ function startReportPage(data, knownNumbers, run) {
       const inside = `<span>${esc(row.label)}</span>${track}<b>${pct(row.value, whole)}</b><small>${num(row.value)}</small>`
       return button(showOf(id, row, options), spokenRow(query, row), inside, highlight(options, row))
     })
-    const note = query.total > rows.length ? `<p class="r-note">מוצגות ${num(rows.length)} שורות מתוך ${num(query.total)}. האחוזים הם מהכול.</p>` : ''
-    return lines.join('') + note
+    const notes = []
+    if (query.total > rows.length) notes.push(`מוצגות ${num(rows.length)} שורות מתוך ${num(query.total)}. האחוזים הם מהכול.`)
+    if (overlaps(query, measure)) notes.push('אותו דבר יכול להיספר בכמה שורות, ולכן האחוזים יחד עוברים 100%.')
+    return lines.join('') + (notes.length ? `<p class="r-note">${notes.join(' ')}</p>` : '')
   }
 
   /** At most eight slices: the small ones, and the rows the query left out, become one, "אחר". */
   function slicesOf(query, options) {
     const rows = rowsOf(query, { measure: options.measure }).filter((row) => row.value > 0)
     const whole = query.whole[options.measure ?? 0]
-    const named = rows.length <= 8 && sum(rows.map((row) => row.value)) === whole ? rows : rows.slice(0, 7)
-    const rest = whole - sum(named.map((row) => row.value))
-    return rest > 0 ? [...named, { label: 'אחר', value: rest }] : named
+    const restAfter = (named) => whole - sum(named.map((row) => row.value))
+    const isRounding = (rest) => rest <= whole * 0.005
+    const named = rows.length <= 8 && isRounding(restAfter(rows)) ? rows : rows.slice(0, 7)
+    const rest = restAfter(named)
+    return !isRounding(rest) ? [...named, { label: 'אחר', value: rest }] : named
   }
 
   function donut(id, query, options) {
+    const measure = options.measure ?? 0
+    checkIsPart(id, query, measure)
     const slices = slicesOf(query, options)
     const whole = sum(slices.map((slice) => slice.value))
     if (!whole) return NO_ROWS
@@ -303,11 +327,14 @@ function startReportPage(data, knownNumbers, run) {
   }
 
   /** Draws a ready-made chart into an element. The report may also draw anything of its own from R.data. */
-  function chart(element, kind, id, options = {}) {
+  function chart(element, wantedKind, id, options = {}) {
     const box = typeof element === 'string' ? document.querySelector(element) : element
-    if (!box) throw new Error(`אין בדף אלמנט לתרשים ${kind}`)
-    if (!Object.hasOwn(CHARTS, kind)) throw new Error(`אין תרשים מסוג ${kind}`)
+    if (!box) throw new Error(`אין בדף אלמנט לתרשים ${wantedKind}`)
+    if (!Object.hasOwn(CHARTS, wantedKind)) throw new Error(`אין תרשים מסוג ${wantedKind}`)
     const query = queryOf(id)
+    // Parts that overlap do not make a circle.
+    const isCircle = wantedKind === 'donut' || wantedKind === 'pie'
+    const kind = isCircle && query.kind === 'group' && overlaps(query, options.measure ?? 0) ? 'share' : wantedKind
     if (query.kind === 'total' || (query.kind === 'list' && kind !== 'table')) throw new Error(`השאילתה ${id} לא מתאימה לתרשים ${kind}`)
     box.classList.add('r-chart', `r-${kind}`)
     if (kind === 'pie') box.classList.add('r-donut')

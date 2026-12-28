@@ -23,7 +23,7 @@ type ReportToolbarProps = {
   canUndo: boolean
   isBusy: boolean
   onUndo: () => void
-  onRemoveFilter: (filter: string) => void
+  onRemoveFilter: (index: number) => void
   onProblem: (message: string) => void
 }
 
@@ -65,10 +65,10 @@ export function ReportToolbar({ version, canUndo, isBusy, onUndo, onRemoveFilter
       <ul className="report-toolbar__tags" aria-label="מה הדוח כולל">
         <li className="report-tag report-tag--kind">{REPORT_KIND_LABELS[kind]}</li>
         <li className="report-tag">{showRange(numbers.range)}</li>
-        {filters.map((filter) => (
+        {filters.map((filter, index) => (
           <li key={filterText(filter)} className="report-tag">
             {filterText(filter)}
-            <button type="button" aria-label={`הסרת הסינון ${filterText(filter)}`} disabled={isBusy} onClick={() => onRemoveFilter(filterText(filter))}>
+            <button type="button" aria-label={`הסרת הסינון ${filterText(filter)}`} disabled={isBusy} onClick={() => onRemoveFilter(index)}>
               <X size={16} strokeWidth={2} aria-hidden="true" />
             </button>
           </li>
