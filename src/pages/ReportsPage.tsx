@@ -21,6 +21,7 @@ export function ReportsPage({ asTable, onOpenEvent }: ReportsPageProps) {
   const [reportId, setReportId] = useState<string | null>(null)
   const [showLegacy, setShowLegacy] = useState(false)
   const [query, setQuery] = useState('')
+  const [savedActions, setSavedActions] = useState(0)
   const kinds = visibleReportKinds(REPORT_KINDS, roles)
   const kind = reportId ? reportKindById(reportId) : undefined
   const allowed = Boolean(kind && kinds.some((item) => item.id === kind.id))
@@ -34,7 +35,7 @@ export function ReportsPage({ asTable, onOpenEvent }: ReportsPageProps) {
     }),
     [profile?.id, user?.id, isAdmin],
   )
-  const caseCounts = useReportCaseCounts(kinds, viewer, reportId === null && !showLegacy)
+  const caseCounts = useReportCaseCounts(kinds, viewer, reportId === null && !showLegacy, savedActions)
 
   if (allowed && kind) {
     return (
@@ -45,6 +46,7 @@ export function ReportsPage({ asTable, onOpenEvent }: ReportsPageProps) {
         asTable={asTable}
         onBack={() => setReportId(null)}
         onOpenEvent={onOpenEvent}
+        onActionSaved={() => setSavedActions((count) => count + 1)}
       />
     )
   }

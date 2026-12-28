@@ -1,3 +1,4 @@
+import { fetchAllPages } from './fetchAllPages'
 import { odometerUnitOf, tripKm } from './odometerUnit'
 import type { ParticipationStatus } from './status'
 import { supabase } from './supabase'
@@ -176,19 +177,20 @@ export async function hideEventFromKmDiscrepancy(eventId: string): Promise<void>
 }
 
 export async function loadKmDiscrepancyReport(from: string, to: string): Promise<KmDiscrepancyRow[]> {
-  const [{ data, error }, hiddenEventIds] = await Promise.all([
-    supabase
-      .from('events')
-      .select(KM_DISCREPANCY_SELECT)
-      .gte('event_date', from)
-      .lte('event_date', to)
-      .order('event_date', { ascending: false }),
+  const query = supabase
+    .from('events')
+    .select(KM_DISCREPANCY_SELECT)
+    .gte('event_date', from)
+    .lte('event_date', to)
+    .order('event_date', { ascending: false })
+    .order('id')
+  const [events, hiddenEventIds] = await Promise.all([
+    fetchAllPages((first, last) => query.range(first, last)),
     loadHiddenKmDiscrepancyEventIds(),
   ])
 
-  if (error) throw new Error(error.message)
   return buildKmDiscrepancyRows(
-    (data ?? []) as unknown as KmDiscrepancyEventSource[],
+    events as unknown as KmDiscrepancyEventSource[],
     { from, to },
     hiddenEventIds,
   )

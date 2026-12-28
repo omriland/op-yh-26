@@ -38,9 +38,11 @@ type ReportRunnerProps = {
   asTable: boolean
   onBack: () => void
   onOpenEvent?: (eventId: string) => void
+  /** Runs after an undoable action is written, also when the report was already left. */
+  onActionSaved?: () => void
 }
 
-export function ReportRunner({ kind, viewer, asTable, onBack, onOpenEvent }: ReportRunnerProps) {
+export function ReportRunner({ kind, viewer, asTable, onBack, onOpenEvent, onActionSaved }: ReportRunnerProps) {
   const { userId, isAdmin } = viewer
   const { show } = useToast()
   const hoverPreview = useEventHoverPreview({
@@ -68,6 +70,7 @@ export function ReportRunner({ kind, viewer, asTable, onBack, onOpenEvent }: Rep
   const [daysText, setDaysText] = useState(String(kind.daysInput?.defaultValue ?? ''))
 
   const undoable = useUndoableReportActions((run) => {
+    onActionSaved?.()
     hoverPreview.forgetEventDetails()
     if (run.afterCommit === 'reload') {
       setReloadKey((key) => key + 1)

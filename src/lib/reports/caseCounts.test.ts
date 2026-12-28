@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { caseCountLabel, loadReportCaseCount, openingPeriodLabel } from './caseCounts'
+import { loadReportCaseCount, openingPeriodLabel } from './caseCounts'
 import { REPORT_KINDS } from './registry'
 import type { ReportKind, ReportTableRow } from './types'
 
@@ -29,9 +29,10 @@ function reportWith(rows: ReportTableRow[], overrides: Partial<ReportKind> = {})
 }
 
 describe('reports that show a case count', () => {
-  it('are open documentation, km exceptions and duplicate events only', () => {
+  it('are open documentation, km gaps, km exceptions and duplicate events only', () => {
     expect(REPORT_KINDS.filter((kind) => kind.caseCount).map((kind) => [kind.id, kind.caseCount])).toEqual([
       ['open_documentation', 'rows'],
+      ['km_discrepancy', 'rows'],
       ['km_exceptions', 'rows'],
       ['duplicate_events', 'groups'],
     ])
@@ -70,16 +71,9 @@ describe('loadReportCaseCount', () => {
   })
 })
 
-describe('labels', () => {
-  it('words none, one and many in Hebrew', () => {
-    expect(caseCountLabel(0)).toBe('אין מקרים')
-    expect(caseCountLabel(1)).toBe('מקרה אחד')
-    expect(caseCountLabel(12)).toBe('12 מקרים')
-    expect(caseCountLabel(1234)).toBe('1,234 מקרים')
-  })
-
+describe('openingPeriodLabel', () => {
   it('names the period the number covers', () => {
-    expect(openingPeriodLabel({ defaultRecentDays: 90 })).toBe('ב־90 הימים האחרונים')
-    expect(openingPeriodLabel({})).toBe('מתחילת החודש')
+    expect(openingPeriodLabel({ defaultRecentDays: 90 })).toBe('ב־90 יום')
+    expect(openingPeriodLabel({})).toBe('החודש')
   })
 })

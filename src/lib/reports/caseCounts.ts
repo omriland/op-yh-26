@@ -1,4 +1,3 @@
-import { formatNumber } from '../format'
 import { initialPeriod, periodToRange } from '../periodRange'
 import type { ReportKind, ReportTableRow, ReportViewer } from './types'
 
@@ -23,12 +22,7 @@ export async function loadReportCaseCount(
   return countCases(kind, rows)
 }
 
-export function caseCountLabel(count: number): string {
-  if (count === 0) return 'אין מקרים'
-  if (count === 1) return 'מקרה אחד'
-  return `${formatNumber(count)} מקרים`
-}
-
+/** Short, because it sits under the number in a small box on the card. */
 export function openingPeriodLabel(kind: Pick<ReportKind, 'defaultRecentDays'>): string {
-  return kind.defaultRecentDays ? `ב־${kind.defaultRecentDays} הימים האחרונים` : 'מתחילת החודש'
+  return kind.defaultRecentDays ? `ב־${kind.defaultRecentDays} יום` : 'החודש'
 }

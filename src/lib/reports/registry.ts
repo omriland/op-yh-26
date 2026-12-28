@@ -164,6 +164,7 @@ const eventsByResponder: ReportKind = {
 
 const kmDiscrepancy: ReportKind = {
   id: 'km_discrepancy',
+  caseCount: 'rows',
   title: 'אירועים עם פערי דיווח ק״מ',
   includes:
     'אירועים בהם יש פער של 10 ק״מ או יותר בין דיווח האחמ״ש לבין הק״מ שהזין המתנדב. פערים קטנים מ־10 ק״מ מאושרים אוטומטית למספר הגבוה יותר',

@@ -17,27 +17,36 @@ function render(caseCount?: ReportCaseCount): string {
   )
 }
 
-const PERIOD = 'ב־90 הימים האחרונים'
+const PERIOD = 'ב־90 יום'
+const FILLED_BOX = 'report-case-count--waiting'
+
+function visibleText(html: string): string {
+  return html.replace(/<[^>]*>/g, '')
+}
 
 describe('ReportCatalogCard case count', () => {
-  it('shows the number with the period it covers', () => {
-    const html = render({ state: 'ready', count: 7, period: PERIOD })
-    expect(html).toContain('7 מקרים')
-    expect(html).toContain(PERIOD)
+  it('fills the box when cases wait, with the number and its period', () => {
+    const html = render({ state: 'ready', count: 1234, period: PERIOD })
+    expect(html).toContain(FILLED_BOX)
+    expect(visibleText(html)).toContain(`1,234 לטיפול ${PERIOD}`)
   })
 
-  it('says there are none only when the count is really zero', () => {
-    expect(render({ state: 'ready', count: 0, period: PERIOD })).toContain('אין מקרים')
-    expect(render({ state: 'loading' })).not.toContain('אין מקרים')
-    expect(render({ state: 'failed' })).not.toContain('אין מקרים')
+  it('leaves the box unfilled when nothing waits', () => {
+    const html = render({ state: 'ready', count: 0, period: PERIOD })
+    expect(html).not.toContain(FILLED_BOX)
+    expect(visibleText(html)).toContain('אין לטיפול')
   })
 
-  it('tells loading and failure apart', () => {
+  it('never says there is nothing before the count is known', () => {
     expect(render({ state: 'loading' })).toContain('סופר מקרים…')
-    expect(render({ state: 'failed' })).toContain('לא הצלחנו לספור את המקרים')
+    expect(render({ state: 'failed' })).toContain('הספירה נכשלה')
+    for (const state of ['loading', 'failed'] as const) {
+      expect(render({ state })).not.toContain('אין לטיפול')
+      expect(render({ state })).not.toContain(FILLED_BOX)
+    }
   })
 
-  it('shows no count line on a report without one', () => {
-    expect(render()).not.toContain('report-catalog-card__count')
+  it('shows no box on a report without a count', () => {
+    expect(render()).not.toContain('report-case-count')
   })
 })
