@@ -39,6 +39,9 @@ export type GroupData = {
   /** Every measure without the division into rows, and which of the measures are averages. */
   whole: number[]
   averages: number[]
+  /** The sum of all the rows for every measure, and the measures whose rows overlap: an event with three volunteers is in three rows. */
+  rowsSum: number[]
+  overlapping: number[]
   rows: GroupRow[]
 }
 export type ListData = { kind: 'list'; label: string; names: string[]; total: number; rows: { values: (string | number)[] }[] }
@@ -146,9 +149,17 @@ function totalData(query: ResolvedQuery, answer: QueryAnswer): TotalData {
   }
 }
 
+const sumOf = (values: number[]) => values.reduce((sum, value) => sum + value, 0)
+
 function valueFinder(cells: ReportCell[]) {
   const values = new Map(cells.map(([key, part, measure, value]) => [JSON.stringify([key, part, measure]), value]))
   return (key: string, part: string, measure: MeasureId) => values.get(JSON.stringify([key, part, measure])) ?? 0
+}
+
+/** Whether rows add up to more than the whole. Hours and km are rounded to 0.1 in every row, so they may pass it by that. */
+function isOverlapping(values: number[], whole: number): boolean {
+  const isRounded = [...values, whole].some((value) => !Number.isInteger(value))
+  return sumOf(values) - whole > (isRounded ? 0.05 * (values.length + 1) : 0) + 1e-6
 }
 
 function groupData(query: ResolvedQuery, by: DimensionId, { cells, rowTotals = [], whole = [] }: QueryAnswer, names: PeopleNames): GroupData {
@@ -173,6 +184,8 @@ function groupData(query: ResolvedQuery, by: DimensionId, { cells, rowTotals = [
     if (split) row.parts = seriesKeys.map((part) => partAt(key, part, measures[0]))
     return row
   })
+  const wholes = measures.map((measure) => valueFinder(whole)('', '', measure))
+  const allValues = measures.map((measure) => keys.map((key) => totalAt(key, '', measure)))
   return {
     kind: 'group',
     label: query.label,
@@ -182,7 +195,9 @@ function groupData(query: ResolvedQuery, by: DimensionId, { cells, rowTotals = [
     series: split ? seriesKeys.map((key) => keyLabel(split, key, names)) : [],
     seriesKeys,
     total: keys.length,
-    whole: measures.map((measure) => valueFinder(whole)('', '', measure)),
+    whole: wholes,
+    rowsSum: allValues.map(sumOf),
+    overlapping: allValues.flatMap((values, place) => (isOverlapping(values, wholes[place]) ? [place] : [])),
     averages: measures.flatMap((measure, place) => (AVERAGES.includes(measure) ? [place] : [])),
     rows,
   }

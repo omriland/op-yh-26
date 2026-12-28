@@ -24,7 +24,7 @@ describe('queryCsv', () => {
   })
   it('guards the names of rows and of split columns', () => {
     const data: GroupData = {
-      kind: 'group', label: '', by: 'מתנדב', names: ['אירועים'], measures: ['events'], series: ['=b', 'ג'], seriesKeys: ['b', 'c'], total: 1, whole: [9], averages: [],
+      kind: 'group', label: '', by: 'מתנדב', names: ['אירועים'], measures: ['events'], series: ['=b', 'ג'], seriesKeys: ['b', 'c'], total: 1, whole: [9], averages: [], rowsSum: [9], overlapping: [],
       rows: [{ key: 'a', label: '=a', values: [9], parts: [4, 5] }],
     }
     expect(queryCsv(data)).toBe("מתנדב,'=b,ג\r\n'=a,4,5")

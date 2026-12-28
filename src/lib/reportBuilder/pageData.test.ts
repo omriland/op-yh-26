@@ -175,7 +175,12 @@ describe('what a limit and the first day with data leave out', () => {
     // Ten events with three volunteers each: the rows add up to 30.
     const cells = [['a', '', 'events', 10], ['b', '', 'events', 10], ['c', '', 'events', 10]] as QueryAnswer['cells']
     const data = group({ by: 'responder', limit: 1 }, cells, { whole: [['', '', 'events', 10]] })
-    expect([keys(data), data.total, data.whole]).toEqual([['a'], 3, [10]])
+    expect([keys(data), data.total, data.whole, data.rowsSum, data.overlapping]).toEqual([['a'], 3, [10], [30], [0]])
+  })
+  it('does not take the rounding of hours for an overlap', () => {
+    // 4.25 hours twice is 8.5, and each row is rounded to 4.3.
+    const cells = [['morning', '', 'shift_hours', 4.3], ['midday', '', 'shift_hours', 4.3]] as QueryAnswer['cells']
+    expect(group({ by: 'shift_kind', measures: ['shift_hours'] }, cells, { whole: [['', '', 'shift_hours', 8.5]] }).overlapping).toEqual([])
   })
   it('says which measures are averages', () => {
     expect(group({ by: 'type', measures: ['events', 'avg_minutes'] }).averages).toEqual([1])
