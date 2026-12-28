@@ -566,6 +566,16 @@
     min-height: 0;
   }
 
+  /* The room under a page is for the feedback button, which this screen hides on a phone. */
+  .shell:has(.feedback-fab):not(:has(.event-form__footer)) .shell__main:has(> div:not([hidden]) > * > .report-builder) {
+    padding-block-end: 0;
+  }
+
+  .shell__main > div:not([hidden]) > :has(> .report-builder) {
+    gap: 0;
+    padding-block-start: var(--space-2);
+  }
+
   /* It would cover the send button. */
   .shell:has(.shell__main > div:not([hidden]) > * > .report-builder) .feedback-fab {
     display: none;
