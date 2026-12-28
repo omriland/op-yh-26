@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PageData } from './pageData'
 import { openReportPage, reportDocument } from './reportFrame'
@@ -41,6 +43,11 @@ describe('reportDocument', () => {
     expect(known).toEqual([HOSTILE])
     expect(run).toBe(7)
   })
+  it('always scrolls, also when Claude closes the page to it', () => {
+    // Tests get an empty text for a style sheet, so it is read from the disk.
+    const style = readFileSync(resolve(import.meta.dirname, 'pageStyle.css'), 'utf8')
+    expect(style.replace(/\s/g, '')).toContain('html,body{overflow:visible!important;}')
+  })
   it('is Hebrew from right to left, with the page in its body', () => {
     expect(html).toContain('<html lang="he" dir="rtl">')
     expect(html).toContain('<body><h1>דוח</h1></body>')
@@ -52,7 +59,22 @@ describe('openReportPage', () => {
     let hear: (event: unknown) => void = () => {}
     const contentWindow = {}
     const attributes: Record<string, string> = {}
-    const frame = { contentWindow, inert: false, srcdoc: '', setAttribute: (name: string, value: string) => (attributes[name] = value), remove: vi.fn() }
+    const classes = new Set<string>()
+    const frame = {
+      contentWindow,
+      inert: false,
+      hidden: false,
+      style: {} as Record<string, string>,
+      tabIndex: 0,
+      ariaHidden: null as string | null,
+      srcdoc: '',
+      setAttribute: (name: string, value: string) => (attributes[name] = value),
+      removeAttribute: (name: string) => {
+        if (name === 'tabindex') frame.tabIndex = 0
+      },
+      classList: classes,
+      remove: vi.fn(),
+    }
     vi.stubGlobal('fetch', async () => ({ ok: false }))
     vi.stubGlobal('document', { createElement: () => frame })
     const removeEventListener = vi.fn()
@@ -62,27 +84,42 @@ describe('openReportPage', () => {
     await vi.waitFor(() => expect(frame.srcdoc).not.toBe(''))
     const run = (startArguments(frame.srcdoc) as unknown[])[2] as number
     const say = (message: object, source: unknown = contentWindow) => hear({ source, data: { run, ...message } })
-    return { frame, attributes, opening, onShow, say, run, removeEventListener, listener: () => hear }
+    return { frame, classes, attributes, opening, onShow, say, run, removeEventListener, listener: () => hear }
   }
 
-  it('seals the frame: scripts only, no origin of the app, and nothing clickable until shown', async () => {
-    const { frame, attributes, opening, say } = await open()
+  it('seals the frame: scripts only, and no origin of the app', async () => {
+    const { attributes, opening, say } = await open()
     expect(attributes.sandbox).toBe('allow-scripts')
-    expect(frame.inert).toBe(true)
+    say({ ready: true })
+    await opening
+  })
+  it('keeps the page out of reach until it is shown', async () => {
+    const { frame, classes, opening, say } = await open()
+    expect([frame.tabIndex, frame.ariaHidden, classes.has('report-page--shown')]).toEqual([-1, 'true', false])
+    say({ ready: true })
+    ;(await opening).show()
+    expect([frame.tabIndex, frame.ariaHidden, classes.has('report-page--shown')]).toEqual([0, null, true])
+  })
+  it('never closes the frame to the mouse while it is drawn, or Safari leaves it without scrolling', async () => {
+    const { frame, attributes, opening, say } = await open()
+    const { inert, hidden, style } = frame
+    expect({ inert, hidden, style }).toEqual({ inert: false, hidden: false, style: {} })
+    expect(Object.keys(attributes)).toEqual(['sandbox'])
     say({ ready: true })
     await opening
   })
   it('hears only its own frame and run, and reports each error once', async () => {
-    const { frame, opening, onShow, say, run } = await open()
+    const { opening, onShow, say, run } = await open()
     say({ error: 'זר' }, {})
     say({ error: 'ישן', run: run - 1 })
     say({ error: 'x is not defined' })
     say({ error: 'x is not defined' })
     say({ show: 'sum.events' })
     say({ ready: true, strangeNumbers: [77] })
-    await expect(opening).resolves.toMatchObject({ errors: ['x is not defined'], strangeNumbers: ['77'] })
+    const page = await opening
+    expect(page).toMatchObject({ errors: ['x is not defined'], strangeNumbers: ['77'] })
     expect(onShow).not.toHaveBeenCalled()
-    frame.inert = false
+    page.show()
     say({ show: 'sum.events' })
     expect(onShow).toHaveBeenCalledWith('sum.events')
   })

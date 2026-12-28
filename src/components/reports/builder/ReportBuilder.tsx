@@ -30,6 +30,7 @@ type ReportBuilderProps = {
 export function ReportBuilder({ children, onOpenEvent }: ReportBuilderProps) {
   const { show: showToast } = useToast()
   const [phoneView, setPhoneView] = useState<'chat' | 'results'>('chat')
+  const [isChatFolded, setIsChatFolded] = useState(false)
   const onProblem = (message: string) => showToast(message, 'alert')
   const builder = useReportBuilder(onProblem)
   const { version, progress, records } = builder
@@ -61,6 +62,9 @@ export function ReportBuilder({ children, onOpenEvent }: ReportBuilderProps) {
           builder.startOver()
           setPhoneView('chat')
         }}
+        isFolded={isChatFolded}
+        onFold={() => setIsChatFolded(true)}
+        onUnfold={() => setIsChatFolded(false)}
       />
       <section className="report-stage" aria-label="תוצאות" aria-busy={isBusy}>
         {version ? (
@@ -70,8 +74,10 @@ export function ReportBuilder({ children, onOpenEvent }: ReportBuilderProps) {
             isBusy={isBusy || builder.isSwitching}
             onUndo={builder.undo}
             onRemoveFilter={(index) => {
-              // Claude's words and its progress are in the chat, which a phone shows on its own.
-              if (builder.removeFilter(index) === 'by-claude') setPhoneView('chat')
+              if (builder.removeFilter(index) !== 'by-claude') return
+              // Claude's words and its progress are in the chat, which may be folded or, on a phone, not in sight.
+              setPhoneView('chat')
+              setIsChatFolded(false)
             }}
             onProblem={onProblem}
           />

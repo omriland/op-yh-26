@@ -14,7 +14,6 @@ import { openReportPage } from '../../../lib/reportBuilder/reportFrame'
 import type { OpenedPage } from '../../../lib/reportBuilder/reportFrame'
 import { knownNumbers, writtenNumbers } from '../../../lib/reportBuilder/strangeNumbers'
 
-const SHOWN_PAGE_CLASS = 'report-page--shown'
 const FAILED = 'הבקשה לא הצליחה. הדוח לא השתנה, ואפשר לנסות שוב.'
 const STOPPED = 'עצרתי. הדוח נשאר כמו שהיה.'
 const FIRST_STAGE = 'קורא את הבקשה'
@@ -91,8 +90,7 @@ export function useReportBuilder(onProblem: (message: string) => void) {
   const show = useCallback(({ opened, version: next }: DrawnReport) => {
     shownPage.current?.close()
     shownPage.current = opened
-    opened.frame.inert = false
-    opened.frame.classList.add(SHOWN_PAGE_CLASS)
+    opened.show()
     setVersion(next)
   }, [])
 

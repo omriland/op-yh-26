@@ -33,6 +33,10 @@
 html {
   background: var(--page);
 }
+/* A page is as long as what is in it, and always scrolls. */
+html,body {
+  overflow: visible !important;
+}
 body {
   margin: 0;
   padding: 24px;

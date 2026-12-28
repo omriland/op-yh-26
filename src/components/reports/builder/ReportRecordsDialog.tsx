@@ -62,7 +62,7 @@ export function ReportRecordsDialog({ request, onClose, onOpenEvent }: ReportRec
             <p className="t-caption">
               {formatNumber(found.total)} {SOURCE_LABELS[source]}
             </p>
-            <div className="report-records__scroll">
+            <div className="report-records__scroll" hidden={found.total === 0}>
               <table>
                 <thead>
                   <tr>

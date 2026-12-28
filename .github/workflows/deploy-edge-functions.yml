@@ -79,6 +79,7 @@ on:
       - "supabase/migrations/20261224180000_faster_search_words.sql"
       - "supabase/migrations/20261225160000_search_conditions.sql"
       - "supabase/migrations/20261229090000_report_builder.sql"
+      - "supabase/migrations/20261229100000_faster_report_reading.sql"
       - "supabase/migrations/20261228090000_vehicle_odometer_unit.sql"
       - ".github/workflows/deploy-edge-functions.yml"
   workflow_dispatch:
@@ -636,6 +637,14 @@ jobs:
         run: |
           supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
             -f supabase/migrations/20261229090000_report_builder.sql
+      - name: Apply faster reading of reports in chat
+        # Recreates report_event_facts of the step above, so it must stay after it.
+        if: ${{ !cancelled() && steps.creds.outputs.present == 'true' }}
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          supabase db query --linked --project-ref rtvizpsfvtjowbimugns \
+            -f supabase/migrations/20261229100000_faster_report_reading.sql
       - name: Apply shift manager shift powers
         # Must stay the LAST migration step. It recreates six functions with the
         # shift-manager gate, and the replays above put older bodies of three of them

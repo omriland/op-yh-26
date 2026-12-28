@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent } from 'react'
-import { ArrowUp, BarChart3, Plus, Square, Table2 } from 'lucide-react'
+import { ArrowUp, BarChart3, MessageSquare, PanelRightClose, Plus, Square, Table2 } from 'lucide-react'
 import { MAX_REQUEST_CHARS } from '../../../../supabase/functions/_shared/reportCompose'
 import type { ComposeProgress } from '../../../lib/reportBuilder/composeReport'
 import { REPORT_KIND_LABELS } from '../../../lib/reportBuilder/report'
 import type { Report } from '../../../lib/reportBuilder/report'
-import { Button } from '../../ui/Button'
+import { Button, IconButton } from '../../ui/Button'
 import type { BuilderMessage, ReportVersion } from './useReportBuilder'
 
 const FIRST_IDEAS = [
@@ -19,6 +19,16 @@ const NEXT_IDEAS = ['עצב כמו מצגת', 'השווה לחודש הקודם'
 function KindIcon({ kind }: { kind: Report['data']['kind'] }) {
   const Icon = kind === 'table' ? Table2 : BarChart3
   return <Icon size={20} strokeWidth={1.75} aria-hidden="true" />
+}
+
+function Working() {
+  return (
+    <span className="report-working" aria-hidden="true">
+      <i />
+      <i />
+      <i />
+    </span>
+  )
 }
 
 type VersionCardProps = { version: ReportVersion; number: number; isShown: boolean; isBusy: boolean; onOpen: () => void }
@@ -103,20 +113,38 @@ type ReportChatProps = {
   onStop: () => void
   onOpenVersion: (version: ReportVersion) => void
   onStartOver: () => void
+  /** On a computer the chat can be folded away, to leave the whole width to the report. */
+  isFolded: boolean
+  onFold: () => void
+  onUnfold: () => void
 }
 
-export function ReportChat({ messages, progress, isSwitching, shown, onAsk, onStop, onOpenVersion, onStartOver }: ReportChatProps) {
+export function ReportChat({ messages, progress, isSwitching, shown, onAsk, onStop, onOpenVersion, onStartOver, isFolded, onFold, onUnfold }: ReportChatProps) {
+  const chatRef = useRef<HTMLElement>(null)
   const logRef = useRef<HTMLDivElement>(null)
+  const wasFolded = useRef(isFolded)
   const isBusy = progress !== null
   const versions = messages.flatMap(({ version }) => version ?? [])
 
   useEffect(() => {
     const log = logRef.current
     if (log && messages.length > 0) log.scrollTop = log.scrollHeight
-  }, [messages, progress])
+  }, [messages, progress, isFolded])
+  // The button that was pressed is gone, so the keyboard goes on from what took its place.
+  useEffect(() => {
+    if (wasFolded.current === isFolded) return
+    wasFolded.current = isFolded
+    chatRef.current?.querySelector<HTMLElement>(isFolded ? '.report-chat__rail button' : 'textarea')?.focus()
+  }, [isFolded])
 
   return (
-    <section className="report-chat" aria-label="שיחה על הדוח">
+    <section ref={chatRef} className="report-chat" aria-label="שיחה על הדוח" data-folded={isFolded}>
+      <div className="report-chat__rail">
+        <IconButton label="פתיחת השיחה" variant="ghost" onClick={onUnfold}>
+          <MessageSquare size={20} strokeWidth={1.75} aria-hidden="true" />
+        </IconButton>
+        {isBusy ? <Working /> : null}
+      </div>
       <header className="report-chat__head">
         <h1 className="t-section">דוחות וסטטיסטיקות</h1>
         {messages.length > 0 ? (
@@ -124,6 +152,11 @@ export function ReportChat({ messages, progress, isSwitching, shown, onAsk, onSt
             דוח חדש
           </Button>
         ) : null}
+        <span className="report-chat__fold">
+          <IconButton label="הסתרת השיחה" variant="ghost" onClick={onFold}>
+            <PanelRightClose size={20} strokeWidth={1.75} aria-hidden="true" />
+          </IconButton>
+        </span>
       </header>
       <div className="report-chat__log" ref={logRef} role="log">
         {messages.length === 0 ? <FirstIdeas onAsk={onAsk} /> : null}
@@ -151,9 +184,7 @@ export function ReportChat({ messages, progress, isSwitching, shown, onAsk, onSt
           <div className="report-chat__answer" aria-live="off">
             {progress.reply ? <p>{progress.reply}</p> : null}
             <p className="report-chat__stage">
-              <i />
-              <i />
-              <i />
+              <Working />
               {progress.stage}
             </p>
           </div>

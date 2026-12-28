@@ -7,6 +7,7 @@ import pageRuntime from './pageRuntime.js?raw'
 import pageStyle from './pageStyle.css?raw'
 
 const PAGE_TIMEOUT_MS = 8000
+const SHOWN_CLASS = 'report-page--shown'
 const PAGE_POLICY =
   "default-src 'none';script-src 'unsafe-inline';style-src 'unsafe-inline';img-src data:;font-src data:;form-action 'none';base-uri 'none'"
 
@@ -17,7 +18,8 @@ export type OpenedPage = {
   errors: string[]
   /** Numbers on the page that the system does not know. */
   strangeNumbers: string[]
-  frame: HTMLIFrameElement
+  /** Brings the page into sight. Until then nothing in it can be reached. */
+  show: () => void
   close: () => void
 }
 
@@ -81,20 +83,30 @@ export async function openReportPage({ box, page, data, knownNumbers, onShow }: 
   frame.title = 'הדוח'
   // The class keeps the page, with its names and numbers, out of PostHog's recordings.
   frame.className = 'report-page ph-no-capture'
-  frame.inert = true
+  // Not `inert` and not `visibility: hidden`: Safari decides whether a frame can scroll while it is
+  // drawn, and a frame that was closed to the mouse then stays without scrolling after it is shown.
+  frame.tabIndex = -1
+  frame.ariaHidden = 'true'
+  let isShown = false
 
   return new Promise((resolve) => {
     const errors: string[] = []
     const finish = (strangeNumbers: string[]) => {
       clearTimeout(timeout)
-      resolve({ errors: [...new Set(errors)], strangeNumbers, frame, close })
+      resolve({ errors: [...new Set(errors)], strangeNumbers, show, close })
     }
     const hear = (event: MessageEvent<PageMessage>) => {
       if (event.source !== frame.contentWindow || event.data?.run !== run) return
-      const { error, show, ready, strangeNumbers } = event.data
+      const { error, show: clicked, ready, strangeNumbers } = event.data
       if (typeof error === 'string') errors.push(error)
-      if (typeof show === 'string' && !frame.inert) onShow(show)
+      if (typeof clicked === 'string' && isShown) onShow(clicked)
       if (ready) finish(Array.isArray(strangeNumbers) ? strangeNumbers.map(String) : [])
+    }
+    const show = () => {
+      isShown = true
+      frame.removeAttribute('tabindex')
+      frame.ariaHidden = null
+      frame.classList.add(SHOWN_CLASS)
     }
     const close = () => {
       window.removeEventListener('message', hear)

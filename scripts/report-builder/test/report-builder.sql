@@ -1,4 +1,4 @@
--- Reports in chat (20261229090000_report_builder.sql): the numbers are right and only managers
+-- Reports in chat (20261229090000_report_builder.sql, 20261229100000_faster_report_reading.sql): the numbers are right and only managers
 -- and the people they chose see a report. LOCAL database only, everything is rolled back:
 --   scripts/app-review-demo/test/run-local-db.sh scripts/report-builder/test/report-builder.sql
 
@@ -118,6 +118,9 @@ select er.id, (select id from public.vehicle_kinds where name = 'פרטי'), 2 f
 join public.events e on e.id = er.event_id where er.responder_id = pg_temp.person(5) and e.id::text like 'e0000000%';
 insert into public.event_treated_vehicles (event_id, vehicle_kind_id, quantity)
 select e.id, (select id from public.vehicle_kinds where name = 'אופנוע'), 1 from public.events e where e.id::text like 'e0000000%' and e.origin = 'shift';
+insert into public.event_treated_plates (event_responder_id, plate_number, plate_type)
+select er.id, '1234567' || right(e.police_event_id, 1), 'yellow' from public.event_responders er
+join public.events e on e.id = er.event_id where er.responder_id = pg_temp.person(5) and e.police_event_id like '%5' and e.id::text like 'e0000000%';
 insert into public.event_media (event_id, uploaded_by, taken_when, storage_path, mime_type, byte_size)
 select e.id, pg_temp.person(5 + k % 2), (case when k = 1 then 'before_treatment' else 'during_after_treatment' end)::public.event_media_taken_when,
   e.id || '/' || k, case when k = 3 then 'video/mp4' else 'image/jpeg' end, 100
@@ -343,6 +346,20 @@ set local role authenticated;
 select pg_temp.ok((select role from public.report_people_roles() where user_id = pg_temp.person(3)) = 'shift_lead', 'who is only a super admin sees the roles of others');
 select pg_temp.act_as(pg_temp.person(5));
 select pg_temp.ok((select count(*) from public.report_people_roles()) = 0, 'a volunteer gets no roles');
+select pg_temp.ok((select count(*) from public.report_treated_vehicles('2026-11-01', '2026-11-30')) = 0
+  and (select count(*) from public.report_treated_plates('2026-11-01', '2026-11-30')) = 0, 'a volunteer gets no vehicles');
+select pg_temp.act_as(pg_temp.person(2));
+select pg_temp.ok((select count(*) from public.report_treated_vehicles('2026-11-01', '2026-11-30')) > 0
+  and (select count(*) from public.report_treated_plates('2026-11-01', '2026-11-30')) > 0, 'a manager gets the vehicles');
+reset role;
+create temp table demo_event as select event_id from public.report_treated_vehicles('2026-11-01', '2026-11-30') limit 1;
+grant select on demo_event to authenticated;
+set local session_replication_role = replica;
+update public.events set is_demo = true where id = (select event_id from demo_event);
+set local session_replication_role = origin;
+set local role authenticated;
+select pg_temp.ok((select count(*) from public.report_treated_vehicles('2026-11-01', '2026-11-30') v join demo_event using (event_id)) = 0
+  and (select count(*) from public.report_treated_vehicles('2026-11-01', '2026-11-30')) > 0, 'a manager gets no vehicles of the demo account');
 
 reset role;
 set local role anon;

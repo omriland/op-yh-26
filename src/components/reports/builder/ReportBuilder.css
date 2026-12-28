@@ -90,13 +90,41 @@
   border-inline-end: 1px solid var(--stroke-hairline);
 }
 
+.report-chat__rail {
+  display: none;
+}
+
+/* Folded, the chat is a narrow strip with one button. What was written in it stays. */
+@media (min-width: 821px) {
+  .report-builder:has(.report-chat[data-folded='true']) {
+    grid-template-columns: 60px minmax(0, 1fr);
+  }
+
+  .report-chat[data-folded='true'] > :not(.report-chat__rail) {
+    display: none;
+  }
+
+  .report-chat[data-folded='true'] > .report-chat__rail {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    align-items: center;
+    padding-block-start: 6px;
+  }
+}
+
 .report-chat__head {
   display: flex;
   flex: none;
+  gap: var(--space-1);
   align-items: center;
-  justify-content: space-between;
   min-height: 56px;
   padding-inline: var(--space-5) var(--space-2);
+}
+
+.report-chat__head h1 {
+  flex: 1;
+  min-width: 0;
 }
 
 .report-chat__log {
@@ -194,12 +222,18 @@
 
 .report-chat__stage {
   display: flex;
-  gap: 5px;
+  gap: 6px;
   align-items: center;
   color: var(--text-muted);
 }
 
-.report-chat__stage i {
+.report-working {
+  display: inline-flex;
+  flex: none;
+  gap: 5px;
+}
+
+.report-working i {
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -207,12 +241,11 @@
   animation: report-pulse 1.2s infinite;
 }
 
-.report-chat__stage i:nth-child(2) {
+.report-working i:nth-child(2) {
   animation-delay: 0.2s;
 }
 
-.report-chat__stage i:nth-child(3) {
-  margin-inline-end: 6px;
+.report-working i:nth-child(3) {
   animation-delay: 0.4s;
 }
 
@@ -542,9 +575,21 @@
     border: 0;
   }
 
-  .report-builder[data-view='chat'] .report-stage,
+  /* The chat covers the report. The page itself is never hidden: Safari would leave it without
+     scrolling (reportFrame.ts). */
+  .report-chat {
+    z-index: 1;
+    background: var(--surface-raised);
+  }
+
+  .report-builder[data-view='chat'] .report-stage > :not(.report-stage__body),
+  .report-builder[data-view='chat'] .report-stage__body > :not(.report-stage__pages),
   .report-builder[data-view='results'] .report-chat {
     visibility: hidden;
+  }
+
+  .report-chat__fold {
+    display: none;
   }
 
   .report-chat__head,
@@ -583,7 +628,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .report-chat__stage i,
+  .report-working i,
   .report-stage__skeleton i {
     animation: none;
   }

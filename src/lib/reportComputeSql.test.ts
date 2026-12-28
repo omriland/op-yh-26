@@ -15,6 +15,34 @@ function functionText(name: string): string {
 }
 const createdFunctions = [...sql.matchAll(/create or replace function public\.(\w+)\(/g)].map((match) => match[1])
 
+describe('faster reading of reports', () => {
+  const FASTER = 'supabase/migrations/20261229100000_faster_report_reading.sql'
+  const faster = readFileSync(resolve(root, FASTER), 'utf8')
+  const textOf = (name: string) => faster.slice(faster.indexOf(`create or replace function public.${name}(`)).split('$$;')[0]
+
+  it('checks the caller, the launch and the demo account before reading vehicles with more rights', () => {
+    for (const name of ['report_treated_vehicles', 'report_treated_plates']) {
+      const text = textOf(name)
+      expect(text).toContain('security definer')
+      expect(text).toContain('(select public.can_build_reports())')
+      expect(text).toContain('not (select public.is_prelaunch_blocked_caller())')
+      expect(text).toContain('e.is_demo = (select public.is_app_review_demo_caller())')
+    }
+    expect(textOf('report_event_facts')).toContain('security invoker')
+  })
+  it('withholds its functions from people who are not signed in', () => {
+    for (const name of ['report_treated_vehicles(date, date)', 'report_treated_plates(date, date)', 'report_event_facts(date, date, boolean, boolean)']) {
+      expect(faster).toMatch(new RegExp(`revoke all on function [^;]*public\\.${name.replace(/[()]/g, '\\$&')}[^;]*from public, anon;`))
+    }
+  })
+  it('goes live right after the file it changes, on every deploy', () => {
+    expect(workflow).toContain(`- "${FASTER}"`)
+    const step = workflow.indexOf(`-f ${FASTER}`)
+    expect(step).toBeGreaterThan(workflow.indexOf(`-f ${MIGRATION}`))
+    expect(step).toBeLessThan(workflow.indexOf('- name: Apply shift manager shift powers'))
+  })
+})
+
 // The numbers and the permissions are tested on a real database
 // (scripts/report-builder/test/report-builder.sql). These guard what keeps them true.
 describe('report builder migration', () => {
