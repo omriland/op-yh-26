@@ -19,9 +19,13 @@ function fakeElement(dataset: Record<string, string>) {
 }
 type FakeElement = ReturnType<typeof fakeElement>
 
-/** Runs the script of the page on elements that stand for its HTML, and returns what it told the app. */
-function drawPage(elements: FakeElement[]): Record<string, unknown>[] {
+type Message = { source: unknown; data: unknown }
+
+/** Runs the script of the page on elements that stand for its HTML. Returns what it told the app, and a way to send it a message. */
+function openPage(elements: FakeElement[], headings: FakeElement[] = []) {
   const told: Record<string, unknown>[] = []
+  const hearing: ((message: Message) => void)[] = []
+  const parent = { postMessage: (message: Record<string, unknown>) => told.push(message) }
   let start = () => {}
   const having = (name: string) => elements.filter(({ dataset }) => name in dataset)
   class FakeNode {
@@ -30,13 +34,17 @@ function drawPage(elements: FakeElement[]): Record<string, unknown>[] {
     querySelectorAll() {}
   }
   const browser = {
-    window: { addEventListener: () => {} },
-    parent: { postMessage: (message: Record<string, unknown>) => told.push(message) },
+    window: {
+      addEventListener: (name: string, listener: (message: Message) => void) => {
+        if (name === 'message') hearing.push(listener)
+      },
+    },
+    parent,
     document: {
       addEventListener: (name: string, listener: () => void) => {
         if (name === 'DOMContentLoaded') start = listener
       },
-      querySelectorAll: (selector: string) => having(selector.match(/^\[data-(\w+)\]/)![1]),
+      querySelectorAll: (selector: string) => selector === 'h1' ? headings : having(selector.match(/^\[data-(\w+)\]/)![1]),
       createTreeWalker: () => ({ nextNode: () => null }),
     },
     Document: class extends FakeNode {},
@@ -55,8 +63,10 @@ function drawPage(elements: FakeElement[]): Record<string, unknown>[] {
   const script = html.slice(html.indexOf('<script>') + '<script>'.length, html.indexOf('</script>'))
   new Function(...Object.keys(browser), script)(...Object.values(browser))
   start()
-  return told
+  const send = (data: unknown, source: unknown = parent) => hearing.forEach((listener) => listener({ source, data }))
+  return { told, send }
 }
+const drawPage = (elements: FakeElement[]) => openPage(elements).told
 
 describe('a query that no longer exists, on the page', () => {
   it.each(['fuel.km', 'fuel.km.change', 'fuel.0.1', 'fuel.0.label'])('shows a dash that opens nothing for %s, next to a number that still works', (path) => {
@@ -75,5 +85,25 @@ describe('a query that no longer exists, on the page', () => {
   })
   it('still reports a query that was never in the report', () => {
     expect(drawPage([fakeElement({ n: 'other.km' })])).toContainEqual({ run: 7, error: expect.stringContaining('other') })
+  })
+})
+
+describe('a new name for the report, on the page', () => {
+  const rename = { from: 'ישן', to: 'חדש <b>' }
+  function openWithHeadings() {
+    const headings = ['ישן', 'ישן מאוד'].map((textContent) => Object.assign(fakeElement({}), { textContent }))
+    return { ...openPage([], headings), texts: () => headings.map(({ textContent }) => textContent) }
+  }
+
+  it('changes only the headings that say the old name', () => {
+    const { send, texts } = openWithHeadings()
+    send({ run: 7, rename })
+    expect(texts()).toEqual(['חדש <b>', 'ישן מאוד'])
+  })
+  it('ignores another window and another run', () => {
+    const { send, texts } = openWithHeadings()
+    send({ run: 7, rename }, {})
+    send({ run: 8, rename })
+    expect(texts()).toEqual(['ישן', 'ישן מאוד'])
   })
 })

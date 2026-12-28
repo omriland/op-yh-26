@@ -26,10 +26,10 @@ export function readReportVocab(): Promise<ReportVocab> {
 type DatabaseError = { code?: string; message: string }
 function asReportError({ code, message }: DatabaseError): ReportError {
   if (code === 'P0002') {
-    const name = message.split(': ')[1] ?? ''
-    return new ReportError(`לא מצאתי במערכת מישהו בשם ${name}.`)
+    const unknownName = message.split(': ').slice(1).join(': ')
+    return new ReportError(`לא מצאתי במערכת מישהו בשם ${unknownName}.`, { unknownName })
   }
-  if (code === '22023') return new ReportError('המערכת לא הכירה את אחת השאילתות.', `המערכת לא קיבלה שאילתה: ${message}`)
+  if (code === '22023') return new ReportError('המערכת לא הכירה את אחת השאילתות.', { repairHint: `המערכת לא קיבלה שאילתה: ${message}` })
   if (code === '57014') return new ReportError('החישוב ארך יותר מדי זמן. נסו תקופה קצרה יותר.')
   if (code === '42501') return new ReportError('רק מנהלים יכולים לראות את הדוחות האלה.')
   return new ReportError('לא הצלחתי לחשב את המספרים. נסו שוב בעוד רגע.')

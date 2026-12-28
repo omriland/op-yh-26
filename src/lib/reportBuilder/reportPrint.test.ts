@@ -14,7 +14,8 @@ afterEach(() => {
 
 /** Starts a print and waits until its frame is on the page. */
 async function print() {
-  const listeners = new Set<Listener>()
+  const listenersByEvent = new Map<string, Set<Listener>>()
+  const heardBy = (name: string) => listenersByEvent.get(name) ?? new Set<Listener>()
   const contentWindow = { postMessage: vi.fn() }
   const attributes: Record<string, string> = {}
   const frame = {
@@ -35,12 +36,13 @@ async function print() {
     classesWhenAdded = [...frame.className.split(' '), ...frame.classList, ...(attributes.class ?? '').split(' ')]
   })
   vi.stubGlobal('fetch', async () => ({ ok: false }))
-  vi.stubGlobal('document', { createElement: () => frame, body: { append, appendChild: append } })
+  const page = { title: 'יהפ״ץ', createElement: () => frame, body: { append, appendChild: append } }
+  vi.stubGlobal('document', page)
   vi.stubGlobal('window', {
     setTimeout,
     clearTimeout,
-    addEventListener: (_: string, listener: Listener) => listeners.add(listener),
-    removeEventListener: (_: string, listener: Listener) => listeners.delete(listener),
+    addEventListener: (name: string, listener: Listener) => listenersByEvent.set(name, heardBy(name).add(listener)),
+    removeEventListener: (name: string, listener: Listener) => heardBy(name).delete(listener),
   })
   const printing = printReport({
     page: '<h1>דוח</h1>',
@@ -53,10 +55,13 @@ async function print() {
   expect(append).toHaveBeenCalledTimes(1)
   const run = Number(frame.srcdoc.match(/\nstartReportPage\(.*, (\d+)\)/)![1])
   const say = async (message: object, source: unknown = contentWindow) => {
-    listeners.forEach((listener) => listener({ source, data: { run, ...message } }))
+    heardBy('message').forEach((listener) => listener({ source, data: { run, ...message } }))
     await vi.advanceTimersByTimeAsync(0)
   }
-  return { frame, listeners, posted: contentWindow.postMessage, printing, outcome, run, say, sandboxWhenAdded, classesWhenAdded }
+  /** The manager touches the app or presses a key. */
+  const touch = (name: string) => [...heardBy(name)].forEach((listener) => listener({ type: name }))
+  const listenerCount = () => [...listenersByEvent.values()].reduce((count, { size }) => count + size, 0)
+  return { frame, page, touch, listenerCount, posted: contentWindow.postMessage, printing, outcome, run, say, sandboxWhenAdded, classesWhenAdded }
 }
 
 describe('printReport', () => {
@@ -70,8 +75,8 @@ describe('printReport', () => {
     const { frame } = await print()
     for (const text of ['<h1>דוח</h1>', 'צריכת דלק', '<title>אירועי דצמבר</title>', 'הופק ב-28.12.2026']) expect(frame.srcdoc).toContain(text)
   })
-  it('asks the frame to print once it is ready, and removes it only when told to', async () => {
-    const { frame, listeners, posted, printing, run, say } = await print()
+  it('asks the frame to print once it is ready, and time alone never removes it', async () => {
+    const { frame, listenerCount, posted, printing, run, say } = await print()
     expect(posted).not.toHaveBeenCalled()
     await say({ printable: true })
     const remove = await printing
@@ -82,7 +87,27 @@ describe('printReport', () => {
     expect(frame.remove).not.toHaveBeenCalled()
     remove()
     expect(frame.remove).toHaveBeenCalledTimes(1)
-    expect(listeners.size).toBe(0)
+    expect(listenerCount()).toBe(0)
+  })
+  it.each(['pointerdown', 'keydown'])('removes the frame and gives the window its name back at the first %s after printing', async (name) => {
+    const { frame, page, touch, listenerCount, printing, say } = await print()
+    touch(name)
+    expect(frame.remove).not.toHaveBeenCalled()
+    await say({ printable: true })
+    await printing
+    expect([page.title, frame.remove.mock.calls.length]).toEqual(['אירועי דצמבר', 0])
+    touch(name)
+    expect([page.title, frame.remove.mock.calls.length]).toEqual(['יהפ״ץ', 1])
+    expect(listenerCount()).toBe(0)
+  })
+  it('does nothing when it is told to remove the frame again, also to a name the window got since', async () => {
+    const { frame, page, touch, printing, say } = await print()
+    await say({ printable: true })
+    const remove = await printing
+    touch('pointerdown')
+    page.title = 'מסך אחר'
+    expect(remove).not.toThrow()
+    expect([page.title, frame.remove.mock.calls.length]).toEqual(['מסך אחר', 1])
   })
   it('ignores another window, another run and a message that does not say it can be printed', async () => {
     const { posted, outcome, run, say } = await print()
@@ -102,13 +127,13 @@ describe('printReport', () => {
     expect(posted.mock.calls.map(([message]) => message)).toEqual([{ print: run }])
   })
   it('gives up after 10 seconds without an answer, and leaves nothing behind', async () => {
-    const { frame, listeners, posted, outcome, say } = await print()
+    const { frame, listenerCount, posted, outcome, say } = await print()
     await vi.advanceTimersByTimeAsync(9_900)
     expect(outcome).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(100)
     expect(outcome).toHaveBeenCalledWith(expect.any(ReportError))
     expect(frame.remove).toHaveBeenCalledTimes(1)
-    expect(listeners.size).toBe(0)
+    expect(listenerCount()).toBe(0)
     await say({ printable: true })
     expect(posted).not.toHaveBeenCalled()
   })

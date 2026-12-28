@@ -380,6 +380,13 @@ function startReportPage(data, knownNumbers, run) {
     tell({ show: event.target.dataset.show })
   })
   document.addEventListener('submit', (event) => event.preventDefault())
+  window.addEventListener('message', ({ source, data: message }) => {
+    if (source !== parent || message?.run !== run || !message.rename) return
+    const { from, to } = message.rename
+    document.querySelectorAll('h1').forEach((heading) => {
+      if (!heading.childElementCount && heading.textContent.trim() === from) heading.textContent = to
+    })
+  })
 
   // ---- Numbers from nowhere ----
   /** Small numbers are left out: days, hours and the marks of an axis. */

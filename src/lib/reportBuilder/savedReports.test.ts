@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { resolveQueries } from '../../../supabase/functions/_shared/reportQueries'
 import type { ReportVocab } from '../../../supabase/functions/_shared/reportQueries'
 import type { Report } from './report'
 import { ReportError } from './reportError'
-import { deleteSavedReport, readManagers, readSavedReport, readSavedReports, reportFromSaved, savedRow, saveReport, shareReport } from './savedReports'
+import { deleteSavedReport, readManagers, readSavedReport, readSavedReports, readSharing, reportFromSaved, savedRow, saveReport, shareReport, withoutName } from './savedReports'
 import type { Sharing } from './savedReports'
 import { savedAfterChange } from './savedState'
 import { knownNumbers } from './strangeNumbers'
@@ -194,7 +195,16 @@ beforeEach(() => {
   }
 })
 
-const open = (data: unknown) => reportFromSaved({ title: 'השם בטבלה', data, page: '<p>דף</p>' }, vocab)
+const open = (data: unknown, known = vocab) => reportFromSaved({ title: 'השם בטבלה', data, page: '<p>דף</p>' }, known)
+
+/** The system when it still knew, or knows again, what `vocab` does not. */
+const fullVocab: ReportVocab = { ...vocab, eventTypes: ['תאונה', 'חילוץ'], districts: ['צפון', 'דרום'] }
+const filter = (field: string, value: string) => ({ field, op: 'is', values: [value] })
+const [north, south] = [filter('district', 'צפון'), filter('district', 'דרום')]
+const [accidents, rescues] = [filter('type', 'תאונה'), filter('type', 'חילוץ')]
+const dana = filter('lead', 'דנה')
+/** What each query really counts, with the filters and dates it gets from the report. */
+const counted = ({ data }: Report) => resolveQueries(data, '2026-12-28').sort((a, b) => a.id.localeCompare(b.id))
 
 describe('what is written for a report', () => {
   it("keeps the numbers the manager wrote, and none of the manager's words", () => {
@@ -206,14 +216,14 @@ describe('what is written for a report', () => {
     expect(JSON.stringify(row)).not.toMatch(/דנה|הראשונים/)
   })
   it('writes which queries are missing, and only when there are any', () => {
-    const missing = [{ id: 'fuel', label: 'צריכת דלק' }]
+    const missing = [{ id: 'fuel', label: 'צריכת דלק', query: fuel }]
     expect(savedRow({ ...shown, missing }).data).toEqual({ ...(savedRow(shown).data as Row), missing })
     for (const none of [undefined, []]) expect(savedRow({ ...shown, missing: none }).data).not.toHaveProperty('missing')
   })
   it('does not forget a missing query when the report is saved again', () => {
     const opened = open({ ...savedData, queries: [events, fuel] })
     const again = reportFromSaved(savedRow(opened), vocab)
-    expect(again.missing).toEqual([{ id: 'fuel', label: 'צריכת דלק' }])
+    expect(again.missing).toEqual([{ id: 'fuel', label: 'צריכת דלק', query: fuel }])
     expect(again.data).toEqual(opened.data)
   })
   it('opens as the same report, with the same numbers allowed on its page, however many times it is saved', () => {
@@ -231,22 +241,46 @@ describe('opening a saved report', () => {
   it('opens without a query that no longer exists, and names it', () => {
     const report = open({ ...savedData, queries: [events, fuel] })
     expect(report.data.queries).toEqual([events])
-    expect(report.missing).toEqual([{ id: 'fuel', label: 'צריכת דלק' }])
+    expect(report.missing).toEqual([{ id: 'fuel', label: 'צריכת דלק', query: fuel }])
     expect(report.page).toBe('<p>דף</p>')
   })
   it.each([
     ['a filter value was removed from the system', { filters: [{ field: 'district', op: 'is', values: ['שלוחה שנסגרה'] }] }],
     ['the period is not known', { period: 'next_century' }],
     ['the dates do not exist', { period: undefined, from: '2026-13-01', to: '2026-13-02' }],
-  ])('counts nothing when %s, rather than show wider numbers', (_, broken) => {
+  ])('counts nothing when %s, and the query takes along what the report lost', (_, broken) => {
     const report = open({ ...savedData, ...broken })
     expect(report.data.queries).toEqual([])
-    expect(report.missing).toEqual([{ id: 'sum', label: 'סיכום' }])
+    expect(report.missing).toEqual([{ id: 'sum', label: 'סיכום', query: { ...events, ...broken } }])
+  })
+  it('leaves on the report the half of its scope that is still good', () => {
+    const ownFilter = { ...events, filters: [accidents] }
+    const lostFilters = open({ ...savedData, period: 'last_month', filters: [south], queries: [ownFilter] })
+    expect(lostFilters.data).toMatchObject({ period: 'last_month', filters: [], queries: [] })
+    expect(lostFilters.missing?.[0].query).toEqual({ ...ownFilter, filters: [south, accidents] })
+    const lostDates = open({ ...savedData, period: 'next_century', filters: [north], queries: [ownFilter] })
+    expect(lostDates.data).toMatchObject({ filters: [north], queries: [] })
+    expect(lostDates.missing?.[0].query).toEqual({ ...ownFilter, period: 'next_century' })
+  })
+  it('does not put the lost dates of the report on a query with dates of its own', () => {
+    const queries = [{ ...events, period: 'last_week' }, { ...events, id: 'fixed', from: '2026-12-01', to: '2026-12-05' }]
+    const { missing } = open({ ...savedData, period: 'next_century', queries })
+    expect(missing?.map(({ query }) => query)).toEqual(queries)
+  })
+  it.each([
+    ['measure', { measures: ['events', 'fuel'] }],
+    ['column', { measures: undefined, rows: 'events', columns: ['date', 'fuel'] }],
+    ['split', { by: 'district', split: 'fuel' }],
+  ])('puts aside the whole query when one %s of it is refused, and opens the others', (_, more) => {
+    const partly = { ...events, id: 'partly', ...more }
+    const report = open({ ...savedData, queries: [partly, events] })
+    expect(report.data.queries).toEqual([events])
+    expect(report.missing).toEqual([{ id: 'partly', label: 'סיכום', query: partly }])
   })
   it('joins the queries that were missing before with those missing now, each id once', () => {
     const { missing } = open({ ...savedData, queries: [events, fuel, fuel], missing: [{ id: 'fuel', label: 'צריכת דלק' }, { id: 'cost', label: 'עלות' }] })
     expect(missing).toHaveLength(2)
-    expect(missing).toEqual(expect.arrayContaining([{ id: 'fuel', label: 'צריכת דלק' }, { id: 'cost', label: 'עלות' }]))
+    expect(missing).toEqual(expect.arrayContaining([{ id: 'fuel', label: 'צריכת דלק', query: fuel }, expect.objectContaining({ id: 'cost', label: 'עלות' })]))
   })
   it('does not call a query missing when it is a real one again', () => {
     const report = open({ ...savedData, missing: [{ id: 'sum', label: 'סיכום ישן' }] })
@@ -256,7 +290,7 @@ describe('opening a saved report', () => {
   it('names a missing query by its id when it has no text for a label', () => {
     const { missing } = open({ ...savedData, queries: [{ ...fuel, label: 7 }], missing: [{ id: 'cost' }] })
     expect(missing).toHaveLength(2)
-    expect(missing).toEqual(expect.arrayContaining([{ id: 'fuel', label: 'fuel' }, { id: 'cost', label: 'cost' }]))
+    expect(missing).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'fuel', label: 'fuel' }), expect.objectContaining({ id: 'cost', label: 'cost' })]))
   })
   it('takes the title from the row', () => {
     expect(open(savedData).data.title).toBe('השם בטבלה')
@@ -275,6 +309,66 @@ describe('opening a saved report', () => {
   it('takes only texts that are a number from the saved numbers', () => {
     const askedNumbers = [7, '1250', null, { a: 1 }, 'דנה', 'מעל 300', '', '12.5', '40']
     expect(open({ ...savedData, askedNumbers }).asked).toEqual(['1250', '12.5', '40'])
+  })
+})
+
+describe('a report that was saved while the system did not know a part of it', () => {
+  const late = (filters: object[]) => ({ id: 'late', label: 'מאוחר', query: { id: 'late', label: 'מאוחר', filters, measures: ['events'] } })
+
+  it.each([
+    ['a filter of one query', { queries: [events, { ...events, id: 'south', filters: [south] }] }],
+    ['a filter of the report', { filters: [accidents, south], queries: [events, { ...events, id: 'own', filters: [north] }] }],
+    ['a filter of the report, with other dates in one query', { period: 'last_month', filters: [south], queries: [events, { ...events, id: 'own', period: 'last_week' }] }],
+    ['a filter of the report, after a query was put aside for its own filter', { filters: [south], missing: [late([rescues])] }],
+    ['a filter of the report, when a query that was put aside is known again', { filters: [south], missing: [late([])] }],
+  ])('counts the same as at first once it is known again: %s', (_, parts) => {
+    const saved = { ...savedData, ...parts }
+    const whileUnknown = open(saved)
+    expect(whileUnknown.missing).not.toBeUndefined()
+    const again = reportFromSaved(savedRow(whileUnknown), fullVocab)
+    expect(again.missing).toBeUndefined()
+    expect(counted(again)).toEqual(counted(open(saved, fullVocab)))
+  })
+  it('counts nothing without a filter of the report, also not a query that was put aside before', () => {
+    const report = open({ ...savedData, filters: [south], missing: [late([])] })
+    expect(report.data.queries).toEqual([])
+    expect(report.missing?.map(({ id }) => id).sort()).toEqual(['late', 'sum'])
+  })
+  it('never counts a query whose report had filters that cannot be read', () => {
+    const opened = open({ ...savedData, filters: 'דרום' })
+    const again = reportFromSaved(savedRow(opened), fullVocab)
+    for (const report of [opened, again]) {
+      expect(report.data.queries).toEqual([])
+      expect(report.missing).toMatchObject([{ id: 'sum' }])
+    }
+  })
+})
+
+describe('a filter by a name that nobody has now', () => {
+  const byDana = { ...events, id: 'byDana', filters: [accidents, dana] }
+
+  it('puts aside only the queries that filter by it, next to those that were missing before', () => {
+    const report = withoutName(open({ ...savedData, filters: [north], queries: [events, byDana, fuel] }), 'דנה')
+    expect(report.data).toMatchObject({ filters: [north], queries: [events] })
+    expect(report.missing).toHaveLength(2)
+    expect(report.missing).toEqual(expect.arrayContaining([{ id: 'fuel', label: 'צריכת דלק', query: fuel }, { id: 'byDana', label: 'סיכום', query: byDana }]))
+  })
+  it('puts aside every query when the report filters by it, and each takes the filters along', () => {
+    const report = withoutName(open({ ...savedData, filters: [north, dana], queries: [events, { ...events, id: 'own', filters: [accidents] }] }), 'דנה')
+    expect(report.data).toMatchObject({ period: 'this_month', filters: [], queries: [] })
+    expect(report.missing?.map(({ query }) => query)).toEqual([
+      { ...events, filters: [north, dana] },
+      { ...events, id: 'own', filters: [north, dana, accidents] },
+    ])
+  })
+  it('counts the same as at first when somebody has the name again, also a query that was missing before', () => {
+    const saved = { ...savedData, filters: [dana], queries: [events, { ...events, id: 'south', filters: [south] }] }
+    const again = reportFromSaved(savedRow(withoutName(open(saved), 'דנה')), fullVocab)
+    expect(counted(again)).toEqual(counted(open(saved, fullVocab)))
+  })
+  it('keeps every query when none filters by it', () => {
+    const report = open({ ...savedData, filters: [north], queries: [events, byDana] })
+    expect(withoutName(report, 'אבי').data).toEqual(report.data)
   })
 })
 
@@ -317,6 +411,16 @@ describe('reading', () => {
     await expect(readSavedReports(ME)).rejects.toThrow()
     await expect(readSavedReport('mine')).rejects.toThrow()
   })
+  it('reads with whom my report is shared now, also after it changed', async () => {
+    const { withAll, managerIds } = await readSharing('mine')
+    expect([withAll, managerIds.sort()]).toEqual([false, ['avi', 'dana']])
+    await shareReport('mine', { withAll: true, managerIds: [] })
+    await expect(readSharing('mine')).resolves.toEqual({ withAll: true, managerIds: [] })
+  })
+  it.each(['saved_reports.select', 'saved_report_shares.select'])('does not take a failure for a report that is not shared (%s)', async (action) => {
+    failing = action
+    await expect(readSharing('mine')).rejects.toBeInstanceOf(ReportError)
+  })
   it.each(['report_people_roles.select', 'profiles.select'])('does not take a failure for a system without managers (%s)', async (action) => {
     failing = action
     await expect(readManagers()).rejects.toThrow()
@@ -349,9 +453,14 @@ describe('saving', () => {
     await expect(saveReport(id, shown)).rejects.toBeInstanceOf(ReportError)
     expect(tables).toEqual(before)
   })
-  it.each([[null, 'saved_reports.insert'], ['mine', 'saved_reports.update']])('says so when the database fails (%s)', async (id, action) => {
+  it('says that the report is gone when it was deleted', async () => {
+    await expect(saveReport('deleted', shown)).rejects.toMatchObject({ details: { isGone: true } })
+  })
+  it.each([[null, 'saved_reports.insert'], ['mine', 'saved_reports.update']])('says so when the database fails, and not that the report is gone (%s)', async (id, action) => {
     failing = action
-    await expect(saveReport(id, shown)).rejects.toBeInstanceOf(ReportError)
+    const problem = await saveReport(id, shown).catch((error: unknown) => error)
+    expect(problem).toBeInstanceOf(ReportError)
+    expect((problem as ReportError).details.isGone).toBeFalsy()
   })
   it("saves a receiver's change as a new report, and never touches the original", async () => {
     const original = structuredClone(report('danaToAll'))

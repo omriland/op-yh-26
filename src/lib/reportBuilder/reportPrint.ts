@@ -11,8 +11,8 @@ type PrintOptions = { page: string; data: FrameData; notes: PrintNotes }
 
 /**
  * Draws the report once more at the width of paper and opens the browser's print window, where it
- * is saved as a PDF. Resolves with a function that removes that copy: nobody can tell for sure when
- * the window was closed, so the copy stays until the caller moves on.
+ * is saved as a PDF. That copy is removed at the next touch of the app, when the window is surely
+ * closed, or by the function this resolves with, when the caller moves on before.
  */
 export async function printReport({ page, data, notes }: PrintOptions): Promise<() => void> {
   const fonts = await readFonts()
@@ -26,8 +26,13 @@ export async function printReport({ page, data, notes }: PrintOptions): Promise<
   const titleBefore = document.title
 
   return new Promise((resolve, reject) => {
+    let isRemoved = false
     const remove = () => {
+      if (isRemoved) return
+      isRemoved = true
       clearTimeout(timeout)
+      window.removeEventListener('pointerdown', remove, true)
+      window.removeEventListener('keydown', remove, true)
       window.removeEventListener('message', hear)
       document.title = titleBefore
       frame.remove()
@@ -41,6 +46,9 @@ export async function printReport({ page, data, notes }: PrintOptions): Promise<
       // Browsers name the file after the window.
       document.title = notes.title
       frame.contentWindow?.postMessage({ print: run }, '*')
+      // The print window covers the app, so the first touch of the app says that it was closed.
+      window.addEventListener('pointerdown', remove, true)
+      window.addEventListener('keydown', remove, true)
       resolve(remove)
     }
     const timeout = window.setTimeout(() => {

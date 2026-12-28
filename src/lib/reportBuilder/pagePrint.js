@@ -13,6 +13,7 @@ function startPrintPage(run) {
   const DRAWING_MS = 400
   const PORTRAIT_WIDTH = 703
   const LANDSCAPE_WIDTH = 1032
+  const SCROLLS = /auto|scroll/
   const HOLDS_NUMBERS = '[data-n],[data-chart],[data-show],.r-chart,table'
 
   /** Finished and not cancelled: a part that fades in would otherwise stay invisible. */
@@ -36,16 +37,20 @@ function startPrintPage(run) {
     document.querySelectorAll('details').forEach((details) => (details.open = true))
     for (const element of document.body.querySelectorAll('*')) {
       if (!element.matches(HOLDS_NUMBERS) && !element.querySelector(HOLDS_NUMBERS)) continue
-      const { display, visibility, position } = getComputedStyle(element)
+      const { display, visibility, position, overflowX, overflowY } = getComputedStyle(element)
       if (display === 'none') element.style.setProperty('display', openDisplay(element), 'important')
       if (visibility === 'hidden') element.style.setProperty('visibility', 'visible', 'important')
+      // Paper does not scroll: what a box hides would be missing from the file.
+      if (SCROLLS.test(overflowX + overflowY)) {
+        for (const [name, value] of [['overflow', 'visible'], ['height', 'auto'], ['max-height', 'none']]) element.style.setProperty(name, value, 'important')
+      }
       // On paper a fixed part is repeated on every page, over what is there.
       if (position === 'fixed' || position === 'sticky') element.style.setProperty('position', 'static', 'important')
     }
   }
 
   function neededWidth() {
-    const tables = [...document.querySelectorAll('.r-scroll')].map((box) => window.innerWidth + box.scrollWidth - box.clientWidth)
+    const tables = [...document.querySelectorAll('.r-scroll,.r-heat')].map((box) => window.innerWidth + box.scrollWidth - box.clientWidth)
     return Math.max(document.documentElement.scrollWidth, ...tables)
   }
 

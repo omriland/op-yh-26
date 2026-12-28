@@ -1,7 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { ResolvedQuery } from '../../../supabase/functions/_shared/reportQueries'
-import { basisQueries, readComposeStream } from './reportApi'
+import { basisQueries, readComposeStream, readRecords } from './reportApi'
 import { ReportError } from './reportError'
+
+const database = vi.hoisted(() => ({ error: { code: '', message: '' } }))
+vi.mock('../supabase', () => ({ supabase: { rpc: async () => ({ data: null, error: database.error }) } }))
 
 const bytes = (text: string) => new TextEncoder().encode(text)
 const lines = (...values: object[]) => values.map((value) => `${JSON.stringify(value)}\n`).join('')
@@ -68,5 +71,25 @@ describe('basisQueries', () => {
   it('gives no count for a kind that is counted over two periods or two districts', () => {
     expect(basisQueries([query({}), query({ from: '2026-11-01', to: '2026-11-30' })])).toEqual([])
     expect(basisQueries([query({}), query({ filters: north })])).toEqual([])
+  })
+})
+
+describe('a query that the database refuses', () => {
+  const problemOf = async (code: string, message: string) => {
+    database.error = { code, message }
+    const query: ResolvedQuery = { id: 'q', label: '', filters: [], from: '2026-12-01', to: '2026-12-28', rows: 'events' }
+    const problem = await readRecords({ query, source: 'events' }).catch((error: unknown) => error)
+    expect(problem).toBeInstanceOf(ReportError)
+    return problem as ReportError
+  }
+
+  it.each(['דנה', 'צוות: דנה: צפון'])('tells which name nobody has, whole (%s)', async (name) => {
+    const { details, message } = await problemOf('P0002', `unknown name: ${name}`)
+    expect(details.unknownName).toBe(name)
+    expect(message).toContain(name)
+  })
+  it('gives Claude a hint to repair a query, and only for a query it can repair', async () => {
+    expect((await problemOf('22023', 'bad split: road')).details).toEqual({ repairHint: expect.stringContaining('bad split: road') })
+    expect((await problemOf('57014', 'timeout')).details).toEqual({})
   })
 })

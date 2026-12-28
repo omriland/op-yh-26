@@ -204,21 +204,21 @@ describe('what a limit and the first day with data leave out', () => {
 
 describe('withMissing', () => {
   const sum = computedData(query({ id: 'sum' }), answer([['', '', 'events', 12]]), {})
-  const fuel = { id: 'fuel', label: 'צריכת דלק' }
+  const fuel = { id: 'fuel', label: 'צריכת דלק', query: { id: 'fuel', measures: ['fuel'] } }
 
-  it('adds the missing queries next to the real ones, and leaves the numbers it was given alone', () => {
+  it('adds the missing queries by name only next to the real ones, and leaves the numbers it was given alone', () => {
     const data: PageData = { sum }
     expect(withMissing(data, [fuel])).toEqual({ sum, fuel: { kind: 'missing', label: 'צריכת דלק' } })
     expect(data).toEqual({ sum })
   })
   it('never hides a real query', () => {
-    expect(withMissing({ sum }, [{ id: 'sum', label: 'מזויף' }, fuel])).toMatchObject({ sum, fuel: { kind: 'missing' } })
+    expect(withMissing({ sum }, [{ id: 'sum', label: 'מזויף', query: {} }, fuel])).toMatchObject({ sum, fuel: { kind: 'missing' } })
   })
   it('changes nothing when nothing is missing', () => {
     expect(withMissing({ sum }, undefined)).toEqual({ sum })
   })
   it('takes any saved id for a name only', () => {
-    const data = withMissing({ sum }, [{ id: '__proto__', label: 'x' }, fuel])
+    const data = withMissing({ sum }, [{ id: '__proto__', label: 'x', query: {} }, fuel])
     expect(data.sum).toEqual(sum)
     expect(data.fuel).toEqual({ kind: 'missing', label: 'צריכת דלק' })
     expect(data.kind).toBeUndefined()

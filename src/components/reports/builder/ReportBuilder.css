@@ -576,6 +576,13 @@
 
 /* Some phones print the whole window and not the frame. Then the frame is all there is in it. */
 @media print {
+  /* base.css holds the app to the height of the screen, which would cut the report after one page. */
+  html:has(> body > .report-print),
+  body:has(> .report-print) {
+    height: auto;
+    overflow: visible;
+  }
+
   body:has(> .report-print) > :not(.report-print) {
     display: none !important;
   }

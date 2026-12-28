@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import type { Report } from '../../../../lib/reportBuilder/report'
 import { ReportError } from '../../../../lib/reportBuilder/reportError'
-import { saveReport, shareReport } from '../../../../lib/reportBuilder/savedReports'
+import { readSharing, saveReport, shareReport } from '../../../../lib/reportBuilder/savedReports'
 import type { Sharing } from '../../../../lib/reportBuilder/savedReports'
 import type { SavedAs } from '../../../../lib/reportBuilder/savedState'
 
@@ -34,11 +34,18 @@ export function useSavedAs(onProblem: (message: string) => void) {
       const id = await saveReport(target?.id ?? null, report)
       mark(id, target?.sharing ?? NOBODY)
       if (sharing) {
-        await shareReport(id, sharing)
+        try {
+          await shareReport(id, sharing)
+        } catch (error) {
+          // Part of it may be written already, so the screen says what is true now.
+          mark(id, await readSharing(id).catch(() => target?.sharing ?? NOBODY))
+          throw error
+        }
         mark(id, sharing)
       }
       return true
     } catch (error) {
+      if (error instanceof ReportError && error.details.isGone && turn.current === startedAt) setSavedAs(null)
       onProblem(error instanceof ReportError ? error.message : NOT_SAVED)
       return false
     } finally {

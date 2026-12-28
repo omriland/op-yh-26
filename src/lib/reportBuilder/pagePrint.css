@@ -11,7 +11,7 @@ html,body {
 body {
   padding: 0 !important;
 }
-.r-scroll {
+.r-scroll,.r-heat {
   max-height: none !important;
   overflow: visible !important;
 }
