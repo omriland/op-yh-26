@@ -76,7 +76,8 @@ export async function openReportPage({ box, page, data, knownNumbers, onShow }: 
   const frame = document.createElement('iframe')
   frame.setAttribute('sandbox', 'allow-scripts')
   frame.title = 'הדוח'
-  frame.className = 'report-page'
+  // The class keeps the page, with its names and numbers, out of PostHog's recordings.
+  frame.className = 'report-page ph-no-capture'
   frame.inert = true
 
   return new Promise((resolve) => {

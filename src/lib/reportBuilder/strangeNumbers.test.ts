@@ -18,4 +18,8 @@ describe('knownNumbers', () => {
   it('does not take a number from the page Claude wrote', () => {
     expect(knownNumbers(report, data, [])).not.toContain('9999')
   })
+  it('knows how many rows a query asked for', () => {
+    const top50: Report = { ...report, data: { ...report.data, queries: [{ id: 'q', label: '', filters: [], measures: ['events'], by: 'lead', limit: 50 }] } }
+    expect(knownNumbers(top50, data, [])).toContain('50')
+  })
 })
