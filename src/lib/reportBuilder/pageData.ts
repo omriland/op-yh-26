@@ -2,7 +2,7 @@
  * The numbers as a report's page reads them (R.data in the page). The database returns cells by
  * key; here they get names, order and the periods in which nothing happened.
  */
-import { COLUMNS, DIMENSIONS, FILTERS, MEASURES, SOURCE_LABELS } from '../../../supabase/functions/_shared/reportCatalog'
+import { COLUMNS, DIMENSIONS, FILTERS, MEASURES, REPORT_DATA_START, SOURCE_LABELS } from '../../../supabase/functions/_shared/reportCatalog'
 import type { DimensionDefinition, DimensionId, MeasureId, ReportSource } from '../../../supabase/functions/_shared/reportCatalog'
 import { MAX_REPORT_ROWS, addDays, monthEnd, monthStart, weekStart } from '../../../supabase/functions/_shared/reportQueries'
 import type { DateRange, ReportFilter, ResolvedQuery } from '../../../supabase/functions/_shared/reportQueries'
@@ -33,7 +33,9 @@ export type GroupData = {
   /** Names of the columns of a split, and their keys in the same order. */
   series: string[]
   seriesKeys: string[]
+  /** How many rows there are, and the sum of every measure over all of them, also those a limit left out. */
   total: number
+  whole: number[]
   rows: GroupRow[]
 }
 export type ListData = { kind: 'list'; label: string; names: string[]; total: number; rows: { values: (string | number)[] }[] }
@@ -55,9 +57,12 @@ function periodEnd(dimension: DimensionId, start: string): string {
   return dimension === 'month' ? monthEnd(start) : start
 }
 
+/** Before the system had data there is nothing to count, and a zero would say that nothing happened. */
+const firstDayWithData = (from: string) => (from < REPORT_DATA_START ? REPORT_DATA_START : from)
+
 function periodsIn(dimension: DimensionId, { from, to }: DateRange): string[] {
   const starts: string[] = []
-  for (let start = PERIOD_START[dimension](from); start <= to; start = addDays(periodEnd(dimension, start), 1)) starts.push(start)
+  for (let start = PERIOD_START[dimension](firstDayWithData(from)); start <= to; start = addDays(periodEnd(dimension, start), 1)) starts.push(start)
   return starts
 }
 
@@ -85,12 +90,20 @@ function hoursBetween([from, to]: string[]): string[] {
   return Array.from({ length: count }, (_, place) => String((first + place) % HOURS_IN_A_DAY).padStart(2, '0'))
 }
 
+const isKept = ({ op, values }: ReportFilter, key: string) => values.includes(key) === (op === 'is')
+
 /** The parts of a clock or a week that a chart shows even when nothing happened in them. Those a filter took out are left out. */
 function fixedKeys(dimension: DimensionId, filters: ReportFilter[]): string[] {
-  const narrowing = filters.filter(({ field }) => field === (dimension === 'weekday' ? 'weekday' : 'hours'))
-  if (dimension === 'hour' && narrowing.length === 1 && narrowing[0].op === 'is') return hoursBetween(narrowing[0].values)
-  const isWholeRound = narrowing.length === 0 && (dimension === 'hour' || dimension === 'weekday' || dimension === 'part_of_day')
-  return isWholeRound ? [...(definitionOf(dimension).order ?? [])] : []
+  const whole = [...(definitionOf(dimension).order ?? [])]
+  if (dimension === 'weekday') {
+    const weekdayFilters = filters.filter(({ field }) => field === 'weekday')
+    return whole.filter((key) => weekdayFilters.every((filter) => isKept(filter, key)))
+  }
+  if (dimension !== 'hour' && dimension !== 'part_of_day') return []
+  const hourFilters = filters.filter(({ field }) => field === 'hours')
+  if (hourFilters.length === 0) return whole
+  const [onlyFilter] = hourFilters
+  return dimension === 'hour' && hourFilters.length === 1 && onlyFilter.op === 'is' ? hoursBetween(onlyFilter.values) : []
 }
 
 /** Every key in the order it is shown: periods and fixed orders as they are, the rest from high to low. */
@@ -142,11 +155,14 @@ function groupData(query: ResolvedQuery, by: DimensionId, { cells, rowTotals = [
   const seriesKeys = split ? keysOf(split, sizesOf(cells, measures[0], 1)) : []
   const keys = keysOf(by, sizesOf(split ? rowTotals : cells, measures[0], 0))
 
-  const rows = keys.slice(0, query.limit ?? MAX_REPORT_ROWS).map((key): GroupRow => {
+  const limit = query.limit ?? MAX_REPORT_ROWS
+  // The last eight weeks, and not the first eight.
+  const shownKeys = definitionOf(by).time ? keys.slice(-limit) : keys.slice(0, limit)
+  const rows = shownKeys.map((key): GroupRow => {
     const row: GroupRow = { key, label: keyLabel(by, key, names), values: measures.map((measure) => totalAt(key, '', measure)) }
     if (definitionOf(by).time) {
       row.date = key
-      if (key < query.from || periodEnd(by, key) > query.to) row.partial = true
+      if (key < firstDayWithData(query.from) || periodEnd(by, key) > query.to) row.partial = true
     }
     if (split) row.parts = seriesKeys.map((part) => partAt(key, part, measures[0]))
     return row
@@ -160,6 +176,7 @@ function groupData(query: ResolvedQuery, by: DimensionId, { cells, rowTotals = [
     series: split ? seriesKeys.map((key) => keyLabel(split, key, names)) : [],
     seriesKeys,
     total: keys.length,
+    whole: measures.map((measure) => keys.reduce((sum, key) => sum + totalAt(key, '', measure), 0)),
     rows,
   }
 }

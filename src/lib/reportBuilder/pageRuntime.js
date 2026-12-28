@@ -10,8 +10,14 @@ function startReportPage(data, knownNumbers, run) {
   const TABLE_ROWS = 200
   const SERIES_COLORS = [1, 2, 3, 4, 5, 6, 7, 8].map((place) => `var(--c${place})`)
   const colorAt = (place) => SERIES_COLORS[place % SERIES_COLORS.length]
-  // The page has no network by its policy; this closes the one door the policy does not name.
+  // The page has no network by its policy. The policy does not name direct calls between browsers,
+  // so they are closed here, and so are frames inside the page, which would bring their own.
   window.RTCPeerConnection = undefined
+  window.webkitRTCPeerConnection = undefined
+  Element.prototype.attachShadow = undefined
+  const removeElement = Element.prototype.remove
+  const removeFrames = () => document.querySelectorAll('iframe,frame,object,embed').forEach((element) => removeElement.call(element))
+  new MutationObserver(removeFrames).observe(document, { childList: true, subtree: true })
 
   const tell = (message) => parent.postMessage({ run, ...message }, '*')
   const tellError = (error) => tell({ error: String(error?.message ?? error).slice(0, MAX_ERROR_CHARS) })
@@ -75,11 +81,17 @@ function startReportPage(data, knownNumbers, run) {
   const button = (show, spoken, inside, extra = '') =>
     `<button type="button" data-show="${show}" aria-label="${esc(spoken)}" title="${esc(spoken)}" ${extra}>${inside}</button>`
 
+  /** The first rows, or the latest ones when the rows are days, weeks or months. */
+  function limited(rows, limit) {
+    if (!limit) return rows
+    return rows.some((row) => row.date) ? rows.slice(-limit) : rows.slice(0, limit)
+  }
+
   /** The rows a chart draws. Each keeps its place in the query, so a click opens the right records. */
   function rowsOf(query, options) {
     const measure = options.measure ?? 0
     const rows = query.rows.map((row, place) => ({ ...row, place, value: row.values[measure] ?? 0 }))
-    return options.limit ? rows.slice(0, options.limit) : rows
+    return limited(rows, options.limit)
   }
   const showOf = (id, row, options) => (row.parts ? `${id}.${row.place}` : `${id}.${row.place}.${options.measure ?? 0}`)
   const highlight = (options, row) => (options.highlight === row.label ? 'class="r-mark"' : '')
@@ -131,12 +143,14 @@ function startReportPage(data, knownNumbers, run) {
     return `${legend(query.series)}<div class="r-plot">${marks.join('')}</div>${timeAxis(rows)}`
   }
 
+  const MAX_LINES = 8
   function line(id, query, options) {
     const rows = rowsOf(query, options)
     const names = query.series.length ? query.series : query.names
     const isSplit = query.series.length > 0
     const places = names.map((_, place) => place)
-    const shown = places.filter((place) => isSplit || options.measure === undefined || place === options.measure).slice(0, 5)
+    const shown = places.filter((place) => isSplit || options.measure === undefined || place === options.measure).slice(0, MAX_LINES)
+    const leftOut = isSplit && names.length > MAX_LINES ? `<p class="r-note">מוצגים ${MAX_LINES} קווים מתוך ${num(names.length)}</p>` : ''
     const lines = shown.map((place) => rows.map((row) => (row.parts ?? row.values)[place] ?? 0))
     const top = highest(lines.flat())
     const x = (place) => 100 - ((place + 0.5) / rows.length) * 100
@@ -154,25 +168,29 @@ function startReportPage(data, knownNumbers, run) {
       return button(show, `${row.label}: ${spoken}`, dots.join(''))
     })
     const picture = `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${area}${drawn.join('')}</svg>`
-    return `${legend(shown.map((place) => names[place]))}<div class="r-plot r-lines"><small>${num(top)}</small>${picture}${marks.join('')}</div>${timeAxis(rows)}`
+    return `${legend(shown.map((place) => names[place]))}<div class="r-plot r-lines"><small>${num(top)}</small>${picture}${marks.join('')}</div>${timeAxis(rows)}${leftOut}`
   }
 
   function share(id, query, options) {
     const measure = options.measure ?? 0
-    const whole = sum(query.rows.map((row) => row.values[measure]))
-    const lines = rowsOf(query, options).map((row) => {
+    const whole = query.whole[measure]
+    const rows = rowsOf(query, options)
+    const lines = rows.map((row) => {
       const track = `<span class="r-track"><i style="width:${(row.value / (whole || 1)) * 100}%"></i></span>`
       const inside = `<span>${esc(row.label)}</span>${track}<b>${pct(row.value, whole)}</b><small>${num(row.value)}</small>`
-      return button(`${id}.${row.place}.${measure}`, spokenRow(query, row), inside, highlight(options, row))
+      return button(showOf(id, row, options), spokenRow(query, row), inside, highlight(options, row))
     })
-    return lines.join('')
+    const note = query.total > rows.length ? `<p class="r-note">מוצגות ${num(rows.length)} שורות מתוך ${num(query.total)}. האחוזים הם מהכול.</p>` : ''
+    return lines.join('') + note
   }
 
-  /** At most eight slices: the small ones become one, "אחר". */
+  /** At most eight slices: the small ones, and the rows the query left out, become one, "אחר". */
   function slicesOf(query, options) {
     const rows = rowsOf(query, { measure: options.measure }).filter((row) => row.value > 0)
-    if (rows.length <= 8) return rows
-    return [...rows.slice(0, 7), { label: 'אחר', value: sum(rows.slice(7).map((row) => row.value)) }]
+    const whole = query.whole[options.measure ?? 0]
+    const named = rows.length <= 8 && sum(rows.map((row) => row.value)) === whole ? rows : rows.slice(0, 7)
+    const rest = whole - sum(named.map((row) => row.value))
+    return rest > 0 ? [...named, { label: 'אחר', value: rest }] : named
   }
 
   function donut(id, query, options) {
@@ -189,7 +207,7 @@ function startReportPage(data, knownNumbers, run) {
     const names = slices.map((slice, place) => {
       const inside = `<i style="background:${colorAt(place)}"></i><span>${esc(slice.label)}</span><b>${pct(slice.value, whole)}</b><small>${num(slice.value)}</small>`
       if (slice.place === undefined) return `<div class="r-other">${inside}</div>`
-      return button(`${id}.${slice.place}.${options.measure ?? 0}`, spokenRow(query, slice), inside)
+      return button(showOf(id, slice, options), spokenRow(query, slice), inside)
     })
     const middle = options.isPie ? '' : `<text x="21" y="23">${num(whole)}</text>`
     return `<svg viewBox="0 0 42 42" aria-hidden="true"><g transform="rotate(-90 21 21)">${ring.join('')}</g>${middle}</svg><div>${names.join('')}</div>`
@@ -238,6 +256,7 @@ function startReportPage(data, knownNumbers, run) {
     const headings = isList ? query.names : [query.by, ...(query.series.length ? query.series : query.names)]
     const rows = query.rows.map((row, place) => ({
       place,
+      date: row.date,
       cells: isList ? row.values : [row.label, ...(row.parts ?? row.values)],
     }))
     const { sort } = options
@@ -247,7 +266,7 @@ function startReportPage(data, knownNumbers, run) {
       const compare = isByPeriod ? (a, b) => a.place - b.place : (a, b) => compareCells(a.cells[sort.column], b.cells[sort.column])
       rows.sort((a, b) => compare(a, b) * (sort.isUp ? 1 : -1))
     }
-    const shown = rows.slice(0, options.limit ?? TABLE_ROWS)
+    const shown = sort ? rows.slice(0, options.limit ?? TABLE_ROWS) : limited(rows, options.limit ?? TABLE_ROWS)
     const isNumeric = headings.map((_, place) => rows.length > 0 && rows.every((row) => typeof row.cells[place] === 'number'))
     const numberClass = (place) => (isNumeric[place] ? 'class="n"' : '')
     const cell = (row, value, place) => {

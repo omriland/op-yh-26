@@ -59,7 +59,7 @@ export function readReportAnswer(answer: string, current: Report | null, vocab: 
   const [beforePage] = answer.split('<page>')
   const dataText = partOf(beforePage, 'data')
   const wholePage = partOf(answer, 'page')
-  if (answer.includes('<data>') && dataText === null) problems.push('ה-data נקטע באמצע')
+  if (beforePage.includes('<data>') && dataText === null) problems.push('ה-data נקטע באמצע')
   if (answer.includes('<page>') && wholePage === null) problems.push('ה-page נקטע באמצע')
 
   const data = dataText === null ? (current?.data ?? null) : readData(dataText, vocab, problems)

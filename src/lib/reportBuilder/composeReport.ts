@@ -6,6 +6,8 @@ import { ReportError } from './reportError'
 
 const REPAIR_STAGE = 'מתקן משהו שלא עבד'
 const GAVE_UP = 'לא הצלחתי לבנות את זה הפעם, אז השארתי את הדוח כמו שהיה. נסו לנסח אחרת.'
+// The repair quotes the answer that failed, and an empty quote is refused.
+const EMPTY_ANSWER = '<reply></reply>'
 const DEFAULT_REPLY = 'הדוח מוכן.'
 
 /** What the manager sees while Claude works. */
@@ -45,7 +47,7 @@ export async function composeReport<Drawn>(options: ComposeReportOptions<Drawn>)
   if (first.problems.length === 0) return { reply: first.reply || DEFAULT_REPLY, drawn: first.drawn }
 
   onProgress({ reply: first.reply, stage: REPAIR_STAGE })
-  const repaired = await ask({ ...base, repair: { answer, problems: first.problems } }, (text) =>
+  const repaired = await ask({ ...base, repair: { answer: answer.trim() || EMPTY_ANSWER, problems: first.problems } }, (text) =>
     onProgress({ reply: replyOf(text), stage: REPAIR_STAGE }),
   )
   const second = await readAndTry(repaired)

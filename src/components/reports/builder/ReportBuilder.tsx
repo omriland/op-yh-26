@@ -16,7 +16,8 @@ const MAX_STRANGE_NUMBERS = 5
 function basisText({ basis, queries }: ReportNumbers): string {
   const counts = basis.map(({ source, count }) => `${formatNumber(count)} ${SOURCE_LABELS[source]}`)
   const notes = skippedFilters(queries).map((note) => `${note}. `)
-  return `מבוסס על ${counts.join(', ')}. ${notes.join('')}לחיצה על מספר מציגה מה מאחוריו.`
+  const counted = counts.length > 0 ? `מבוסס על ${counts.join(', ')}. ` : ''
+  return `${counted}${notes.join('')}לחיצה על מספר מציגה מה מאחוריו.`
 }
 
 type ReportBuilderProps = {
@@ -48,6 +49,7 @@ export function ReportBuilder({ children, onOpenEvent }: ReportBuilderProps) {
       <ReportChat
         messages={builder.messages}
         progress={progress}
+        isSwitching={builder.isSwitching}
         shown={version}
         onAsk={(text) => void builder.ask(text)}
         onStop={builder.stop}
@@ -65,7 +67,7 @@ export function ReportBuilder({ children, onOpenEvent }: ReportBuilderProps) {
           <ReportToolbar
             version={version}
             canUndo={builder.canUndo}
-            isBusy={isBusy}
+            isBusy={isBusy || builder.isSwitching}
             onUndo={builder.undo}
             onRemoveFilter={builder.removeFilter}
             onProblem={onProblem}

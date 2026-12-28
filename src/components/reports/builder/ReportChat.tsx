@@ -56,10 +56,10 @@ function FirstIdeas({ onAsk }: { onAsk: (text: string) => void }) {
   )
 }
 
-type AskBoxProps = { hasReport: boolean; isBusy: boolean; onAsk: (text: string) => void; onStop: () => void }
-function AskBox({ hasReport, isBusy, onAsk, onStop }: AskBoxProps) {
+type AskBoxProps = { hasReport: boolean; isBusy: boolean; isWaiting: boolean; onAsk: (text: string) => void; onStop: () => void }
+function AskBox({ hasReport, isBusy, isWaiting, onAsk, onStop }: AskBoxProps) {
   const [text, setText] = useState('')
-  const canSend = !isBusy && text.trim() !== ''
+  const canSend = !isBusy && !isWaiting && text.trim() !== ''
 
   function send(event: FormEvent) {
     event.preventDefault()
@@ -97,6 +97,7 @@ function AskBox({ hasReport, isBusy, onAsk, onStop }: AskBoxProps) {
 type ReportChatProps = {
   messages: BuilderMessage[]
   progress: ComposeProgress | null
+  isSwitching: boolean
   shown: ReportVersion | null
   onAsk: (text: string) => void
   onStop: () => void
@@ -104,7 +105,7 @@ type ReportChatProps = {
   onStartOver: () => void
 }
 
-export function ReportChat({ messages, progress, shown, onAsk, onStop, onOpenVersion, onStartOver }: ReportChatProps) {
+export function ReportChat({ messages, progress, isSwitching, shown, onAsk, onStop, onOpenVersion, onStartOver }: ReportChatProps) {
   const logRef = useRef<HTMLDivElement>(null)
   const isBusy = progress !== null
   const versions = messages.flatMap(({ version }) => version ?? [])
@@ -139,7 +140,7 @@ export function ReportChat({ messages, progress, shown, onAsk, onStop, onOpenVer
                   version={version}
                   number={versions.indexOf(version) + 1}
                   isShown={version.report === shown?.report}
-                  isBusy={isBusy}
+                  isBusy={isBusy || isSwitching}
                   onOpen={() => onOpenVersion(version)}
                 />
               ) : null}
@@ -162,13 +163,13 @@ export function ReportChat({ messages, progress, shown, onAsk, onStop, onOpenVer
         {shown && !isBusy ? (
           <div className="report-chat__ideas">
             {NEXT_IDEAS.map((idea) => (
-              <button key={idea} type="button" className="chip" onClick={() => onAsk(idea)}>
+              <button key={idea} type="button" className="chip" disabled={isSwitching} onClick={() => onAsk(idea)}>
                 {idea}
               </button>
             ))}
           </div>
         ) : null}
-        <AskBox hasReport={shown !== null} isBusy={isBusy} onAsk={onAsk} onStop={onStop} />
+        <AskBox hasReport={shown !== null} isBusy={isBusy} isWaiting={isSwitching} onAsk={onAsk} onStop={onStop} />
       </div>
     </section>
   )

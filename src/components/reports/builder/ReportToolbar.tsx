@@ -12,14 +12,18 @@ import { Dialog } from '../../ui/Dialog'
 import type { ReportVersion } from './useReportBuilder'
 
 const NOT_IN_A_FILE_NAME = /[\\/:*?"<>|]/g
-const rowCount = (data: QueryData) => (data.kind === 'total' ? 1 : data.total)
+/** How many rows the file will hold. A list is read whole, and a group is saved as it is shown. */
+function rowCount(data: QueryData): number {
+  if (data.kind === 'total') return 1
+  return data.kind === 'list' ? data.total : data.rows.length
+}
 
 type ReportToolbarProps = {
   version: ReportVersion
   canUndo: boolean
   isBusy: boolean
   onUndo: () => void
-  onRemoveFilter: (index: number) => void
+  onRemoveFilter: (filter: string) => void
   onProblem: (message: string) => void
 }
 
@@ -61,10 +65,10 @@ export function ReportToolbar({ version, canUndo, isBusy, onUndo, onRemoveFilter
       <ul className="report-toolbar__tags" aria-label="מה הדוח כולל">
         <li className="report-tag report-tag--kind">{REPORT_KIND_LABELS[kind]}</li>
         <li className="report-tag">{showRange(numbers.range)}</li>
-        {filters.map((filter, index) => (
+        {filters.map((filter) => (
           <li key={filterText(filter)} className="report-tag">
             {filterText(filter)}
-            <button type="button" aria-label={`הסרת הסינון ${filterText(filter)}`} disabled={isBusy} onClick={() => onRemoveFilter(index)}>
+            <button type="button" aria-label={`הסרת הסינון ${filterText(filter)}`} disabled={isBusy} onClick={() => onRemoveFilter(filterText(filter))}>
               <X size={16} strokeWidth={2} aria-hidden="true" />
             </button>
           </li>

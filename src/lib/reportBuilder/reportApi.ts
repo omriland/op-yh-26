@@ -4,7 +4,7 @@ import { MAX_REPORT_ROWS, resolveDates, resolveQueries } from '../../../supabase
 import type { DateRange, ReportData, ReportVocab, ResolvedQuery } from '../../../supabase/functions/_shared/reportQueries'
 import { supabase } from '../supabase'
 import { computedData, listData, sourcesOf } from './pageData'
-import type { ListData, PageData, PeopleNames, QueryAnswer, RecordsRequest, ReportCell, ReportRecord } from './pageData'
+import type { ListData, PageData, PeopleNames, QueryAnswer, RecordsRequest, ReportRecord } from './pageData'
 import { ReportError } from './reportError'
 
 let vocabPromise: Promise<ReportVocab> | null = null
@@ -86,7 +86,7 @@ export type ReportNumbers = {
   range: DateRange
   queries: ResolvedQuery[]
   data: PageData
-  /** How many records of each kind the report stands on. */
+  /** How many records of each kind the report stands on. A kind is left out when its queries count different records. */
   basis: { source: ReportSource; count: number }[]
 }
 
@@ -103,20 +103,28 @@ export async function readWholeList(query: ResolvedQuery, source: ReportSource):
   return listData(query, source, records, records.length)
 }
 
-const BASIS_ID = 'basis'
-const basisMeasure = (source: ReportSource) => source
+const basisId = (source: ReportSource) => `basis.${source}`
+/** One count for each kind of record, when all the queries about it have the same dates and filters. */
+export function basisQueries(queries: ResolvedQuery[]): { source: ReportSource; query: ComputeQuery }[] {
+  const sources = [...new Set(queries.flatMap(sourcesOf))]
+  return sources.flatMap((source) => {
+    const scopes = queries.filter((query) => sourcesOf(query).includes(source)).map(({ from, to, filters }) => ({ from, to, filters }))
+    const isOneScope = new Set(scopes.map((scope) => JSON.stringify(scope))).size === 1
+    // The three kinds of records are also the names of the measures that count them.
+    return isOneScope ? [{ source, query: { id: basisId(source), ...scopes[0], measures: [source] } }] : []
+  })
+}
 
 /** Computes every query of a report as of `today`, with the permissions of whoever is signed in. */
 export async function readReportNumbers(report: ReportData, today: string): Promise<ReportNumbers> {
   const queries = resolveQueries(report, today)
   const lists = queries.filter((query) => query.rows)
   const numbers = queries.filter((query) => !query.rows)
-  const sources = [...new Set(queries.flatMap(sourcesOf))]
-  const [whole] = resolveQueries({ ...report, queries: [{ id: BASIS_ID, label: '', filters: [], measures: sources.map(basisMeasure) }] }, today)
+  const counted = basisQueries(queries)
 
   const [{ answers, names }, basisAnswer, ...listPages] = await Promise.all([
     compute(numbers.flatMap(computeQueries)),
-    compute(sources.length > 0 ? computeQueries({ ...whole, previous: undefined }) : []),
+    compute(counted.map(({ query }) => query)),
     ...lists.map((query) => readRecords({ query, source: query.rows! }, 0, query.limit ?? MAX_REPORT_ROWS)),
   ])
   const data: PageData = {}
@@ -127,8 +135,7 @@ export async function readReportNumbers(report: ReportData, today: string): Prom
         ? listData(query, query.rows!, listPages[place].records, listPages[place].total)
         : computedData(query, { ...answers[query.id], rowTotals: answers[rowTotalsId(query.id)]?.cells }, names)
   }
-  const basisCells: ReportCell[] = basisAnswer.answers[BASIS_ID]?.cells ?? []
-  const basis = sources.map((source) => ({ source, count: basisCells.find((cell) => cell[2] === basisMeasure(source))?.[3] ?? 0 }))
+  const basis = counted.map(({ source }) => ({ source, count: basisAnswer.answers[basisId(source)]?.cells[0]?.[3] ?? 0 }))
   return { range: resolveDates(report, today), queries, data, basis }
 }
 

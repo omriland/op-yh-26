@@ -45,6 +45,8 @@ export function useReportBuilder(onProblem: (message: string) => void) {
   const [version, setVersion] = useState<ReportVersion | null>(null)
   const [past, setPast] = useState<ReportVersion[]>([])
   const [progress, setProgress] = useState<ComposeProgress | null>(null)
+  /** Another version is being drawn. A request written meanwhile waits in its box. */
+  const [isSwitching, setIsSwitching] = useState(false)
   const [records, setRecords] = useState<RecordsRequest | null>(null)
   const shownPage = useRef<OpenedPage | null>(null)
   const work = useRef<AbortController | null>(null)
@@ -142,10 +144,11 @@ export function useReportBuilder(onProblem: (message: string) => void) {
   }
 
   /** Shows another version. One at a time, and never while Claude works on this one. */
-  async function change(report: Report, numbers: ReportNumbers | undefined, onShown: (shown: ReportVersion) => void) {
+  async function change(report: Report, numbers: ReportNumbers, onShown: (shown: ReportVersion) => void) {
     if (work.current) return
     const turn = new AbortController()
     work.current = turn
+    setIsSwitching(true)
     try {
       const { drawn } = await draw(report, numbers)
       if (turn.signal.aborted) drawn?.opened.close()
@@ -157,6 +160,7 @@ export function useReportBuilder(onProblem: (message: string) => void) {
       if (!turn.signal.aborted) onProblem(messageOf(error))
     } finally {
       if (work.current === turn) work.current = null
+      setIsSwitching(false)
     }
   }
 
@@ -170,12 +174,8 @@ export function useReportBuilder(onProblem: (message: string) => void) {
     void change(report, numbers, () => setPast([...past, version]))
   }
 
-  function removeFilter(index: number) {
-    if (!version) return
-    const { report } = version
-    const filters = report.data.filters.filter((_, place) => place !== index)
-    void change({ ...report, data: { ...report.data, filters } }, undefined, () => setPast([...past, version]))
-  }
+  /** Claude does it, because the headings of the page may name the filter too. */
+  const removeFilter = (filter: string) => void ask(`להסיר את הסינון „${filter}”, גם מהכותרות`)
 
   function startOver() {
     work.current?.abort()
@@ -194,6 +194,7 @@ export function useReportBuilder(onProblem: (message: string) => void) {
     messages,
     version,
     progress,
+    isSwitching,
     records,
     canUndo: past.length > 0,
     ask,

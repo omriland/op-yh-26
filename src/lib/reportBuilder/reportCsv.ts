@@ -4,7 +4,7 @@ import type { QueryData } from './pageData'
 const asCell = (value: string | number) => {
   const text = String(value)
   // A sheet runs a text that begins like this as a formula.
-  return typeof value === 'string' && /^[=+\-@\t]/.test(text) ? `'${text}` : text
+  return typeof value === 'string' && /^[=+\-@\t\r]/.test(text) ? `'${text}` : text
 }
 
 /** One query as a table with its headings, the same numbers as on screen. */

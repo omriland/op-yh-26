@@ -16,7 +16,7 @@
     Referrer-Policy = "strict-origin-when-cross-origin"
     Permissions-Policy = "camera=(), microphone=(self), geolocation=(self), payment=()"
     Feature-Policy = "geolocation 'self'"
-    Content-Security-Policy = "frame-src 'self' https://www.google.com https://maps.google.com https://*.posthog.com https://*.cobrowse.io"
+    Content-Security-Policy = "frame-src 'self' https://www.google.com https://maps.google.com https://*.cobrowse.io"
 
 # Installers, operational map data, and the partner API are not public pages.
 [[headers]]
