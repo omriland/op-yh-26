@@ -14,26 +14,25 @@ export const SOURCE_LABELS: Record<ReportSource, string> = {
   media: 'תמונות וסרטונים',
 }
 
-/** `adds`: the parts of a split sum to the whole, so they may be stacked. */
-export type MeasureDefinition = { label: string; source: ReportSource; adds: boolean }
+export type MeasureDefinition = { label: string; source: ReportSource }
 
 export const MEASURES = {
-  events: { label: 'אירועים', source: 'events', adds: true },
-  shift_events: { label: 'אירועי משמרת', source: 'events', adds: true },
-  open: { label: 'לא תועדו עד הסוף', source: 'events', adds: true },
-  cancelled: { label: 'אירועים שבוטלו', source: 'events', adds: true },
-  without_media: { label: 'אירועים בלי תמונות', source: 'events', adds: true },
-  vehicles: { label: 'רכבים שטופלו', source: 'events', adds: true },
-  event_km: { label: 'ק״מ לאירועים', source: 'events', adds: true },
-  volunteers: { label: 'מתנדבים שיצאו', source: 'events', adds: false },
-  avg_minutes: { label: 'דקות בממוצע לאירוע', source: 'events', adds: false },
-  shifts: { label: 'משמרות', source: 'shifts', adds: true },
-  shift_hours: { label: 'שעות משמרת שנרשמו', source: 'shifts', adds: true },
-  shift_km: { label: 'ק״מ במשמרות', source: 'shifts', adds: true },
-  events_per_shift: { label: 'אירועים בממוצע למשמרת', source: 'shifts', adds: false },
-  media: { label: 'תמונות וסרטונים', source: 'media', adds: true },
-  photos: { label: 'תמונות', source: 'media', adds: true },
-  videos: { label: 'סרטונים', source: 'media', adds: true },
+  events: { label: 'אירועים', source: 'events' },
+  shift_events: { label: 'אירועי משמרת', source: 'events' },
+  open: { label: 'לא תועדו עד הסוף', source: 'events' },
+  cancelled: { label: 'אירועים שבוטלו', source: 'events' },
+  without_media: { label: 'אירועים בלי תמונות', source: 'events' },
+  vehicles: { label: 'רכבים שטופלו', source: 'events' },
+  event_km: { label: 'ק״מ לאירועים', source: 'events' },
+  volunteers: { label: 'מתנדבים שיצאו', source: 'events' },
+  avg_minutes: { label: 'דקות בממוצע לאירוע', source: 'events' },
+  shifts: { label: 'משמרות', source: 'shifts' },
+  shift_hours: { label: 'שעות משמרת שנרשמו', source: 'shifts' },
+  shift_km: { label: 'ק״מ במשמרות', source: 'shifts' },
+  events_per_shift: { label: 'אירועים בממוצע למשמרת', source: 'shifts' },
+  media: { label: 'תמונות וסרטונים', source: 'media' },
+  photos: { label: 'תמונות', source: 'media' },
+  videos: { label: 'סרטונים', source: 'media' },
 } as const satisfies Record<string, MeasureDefinition>
 export type MeasureId = keyof typeof MEASURES
 

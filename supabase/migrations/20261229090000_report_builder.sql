@@ -42,7 +42,8 @@ $$;
 -- ---------------------------------------------------------------------------
 
 -- people, people_km and people_roles are aligned: who drove to the event, was on the shift or
--- uploaded the photo. An event that was also opened from a shift is two rows with one record_key;
+-- uploaded the photo. So are vehicle_kinds and vehicle_counts; an empty kind is a vehicle known
+-- only by its plate. An event that was also opened from a shift is two rows with one record_key;
 -- only one of them has is_first, so it counts once, like in report_activity_summary.
 drop type if exists public.report_fact cascade;
 create type public.report_fact as (
@@ -62,6 +63,7 @@ create type public.report_fact as (
   origin text,
   status text,
   vehicle_kinds text[],
+  vehicle_counts numeric[],
   shift_kind text,
   shift_vehicle text,
   taken_when text,
@@ -104,7 +106,9 @@ security invoker
 set search_path = public
 as $$
   with ev as materialized (
-    select e.*, ek.event_key, ek.is_counted
+    select e.*, ek.event_key, ek.is_counted,
+      -- An event opened twice waits for its report while either copy does.
+      bool_or(not e.is_cancelled and e.status <> 'done') over (partition by ek.event_key) as is_open
     from public.events e
     join public.event_counting_keys(p_from, p_to) ek on ek.event_id = e.id
     where e.event_date between p_from and p_to
@@ -122,7 +126,10 @@ as $$
   ),
   -- Vehicles are written on the event itself or on one of its responders.
   treated as (
-    select x.event_id, sum(x.quantity) as quantity, array_agg(distinct k.name) as kinds
+    select kinds.event_id, sum(kinds.quantity) as quantity, array_agg(kinds.name order by kinds.name) as names,
+      array_agg(kinds.quantity order by kinds.name) as counts
+    from (
+    select x.event_id, k.name, sum(x.quantity)::numeric as quantity
     from (
       select tv.event_id, tv.vehicle_kind_id, tv.quantity
       from public.event_treated_vehicles tv
@@ -136,7 +143,9 @@ as $$
       where p_with_vehicles
     ) as x
     join public.vehicle_kinds k on k.id = x.vehicle_kind_id
-    group by x.event_id
+    group by x.event_id, k.name
+    ) as kinds
+    group by kinds.event_id
   ),
   plates as (
     select x.event_id, count(distinct x.plate_digits) as quantity
@@ -155,7 +164,7 @@ as $$
     group by x.event_id
   ),
   with_media as (
-    select distinct m.event_id from public.event_media m join ev on ev.id = m.event_id where p_with_media
+    select distinct ev.event_key from public.event_media m join ev on ev.id = m.event_id where p_with_media
   )
   select
     ev.id,
@@ -172,14 +181,16 @@ as $$
     r.name,
     t.name,
     case when ev.origin = 'shift' then 'shift' else 'regular' end,
-    case when ev.is_cancelled then 'cancelled' when ev.status = 'done' then 'done' else 'open' end,
-    coalesce(treated.kinds, '{}'),
+    case when ev.is_cancelled then 'cancelled' when ev.is_open then 'open' else 'done' end,
+    coalesce(treated.names, '{}') || case when plates.quantity > coalesce(treated.quantity, 0) then array[''] else '{}' end,
+    coalesce(treated.counts, '{}') || case when plates.quantity > coalesce(treated.quantity, 0)
+      then array[plates.quantity - coalesce(treated.quantity, 0)] else '{}' end,
     s.shift_kind::text,
     s.vehicle_type::text,
     null::text,
     null::boolean,
-    not ev.is_cancelled and ev.status <> 'done',
-    case when p_with_media then not ev.is_cancelled and with_media.event_id is null end,
+    ev.is_open,
+    case when p_with_media then not ev.is_cancelled and with_media.event_key is null end,
     case when p_with_vehicles then greatest(coalesce(treated.quantity, 0), coalesce(plates.quantity, 0)) end,
     case when ev.ended_at > ev.started_at then extract(epoch from ev.ended_at - ev.started_at) / 60 end,
     null::numeric,
@@ -189,7 +200,7 @@ as $$
   left join crew on crew.event_id = ev.id
   left join treated on treated.event_id = ev.id
   left join plates on plates.event_id = ev.id
-  left join with_media on with_media.event_id = ev.id
+  left join with_media on with_media.event_key = ev.event_key
   left join public.districts d on d.id = ev.district_id
   left join public.roads r on r.id = ev.road_id
   left join public.event_types t on t.id = ev.event_type_id
@@ -220,7 +231,7 @@ as $$
     to_char(timezone('Asia/Jerusalem', s.starts_at), 'HH24:MI'),
     s.shift_lead_id,
     coalesce(crew.people, '{}'), coalesce(crew.km, '{}'), coalesce(crew.roles, '{}'),
-    null::text, null::text, null::text, null::text, null::text, '{}'::text[],
+    null::text, null::text, null::text, null::text, null::text, '{}'::text[], '{}'::numeric[],
     s.shift_kind::text, s.vehicle_type::text,
     null::text, null::boolean, null::boolean, null::boolean, null::numeric, null::numeric,
     case when s.ends_at > s.starts_at then extract(epoch from s.ends_at - s.starts_at) / 3600 end,
@@ -243,7 +254,7 @@ as $$
   select
     m.id, m.id::text, true, f.event_id, f.day, f.clock, f.lead_id,
     array[m.uploaded_by], array[0::numeric], array[coalesce(pr.role, 'responder')],
-    f.district, f.road, f.event_type, f.origin, f.status, f.vehicle_kinds, f.shift_kind, f.shift_vehicle,
+    f.district, f.road, f.event_type, f.origin, f.status, f.vehicle_kinds, f.vehicle_counts, f.shift_kind, f.shift_vehicle,
     m.taken_when::text, m.mime_type like 'video/%', f.is_open, f.is_without_media,
     null::numeric, null::numeric, null::numeric, null::numeric, null::numeric
   from public.report_event_facts(p_from, p_to, p_with_vehicles, p_with_media) f
@@ -275,9 +286,9 @@ declare
   v_field text;
   v_values text[];
 begin
-  if p_filters is null or jsonb_typeof(p_filters) <> 'array' then return v_kept; end if;
-  if jsonb_array_length(p_filters) > 16 then
-    raise exception 'too many conditions' using errcode = '22023';
+  if p_filters is null then return v_kept; end if;
+  if jsonb_typeof(p_filters) <> 'array' or jsonb_array_length(p_filters) > 16 then
+    raise exception 'conditions are a list of up to 16' using errcode = '22023';
   end if;
   for v_filter in select f from jsonb_array_elements(p_filters) as f loop
     v_field := v_filter ->> 'field';
@@ -380,24 +391,32 @@ declare
   v_condition jsonb;
   v_field text;
   v_values text[];
+  v_kinds text[];
 begin
-  for v_condition in select c from jsonb_array_elements(p_conditions) as c loop
+  -- Kinds of vehicles come last: they count only the vehicles of a row that counted before them.
+  for v_condition in select c from jsonb_array_elements(p_conditions) as c order by c ->> 'field' = 'vehicle_kind' loop
     v_field := v_condition ->> 'field';
     continue when not public.report_condition_fits(p_source, v_field);
     v_values := array(select jsonb_array_elements_text(v_condition -> 'values'));
+    if v_field = 'vehicle_kind' and v_kinds is null then
+      v_facts := public.report_facts_marked_once(v_facts, null);
+      v_kinds := '{}';
+    end if;
     v_facts := array(
       select f::public.report_fact
       from unnest(v_facts) as f
       where public.report_fact_meets(f, v_field, v_values) = (v_condition ->> 'op' = 'is')
         -- Without a start time a record is neither at night nor not at night.
         and (v_field <> 'hours' or f.clock is not null));
+    if v_field = 'vehicle_kind' and v_condition ->> 'op' = 'is' then v_kinds := v_kinds || v_values; end if;
   end loop;
-  return public.report_facts_marked_once(v_facts);
+  return public.report_facts_marked_once(v_facts, nullif(v_kinds, '{}'));
 end;
 $$;
 
--- When only one row of an event opened twice is left, that row is the one that counts.
-create or replace function public.report_facts_marked_once(p_facts public.report_fact[])
+-- When only one row of an event opened twice is left, that row is the one that counts. When a
+-- report asks for some kinds of vehicles (p_kinds), only those are counted.
+create or replace function public.report_facts_marked_once(p_facts public.report_fact[], p_kinds text[])
 returns public.report_fact[]
 language sql
 immutable
@@ -407,14 +426,33 @@ as $$
     select row(f.record_id, f.record_key,
       row_number() over (partition by f.record_key order by f.is_first desc, f.record_id) = 1,
       f.event_id, f.day, f.clock, f.lead_id, f.people, f.people_km, f.people_roles, f.district, f.road, f.event_type,
-      f.origin, f.status, f.vehicle_kinds, f.shift_kind, f.shift_vehicle, f.taken_when, f.is_video, f.is_open,
-      f.is_without_media, f.vehicles, f.minutes, f.hours, f.km, f.events_count)::public.report_fact
-    from unnest(p_facts) as f);
+      f.origin, f.status, coalesce(kept.kinds, f.vehicle_kinds), coalesce(kept.counts, f.vehicle_counts), f.shift_kind, f.shift_vehicle,
+      f.taken_when, f.is_video, f.is_open, f.is_without_media, coalesce(kept.total, f.vehicles), f.minutes, f.hours, f.km, f.events_count)::public.report_fact
+    from unnest(p_facts) as f
+    left join lateral (
+      select array_agg(v.kind) as kinds, array_agg(case when f.is_first then v.quantity else 0 end) as counts,
+        sum(case when f.is_first then v.quantity else 0 end) as total
+      from unnest(f.vehicle_kinds, f.vehicle_counts) as v(kind, quantity)
+      where v.kind = any (p_kinds)
+    ) as kept on p_kinds is not null);
 $$;
 
 -- ---------------------------------------------------------------------------
 -- Groups and measures
 -- ---------------------------------------------------------------------------
+
+-- Whether the "is" conditions on one field, if there are any, name this value. Two of them ask for
+-- the people of both: the events of דנה and רון show the kilometres of each.
+create or replace function public.report_asks_for(p_conditions jsonb, p_field text, p_value text)
+returns boolean
+language sql
+immutable
+set search_path = public
+as $$
+  select coalesce(bool_or((c -> 'values') ? p_value), true)
+  from jsonb_array_elements(p_conditions) as c
+  where c ->> 'op' = 'is' and c ->> 'field' = p_field;
+$$;
 
 -- The people a row may be about. "Only אחמ״שים" lists them and their kilometres, not
 -- everyone who was at the event with them. Null means everybody.
@@ -429,12 +467,8 @@ as $$
     select p.id
     from public.profiles p
     left join public.report_people_roles() pr on pr.user_id = p.id
-    where not exists (
-      select 1 from jsonb_array_elements(p_conditions) as c
-      where c ->> 'op' = 'is'
-        and c ->> 'field' in ('responder', 'role')
-        and not (c -> 'values') ? (case c ->> 'field' when 'role' then coalesce(pr.role, 'responder') else p.id::text end)
-    )
+    where public.report_asks_for(p_conditions, 'responder', p.id::text)
+      and public.report_asks_for(p_conditions, 'role', coalesce(pr.role, 'responder'))
   ) end;
 $$;
 
@@ -476,6 +510,14 @@ language sql
 immutable
 as $$
   select p_by in ('responder', 'role', 'vehicle_kind');
+$$;
+
+create or replace function public.report_is_about_people(p_by text)
+returns boolean
+language sql
+immutable
+as $$
+  select p_by in ('responder', 'role');
 $$;
 
 create or replace function public.report_fact_many_keys(f public.report_fact, p_by text, p_wanted uuid[])
@@ -561,9 +603,33 @@ as $$
       then public.report_fact_many_keys(f, p_split, p_wanted) else array[public.report_fact_key(f, p_split)] end) as parts(part)
     where public.report_measure_takes(f, p_measure)
       and (p_measure in ('event_km', 'volunteers') or (f).is_first
-        or public.report_has_many_keys(p_by) or public.report_has_many_keys(p_split))
+        or public.report_is_about_people(p_by) or public.report_is_about_people(p_split)
+        or (p_measure <> 'vehicles' and 'vehicle_kind' in (p_by, p_split)))
   ) as k
   order by k.key, k.part, k.count_key, k.is_first desc;
+$$;
+
+create or replace function public.report_vehicles_of(f public.report_fact, p_kind text)
+returns numeric
+language sql
+immutable
+set search_path = public
+as $$
+  select sum(v.quantity) from unnest(f.vehicle_kinds, f.vehicle_counts) as v(kind, quantity) where v.kind = p_kind;
+$$;
+
+-- The kilometres that a record adds to a row: of the row's person or role, or of everybody asked for.
+create or replace function public.report_people_km(f public.report_fact, p_by text, p_key text, p_wanted uuid[])
+returns numeric
+language sql
+immutable
+set search_path = public
+as $$
+  select coalesce(sum(crew.km), 0)
+  from unnest(f.people, f.people_km, f.people_roles) as crew(person, km, role)
+  where (p_wanted is null or crew.person = any (p_wanted))
+    and (p_by <> 'responder' or crew.person::text = p_key)
+    and (p_by <> 'role' or crew.role = p_key);
 $$;
 
 create or replace function public.report_measure_values(
@@ -594,7 +660,10 @@ begin
   return query
   select m.key, m.part,
     case p_measure
-      when 'vehicles' then sum((m.fact).vehicles)
+      when 'vehicles' then coalesce(sum(case
+        when p_by = 'vehicle_kind' then public.report_vehicles_of(m.fact, m.key)
+        when p_split = 'vehicle_kind' then public.report_vehicles_of(m.fact, m.part)
+        else (m.fact).vehicles end), 0)
       when 'avg_minutes' then round(avg((m.fact).minutes))
       when 'shift_hours' then round(coalesce(sum((m.fact).hours), 0), 1)
       when 'shift_km' then round(sum((m.fact).km), 1)
@@ -635,6 +704,7 @@ declare
   v_by text := coalesce(p_query ->> 'by', 'none');
   v_split text := coalesce(p_query ->> 'split', 'none');
 begin
+  if coalesce(p_query ->> 'id', '') = '' then raise exception 'a query without an id' using errcode = '22023'; end if;
   if jsonb_typeof(p_query -> 'measures') is distinct from 'array' or jsonb_array_length(p_query -> 'measures') not between 1 and 8 then
     raise exception 'a query has 1 to 8 measures' using errcode = '22023';
   end if;
@@ -684,6 +754,7 @@ begin
   end if;
   for v_query in select q from jsonb_array_elements(p_queries) as q loop
     perform public.report_check_query(v_query);
+    if v_answers ? (v_query ->> 'id') then raise exception 'two queries with one id' using errcode = '22023'; end if;
     v_answers := v_answers || jsonb_build_object(v_query ->> 'id', jsonb_build_object('cells', '[]'::jsonb,
       'previous', case when jsonb_typeof(v_query -> 'previous') = 'object' then '[]'::jsonb end));
   end loop;
@@ -747,6 +818,11 @@ declare
   v_split text := case when p_part is null then 'none' else coalesce(p_query ->> 'split', 'none') end;
   v_conditions jsonb;
   v_measure text := coalesce(p_measure, p_source);
+  v_asked text := p_query::text;
+  v_wanted uuid[];
+  -- The people whose kilometres are shown: the row's or the column's, whichever is about people.
+  v_people_by text;
+  v_people_key text;
   v_facts public.report_fact[];
   v_total int;
   v_records jsonb;
@@ -757,12 +833,16 @@ begin
     raise exception 'unknown list' using errcode = '22023';
   end if;
   v_conditions := public.report_conditions(p_query -> 'filters');
+  v_wanted := public.report_wanted_people(v_conditions);
+  v_people_by := case when public.report_is_about_people(v_split) then v_split else v_by end;
+  v_people_key := case when public.report_is_about_people(v_split) then p_part else p_key end;
   v_facts := array(
     select m.fact
     from public.report_measured(
       public.report_facts_that_meet(
-        public.report_facts(p_source, public.report_day(p_query, 'from'), public.report_day(p_query, 'to')), p_source, v_conditions),
-      v_measure, v_by, v_split, public.report_wanted_people(v_conditions)) as m
+        public.report_facts(p_source, public.report_day(p_query, 'from'), public.report_day(p_query, 'to'),
+          p_source = 'events' or v_asked ~ 'vehicle', p_source = 'events' or v_asked ~ 'missing'), p_source, v_conditions),
+      v_measure, v_by, v_split, v_wanted) as m
     where m.key = coalesce(p_key, '') and m.part = coalesce(p_part, '')
     order by (m.fact).day desc, (m.fact).clock desc nulls last, (m.fact).record_id);
   v_total := cardinality(v_facts);
@@ -780,7 +860,7 @@ begin
     'lead', lead.full_name,
     'people', (select string_agg(p.full_name, ', ' order by p.full_name) from public.profiles p where p.id = any (f.people)),
     'role', case when p_source = 'media' then f.people_roles[1] end,
-    'km', case p_source when 'events' then (select sum(k) from unnest(f.people_km) as k) else f.km end,
+    'km', case p_source when 'events' then public.report_people_km(facts.fact, v_people_by, v_people_key, v_wanted) else f.km end,
     'vehicles', f.vehicles,
     'media', case when p_source = 'events' then (select count(*) from public.event_media m where m.event_id = f.event_id) end,
     'origin', f.origin,
@@ -790,13 +870,13 @@ begin
     'vehicle', f.shift_vehicle,
     'events', f.events_count,
     'taken_when', f.taken_when
-  )) order by listed.n), '[]'::jsonb)
+  )) order by facts.n), '[]'::jsonb)
   into v_records
-  from unnest(v_facts[greatest(p_offset, 0) + 1 : greatest(p_offset, 0) + least(greatest(p_limit, 1), 1000)]) with ordinality as listed(
-    record_id, record_key, is_first, event_id, day, clock, lead_id, people, people_km, people_roles, district, road, event_type,
-    origin, status, vehicle_kinds, shift_kind, shift_vehicle, taken_when, is_video, is_open, is_without_media, vehicles, minutes,
-    hours, km, events_count, n)
-  cross join lateral (select listed.*) as f
+  from (
+    select n, v_facts[n] as fact
+    from generate_series(greatest(p_offset, 0) + 1, least(v_total, greatest(p_offset, 0) + least(greatest(p_limit, 1), 1000))) as n
+  ) as facts
+  cross join lateral (select (facts.fact).*) as f
   left join public.events e on e.id = f.event_id
   left join public.profiles lead on lead.id = f.lead_id;
 
@@ -901,6 +981,11 @@ create policy saved_reports_prelaunch_gate on public.saved_reports as restrictiv
   using (not (select public.is_prelaunch_blocked_caller()) and not (select public.is_app_review_demo_caller()))
   with check (not (select public.is_prelaunch_blocked_caller()) and not (select public.is_app_review_demo_caller()));
 
+drop policy if exists saved_report_shares_prelaunch_gate on public.saved_report_shares;
+create policy saved_report_shares_prelaunch_gate on public.saved_report_shares as restrictive to authenticated
+  using (not (select public.is_prelaunch_blocked_caller()) and not (select public.is_app_review_demo_caller()))
+  with check (not (select public.is_prelaunch_blocked_caller()) and not (select public.is_app_review_demo_caller()));
+
 -- ---------------------------------------------------------------------------
 -- The log: requests in the reports chat, for the rate limit and the monthly ceiling
 -- ---------------------------------------------------------------------------
@@ -936,10 +1021,14 @@ begin
     'report_fact_meets(public.report_fact, text, text[])',
     'report_facts(text, date, date, boolean, boolean)',
     'report_facts_that_meet(public.report_fact[], text, jsonb)',
-    'report_facts_marked_once(public.report_fact[])',
+    'report_facts_marked_once(public.report_fact[], text[])',
+    'report_asks_for(jsonb, text, text)',
     'report_wanted_people(jsonb)',
     'report_fact_key(public.report_fact, text)',
     'report_has_many_keys(text)',
+    'report_is_about_people(text)',
+    'report_people_km(public.report_fact, text, text, uuid[])',
+    'report_vehicles_of(public.report_fact, text)',
     'report_fact_many_keys(public.report_fact, text, uuid[])',
     'report_measure_source(text)',
     'report_measure_takes(public.report_fact, text)',

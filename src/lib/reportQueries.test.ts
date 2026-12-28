@@ -48,21 +48,27 @@ describe('validateReportData', () => {
     expect(both.data.queries[0]).not.toHaveProperty('split')
     expect(both.problems.join()).toContain('role')
   })
-  it('refuses filter values that are not in the lists of the system, and says which', () => {
+  it('computes nothing under a report filter it cannot keep whole, and says which values it does not know', () => {
     const { data, problems } = withQuery(
       { id: 'q', measures: ['events'] },
       { filters: [{ field: 'district', op: 'is', values: ['אילת'] }, { field: 'type', op: 'is_not', values: ['תאונה', 'שריפה'] }] },
     )
-    expect(data.filters).toEqual([{ field: 'type', op: 'is_not', values: ['תאונה'] }])
+    expect(data.queries).toEqual([])
     expect(problems.join()).toContain('אילת')
     expect(problems.join()).toContain('שריפה')
   })
+  it('drops only the query whose own filter it cannot keep, instead of showing a wider number', () => {
+    for (const filters of [[{ field: 'district', op: 'is', values: ['צפון', 'אילת'] }], [{ field: 'weather', op: 'is', values: ['גשם'] }], { field: 'district' }]) {
+      const { data, problems } = check({ queries: [{ id: 'narrow', measures: ['events'], filters }, { id: 'all', measures: ['events'] }] })
+      expect(data.queries.map((query) => query.id)).toEqual(['all'])
+      expect(problems).toHaveLength(1)
+    }
+  })
   it('keeps free names for people, and only real clock times for hours', () => {
-    const { data } = withQuery(
-      { id: 'q', measures: ['events'] },
-      { filters: [{ field: 'person', op: 'is', values: ['רונית'] }, { field: 'hours', op: 'is', values: ['22:00', '25:00'] }] },
-    )
-    expect(data.filters).toEqual([{ field: 'person', op: 'is', values: ['רונית'] }])
+    const ask = (values: string[]) => withQuery({ id: 'q', measures: ['events'] },
+      { filters: [{ field: 'person', op: 'is', values: ['רונית'] }, { field: 'hours', op: 'is', values }] }).data
+    expect(ask(['22:00', '06:00']).filters).toHaveLength(2)
+    expect(ask(['22:00', '25:00']).queries).toEqual([])
   })
   it('names unknown list columns and keeps the rest', () => {
     const { data, problems } = withQuery({ id: 'q', rows: 'events', columns: ['date', 'phone', 'type'] })

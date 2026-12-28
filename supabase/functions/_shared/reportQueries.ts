@@ -136,11 +136,18 @@ function validateFilter(raw: unknown, vocab: ReportVocab, problems: string[]): R
   const refused = asked.filter((value) => !kept.includes(value))
   if (refused.length > 0) problems.push(`הסינון ${field} לא מכיר את הערכים: ${refused.join(', ')}`)
   else if (kept.length === 0) problems.push(`לסינון ${field} אין ערכים`)
-  return kept.length > 0 ? [{ field, op, values: kept }] : []
+  return refused.length === 0 && kept.length > 0 ? [{ field, op, values: kept }] : []
 }
 
-function validateFilters(raw: unknown, vocab: ReportVocab, problems: string[]): ReportFilter[] {
-  return asList(raw).slice(0, MAX_FILTERS).flatMap((filter) => validateFilter(filter, vocab, problems))
+/** The filters, or null when one of them can't be kept: without it the numbers would be wider than asked. */
+function validateFilters(raw: unknown, vocab: ReportVocab, problems: string[]): ReportFilter[] | null {
+  if (raw === undefined || raw === null) return []
+  if (!Array.isArray(raw) || raw.length > MAX_FILTERS) {
+    problems.push(`הסינונים צריכים להיות רשימה של עד ${MAX_FILTERS}`)
+    return null
+  }
+  const filters = raw.flatMap((filter) => validateFilter(filter, vocab, problems))
+  return filters.length === raw.length ? filters : null
 }
 
 type Dates = Pick<ReportData, 'period' | 'from' | 'to'>
@@ -217,11 +224,13 @@ function validateQuery(rawQuery: unknown, vocab: ReportVocab, problems: string[]
     problems.push(`שם שאילתה לא תקין: ${String(raw.id).slice(0, MAX_NAME_CHARS)}`)
     return []
   }
+  const filters = validateFilters(raw.filters, vocab, problems)
+  if (!filters) return []
   const base: ReportQuery = {
     id: raw.id,
     label: asText(raw.label, MAX_NAME_CHARS) || raw.id,
     ...validateDates(raw, problems),
-    filters: validateFilters(raw.filters, vocab, problems),
+    filters,
   }
   return raw.rows ? validateList(raw, base, problems) : validateGroups(raw, base, problems)
 }
@@ -240,6 +249,7 @@ export function validateReportData(rawData: unknown, vocab: ReportVocab): { data
   const raw = asFields(rawData)
   const problems: string[] = []
   const dates = validateDates(raw, problems)
+  const filters = validateFilters(raw.filters, vocab, problems)
   const rawQueries = asList(raw.queries)
   if (rawQueries.length > MAX_QUERIES) problems.push(`יותר מ-${MAX_QUERIES} שאילתות בדוח אחד`)
   const queries = rawQueries.slice(0, MAX_QUERIES).flatMap((query) => validateQuery(query, vocab, problems))
@@ -247,8 +257,8 @@ export function validateReportData(rawData: unknown, vocab: ReportVocab): { data
     kind: raw.kind === 'table' ? 'table' : 'flexible',
     title: asText(raw.title, MAX_TITLE_CHARS) || 'דוח',
     ...(dates.period || dates.from ? dates : { period: 'this_month' as const }),
-    filters: validateFilters(raw.filters, vocab, problems),
-    queries: withoutRepeatedIds(queries, problems),
+    filters: filters ?? [],
+    queries: filters ? withoutRepeatedIds(queries, problems) : [],
   }
   return { data, problems }
 }

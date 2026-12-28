@@ -127,6 +127,14 @@ insert into public.events (id, police_event_id, event_date, shift_lead_id, is_de
 values ('de000000-0000-4000-8000-000000000001', '9999', date '2026-11-05', pg_temp.person(3), true);
 
 set local session_replication_role = origin;
+-- On tables this small Postgres picks nested loops that take minutes in event_counting_keys.
+set local enable_nestloop = off;
+set local jit = off;
+
+-- The shift's copy of event 7101 waits for its report, and three cars are known only by plate.
+update public.events set status = 'in_progress' where id = 'e0000000-0000-4000-8000-000000000999';
+insert into public.event_treated_plates (event_id, plate_number)
+select 'e0000000-0000-4000-8000-000000000098', '700000' || k from generate_series(1, 6) as k;
 
 -- Plain counts, to compare with. Written as postgres, without the report functions.
 create temp table expected as
@@ -181,6 +189,27 @@ select pg_temp.ok(pg_temp.cell(pg_temp.ask('{"measures":["media"]}'), 'media')
   = pg_temp.cell(pg_temp.ask('{"measures":["photos"]}'), 'photos') + pg_temp.cell(pg_temp.ask('{"measures":["videos"]}'), 'videos'),
   'photos and videos make up the media');
 
+select pg_temp.ok(pg_temp.cell(a.cells, 'vehicles', k.name) = (
+    select sum(tv.quantity)
+    from public.event_treated_vehicles tv
+    left join public.event_responders er on er.id = tv.event_responder_id
+    join public.events e on e.id = coalesce(tv.event_id, er.event_id)
+    where tv.vehicle_kind_id = k.id and e.event_date between '2026-11-01' and '2026-11-30' and not e.is_demo
+      and e.id <> 'e0000000-0000-4000-8000-000000000999')
+  and pg_temp.cell(a.cells, 'vehicles', k.name) > 0
+  and pg_temp.cell(pg_temp.ask(jsonb_build_object('measures', '["vehicles"]'::jsonb, 'filters',
+    jsonb_build_array(jsonb_build_object('field', 'vehicle_kind', 'op', 'is', 'values', jsonb_build_array(k.name))))), 'vehicles') = pg_temp.cell(a.cells, 'vehicles', k.name),
+  'vehicles of one kind are only that kind, as a row and as a condition: ' || k.name)
+from (select pg_temp.ask('{"measures":["vehicles"],"by":"vehicle_kind"}') as cells) as a
+cross join public.vehicle_kinds k where k.name in ('פרטי', 'אופנוע');
+select pg_temp.ok(pg_temp.total(pg_temp.ask('{"measures":["vehicles"],"by":"vehicle_kind"}'), 'vehicles') = pg_temp.cell(pg_temp.ask('{"measures":["vehicles"]}'), 'vehicles')
+  and pg_temp.cell(pg_temp.ask('{"measures":["vehicles"],"by":"vehicle_kind"}'), 'vehicles', '') > 0,
+  'the kinds add up to all vehicles, with the ones known only by plate in a row of their own');
+select pg_temp.ok(pg_temp.cell(pg_temp.ask('{"measures":["open"]}'), 'open')
+  = pg_temp.cell(pg_temp.ask('{"measures":["events"],"filters":[{"field":"missing","op":"is","values":["documentation"]}]}'), 'events')
+  and pg_temp.cell(pg_temp.ask('{"measures":["open"]}'), 'open') = pg_temp.cell(pg_temp.ask('{"measures":["events"],"by":"status"}'), 'events', 'open'),
+  'waiting for a report: the same as a number, as a condition and as a row');
+
 -- Conditions
 select pg_temp.ok(pg_temp.cell(pg_temp.ask('{"measures":["events"],"filters":[{"field":"origin","op":"is","values":["shift"]}]}'), 'events') = from_shift
   and pg_temp.cell(pg_temp.ask('{"measures":["events"],"filters":[{"field":"origin","op":"is","values":["regular"]}]}'), 'events') = regular,
@@ -208,7 +237,15 @@ select pg_temp.ok(pg_temp.cell(pg_temp.ask('{"measures":["events"],"filters":[{"
 select pg_temp.ok(pg_temp.cell(pg_temp.ask('{"measures":["shifts"],"filters":[{"field":"district","op":"is","values":["צפון"]}]}'), 'shifts') = 20,
   'a condition that shifts do not have leaves them whole');
 
+select pg_temp.ok(pg_temp.cell(pg_temp.ask('{"measures":["event_km"],"filters":[{"field":"responder","op":"is","values":["דנה"]},{"field":"responder","op":"is","values":["רון"]}]}'), 'event_km') > 0,
+  'events of two people together show the kilometres of both');
+
 -- The records behind a number
+select pg_temp.ok((c ->> 3)::numeric = (select sum((r ->> 'km')::numeric) from jsonb_array_elements(pg_temp.records(x.q, 'events', 'event_km', c ->> 0, c ->> 1) -> 'records') as r),
+  'the kilometres of the records add up to the number: ' || x.q::text || ' ' || c::text)
+from (values ('{"measures":["event_km"],"by":"responder"}'::jsonb), ('{"measures":["event_km"],"by":"role"}'), ('{"measures":["event_km"],"by":"district","split":"role"}'),
+  ('{"measures":["event_km"],"by":"district","filters":[{"field":"responder","op":"is","values":["דנה"]}]}')) as x(q)
+cross join lateral jsonb_array_elements(pg_temp.ask(x.q)) as c;
 select pg_temp.ok(not exists (
     select 1 from jsonb_array_elements(pg_temp.ask(x.q)) as c
     where c ->> 2 not in ('vehicles', 'event_km') and (c ->> 3)::int <> (pg_temp.records(x.q, x.source, c ->> 2, c ->> 0, c ->> 1) ->> 'total')::int
@@ -231,7 +268,11 @@ select pg_temp.ok(
 select pg_temp.ok(pg_temp.error_of(format('select pg_temp.ask(%L)', q)) = '22023', 'refused: ' || q)
 from unnest(array['{"measures":["salary"]}', '{"measures":["events"],"by":"phone"}', '{"measures":["shifts"],"by":"district"}',
   '{"measures":["events"],"by":"responder","split":"role"}', '{"measures":["events"],"filters":[{"field":"phone","op":"is","values":["1"]}]}',
-  '{"measures":["events"],"filters":[{"field":"hours","op":"is","values":["22:00"]}]}', '{"measures":["events"],"from":"yesterday"}']) as q;
+  '{"measures":["events"],"filters":[{"field":"hours","op":"is","values":["22:00"]}]}', '{"measures":["events"],"from":"yesterday"}',
+  '{"measures":["events"],"filters":{"a":1}}', '{"measures":["events"],"filters":"x"}']) as q;
+
+select pg_temp.ok(pg_temp.error_of('select public.report_compute(''[{"id":"a","from":"2026-11-01","to":"2026-11-02","measures":["events"]},{"id":"a","from":"2026-11-01","to":"2026-11-02","measures":["media"]}]'')') = '22023',
+  'refused: two queries with one id');
 
 -- ---------------------------------------------------------------------------
 -- Who sees what
