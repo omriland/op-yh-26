@@ -628,7 +628,7 @@ jobs:
             -f supabase/migrations/20261216090200_volunteer_sync_cron.sql
       - name: Apply reports in chat
         # New tables and functions for the report builder. It runs after the search files,
-        # because it adds a lane to the search log. It recreates none of the functions of the
+        # because it uses their name matching. It recreates none of the functions of the
         # other steps, so the shift powers step stays the last migration.
         if: ${{ !cancelled() && steps.creds.outputs.present == 'true' }}
         env:

@@ -78,11 +78,13 @@ create type public.report_fact as (
 );
 
 -- The highest role of each person, as the app's menus name it. A super admin is a manager here.
+-- Definer, because someone who is only a super admin may not read the roles table, and would then
+-- see every אחמ״ש as a volunteer. Whoever may not build reports gets nothing.
 create or replace function public.report_people_roles()
 returns table (user_id uuid, role text)
 language sql
 stable
-security invoker
+security definer
 set search_path = public
 as $$
   select ur.user_id,
@@ -93,6 +95,7 @@ as $$
       else 'responder'
     end
   from public.user_roles ur
+  where (select public.can_build_reports())
   group by ur.user_id;
 $$;
 
@@ -271,8 +274,8 @@ $$;
 -- several times faster. They run as the caller and name every function in full or use built-ins.
 
 -- The well-formed conditions, at most 16 (8 of the report and 8 of the query). A name is replaced
--- by the ids of the people it fits; a condition on an unknown field stops the query, so a report
--- never shows a wider count than it says.
+-- by the ids of the people it fits. An unknown field, or a name that fits nobody, stops the query,
+-- so a report never shows a wider count than it says.
 create or replace function public.report_conditions(p_filters jsonb)
 returns jsonb
 language plpgsql
@@ -285,6 +288,7 @@ declare
   v_filter jsonb;
   v_field text;
   v_values text[];
+  v_stranger text;
 begin
   if p_filters is null then return v_kept; end if;
   if jsonb_typeof(p_filters) <> 'array' or jsonb_array_length(p_filters) > 16 then
@@ -298,20 +302,27 @@ begin
       or jsonb_typeof(v_filter -> 'values') is distinct from 'array' then
       raise exception 'unknown condition' using errcode = '22023';
     end if;
-    v_values := array(select left(v, 100) from jsonb_array_elements_text(v_filter -> 'values') as v where v is not null limit 20);
-    if cardinality(v_values) = 0
+    v_values := array(select left(v, 100) from jsonb_array_elements_text(v_filter -> 'values') as v where v is not null);
+    if cardinality(v_values) not between 1 and 20
       or v_field = 'hours' and (cardinality(v_values) <> 2
         or exists (select 1 from unnest(v_values) as v where v !~ '^([01]\d|2[0-3]):[0-5]\d$')) then
       raise exception 'a condition without usable values' using errcode = '22023';
     end if;
     if v_field in ('lead', 'responder', 'person') then
+      select name into v_stranger
+      from unnest(v_values) as name
+      where length(btrim(name)) < 2 or not exists (
+        select 1 from public.profiles p where public.app_search_name_matches(concat_ws(' ', p.full_name, p.callsign), name))
+      limit 1;
+      if v_stranger is not null then
+        raise exception 'nobody by this name: %', v_stranger using errcode = 'P0002';
+      end if;
       v_values := array(
         select p.id::text
         from public.profiles p
         where exists (
           select 1 from unnest(v_values) as name
-          where length(btrim(name)) > 1
-            and public.app_search_name_matches(concat_ws(' ', p.full_name, p.callsign), name)));
+          where public.app_search_name_matches(concat_ws(' ', p.full_name, p.callsign), name)));
     end if;
     v_kept := v_kept || jsonb_build_object('field', v_field, 'op', v_filter ->> 'op', 'values', to_jsonb(v_values));
   end loop;
@@ -329,7 +340,9 @@ as $$
     or p_field not in ('type', 'district', 'road', 'vehicle_kind', 'origin', 'missing', 'cancelled');
 $$;
 
-create or replace function public.report_fact_meets(f public.report_fact, p_field text, p_values text[])
+-- p_night_end: when a report asks for hours that run past midnight, the hours after midnight belong
+-- to the weekday before, as in the app's search. "Friday night" ends on Saturday morning.
+create or replace function public.report_fact_meets(f public.report_fact, p_field text, p_values text[], p_night_end text)
 returns boolean
 language sql
 immutable
@@ -353,7 +366,7 @@ as $$
     when 'responder' then f.people::text[] && p_values
     when 'person' then f.lead_id::text = any (p_values) or f.people::text[] && p_values
     when 'role' then f.people_roles && p_values
-    when 'weekday' then extract(dow from f.day)::int::text = any (p_values)
+    when 'weekday' then extract(dow from f.day - case when f.clock <= p_night_end then 1 else 0 end)::int::text = any (p_values)
     when 'hours' then case when p_values[1] <= p_values[2]
       then f.clock between p_values[1] and p_values[2]
       else f.clock >= p_values[1] or f.clock <= p_values[2] end
@@ -392,6 +405,9 @@ declare
   v_field text;
   v_values text[];
   v_kinds text[];
+  v_night_end text := (
+    select max(c -> 'values' ->> 1) from jsonb_array_elements(p_conditions) as c
+    where c ->> 'field' = 'hours' and c ->> 'op' = 'is' and c -> 'values' ->> 0 > c -> 'values' ->> 1);
 begin
   -- Kinds of vehicles come last: they count only the vehicles of a row that counted before them.
   for v_condition in select c from jsonb_array_elements(p_conditions) as c order by c ->> 'field' = 'vehicle_kind' loop
@@ -402,12 +418,21 @@ begin
       v_facts := public.report_facts_marked_once(v_facts, null);
       v_kinds := '{}';
     end if;
-    v_facts := array(
-      select f::public.report_fact
-      from unnest(v_facts) as f
-      where public.report_fact_meets(f, v_field, v_values) = (v_condition ->> 'op' = 'is')
-        -- Without a start time a record is neither at night nor not at night.
-        and (v_field <> 'hours' or f.clock is not null));
+    if v_condition ->> 'op' = 'is' or v_field = 'origin' then
+      v_facts := array(
+        select f::public.report_fact
+        from unnest(v_facts) as f
+        where public.report_fact_meets(f, v_field, v_values, v_night_end) = (v_condition ->> 'op' = 'is'));
+    else
+      -- An event opened twice is left out when either copy is what the report leaves out.
+      v_facts := array(
+        select f::public.report_fact
+        from unnest(v_facts) as f
+        where f.record_key not in (
+            select g.record_key from unnest(v_facts) as g where public.report_fact_meets(g, v_field, v_values, v_night_end))
+          -- Without a start time a record is neither at night nor not at night.
+          and (v_field <> 'hours' or f.clock is not null));
+    end if;
     if v_field = 'vehicle_kind' and v_condition ->> 'op' = 'is' then v_kinds := v_kinds || v_values; end if;
   end loop;
   return public.report_facts_marked_once(v_facts, nullif(v_kinds, '{}'));
@@ -463,11 +488,12 @@ stable
 security invoker
 set search_path = public
 as $$
-  select case when p_conditions @? '$[*] ? (@.op == "is" && (@.field == "responder" || @.field == "role"))' then array(
+  select case when p_conditions @? '$[*] ? (@.op == "is" && (@.field == "responder" || @.field == "person" || @.field == "role"))' then array(
     select p.id
     from public.profiles p
     left join public.report_people_roles() pr on pr.user_id = p.id
     where public.report_asks_for(p_conditions, 'responder', p.id::text)
+      and public.report_asks_for(p_conditions, 'person', p.id::text)
       and public.report_asks_for(p_conditions, 'role', coalesce(pr.role, 'responder'))
   ) end;
 $$;
@@ -861,7 +887,10 @@ begin
     'people', (select string_agg(p.full_name, ', ' order by p.full_name) from public.profiles p where p.id = any (f.people)),
     'role', case when p_source = 'media' then f.people_roles[1] end,
     'km', case p_source when 'events' then public.report_people_km(facts.fact, v_people_by, v_people_key, v_wanted) else f.km end,
-    'vehicles', f.vehicles,
+    'vehicles', case 'vehicle_kind'
+      when v_by then public.report_vehicles_of(facts.fact, p_key)
+      when v_split then public.report_vehicles_of(facts.fact, p_part)
+      else f.vehicles end,
     'media', case when p_source = 'events' then (select count(*) from public.event_media m where m.event_id = f.event_id) end,
     'origin', f.origin,
     'status', f.status,
@@ -931,6 +960,17 @@ as $$
   select exists (select 1 from public.saved_report_shares s where s.report_id = p_report_id and s.user_id = auth.uid());
 $$;
 
+-- True once the owner of a report is no longer a manager, or closed the account.
+create or replace function public.is_saved_report_abandoned(p_owner_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select not exists (select 1 from public.user_roles ur where ur.user_id = p_owner_id and ur.role in ('admin', 'super_admin'));
+$$;
+
 create or replace function public.touch_saved_report()
 returns trigger
 language plpgsql
@@ -962,8 +1002,9 @@ create policy saved_reports_update on public.saved_reports for update to authent
   using ((select public.can_build_reports()) and owner_id = (select auth.uid()))
   with check ((select public.can_build_reports()) and owner_id = (select auth.uid()));
 drop policy if exists saved_reports_delete on public.saved_reports;
+-- Whoever still sees a report of someone who is no longer a manager may remove it.
 create policy saved_reports_delete on public.saved_reports for delete to authenticated
-  using ((select public.can_build_reports()) and owner_id = (select auth.uid()));
+  using ((select public.can_build_reports()) and (owner_id = (select auth.uid()) or public.is_saved_report_abandoned(owner_id)));
 
 drop policy if exists saved_report_shares_select on public.saved_report_shares;
 create policy saved_report_shares_select on public.saved_report_shares for select to authenticated
@@ -990,20 +1031,33 @@ create policy saved_report_shares_prelaunch_gate on public.saved_report_shares a
 -- The log: requests in the reports chat, for the rate limit and the monthly ceiling
 -- ---------------------------------------------------------------------------
 
-alter table public.smart_search_log drop constraint if exists smart_search_log_lane_check;
-alter table public.smart_search_log add constraint smart_search_log_lane_check
-  check (lane in ('ai', 'direct', 'fallback', 'rules', 'report'));
+-- A table of its own and not the search log, because every signed-in person may write there. Only
+-- the server writes and reads this one.
+create table if not exists public.report_chat_log (
+  id bigint generated always as identity primary key,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  model text not null,
+  outcome text not null check (outcome in ('answered', 'repaired', 'failed', 'refused', 'stopped')),
+  input_tokens int not null default 0,
+  cached_tokens int not null default 0,
+  output_tokens int not null default 0,
+  latency_ms int
+);
+create index if not exists report_chat_log_created_idx on public.report_chat_log (created_at desc);
+create index if not exists report_chat_log_user_idx on public.report_chat_log (user_id, created_at desc);
+alter table public.report_chat_log enable row level security;
 
 -- ---------------------------------------------------------------------------
 -- Grants
 -- ---------------------------------------------------------------------------
 
-revoke all on table public.saved_reports, public.saved_report_shares from public, anon, authenticated;
+revoke all on table public.saved_reports, public.saved_report_shares, public.report_chat_log from public, anon, authenticated;
 grant select, delete on table public.saved_reports to authenticated;
 grant insert (title, data, page, shared_with_all), update (title, data, page, shared_with_all) on table public.saved_reports to authenticated;
 grant select, delete on table public.saved_report_shares to authenticated;
 grant insert (report_id, user_id) on table public.saved_report_shares to authenticated;
-grant all on table public.saved_reports, public.saved_report_shares to service_role;
+grant all on table public.saved_reports, public.saved_report_shares, public.report_chat_log to service_role;
 
 do $$
 declare
@@ -1018,7 +1072,7 @@ begin
     'report_media_facts(date, date, boolean, boolean)',
     'report_conditions(jsonb)',
     'report_condition_fits(text, text)',
-    'report_fact_meets(public.report_fact, text, text[])',
+    'report_fact_meets(public.report_fact, text, text[], text)',
     'report_facts(text, date, date, boolean, boolean)',
     'report_facts_that_meet(public.report_fact[], text, jsonb)',
     'report_facts_marked_once(public.report_fact[], text[])',
@@ -1041,6 +1095,7 @@ begin
     'report_records(jsonb, text, text, text, text, int, int)',
     'owns_saved_report(uuid)',
     'is_saved_report_shared_with_me(uuid)',
+    'is_saved_report_abandoned(uuid)',
     'touch_saved_report()'
   ] loop
     execute format('revoke all on function public.%s from public, anon', v_function);

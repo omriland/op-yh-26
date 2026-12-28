@@ -220,6 +220,21 @@ select pg_temp.ok(
   = pg_temp.cell(pg_temp.ask('{"measures":["media"]}'), 'media'), 'is and is_not make up the whole: ' || (f ->> 'field'))
 from jsonb_array_elements('[{"field":"district","values":["צפון"]},{"field":"road","values":["4"]},{"field":"role","values":["responder"]},
   {"field":"weekday","values":["5","6"]},{"field":"lead","values":["רונית"]},{"field":"cancelled","values":["yes"]},{"field":"shift_kind","values":["midday"]}]') as f;
+select pg_temp.ok(
+  pg_temp.cell(pg_temp.ask(jsonb_build_object('measures', '["events"]'::jsonb, 'filters', jsonb_build_array(f || '{"op":"is"}'))), 'events')
+  + pg_temp.cell(pg_temp.ask(jsonb_build_object('measures', '["events"]'::jsonb, 'filters', jsonb_build_array(f || '{"op":"is_not"}'))), 'events')
+  = events, 'is and is_not make up all events, with one that was opened twice: ' || (f ->> 'field'))
+from expected cross join jsonb_array_elements('[{"field":"district","values":["צפון","דרום"]},{"field":"road","values":["4"]},{"field":"lead","values":["רונית"]},
+  {"field":"responder","values":["דנה"]},{"field":"type","values":["תאונה"]},{"field":"shift_kind","values":["midday"]}]') as f;
+select pg_temp.ok(pg_temp.cell(pg_temp.ask('{"measures":["events"],"filters":[{"field":"hours","op":"is","values":["22:00","06:00"]},{"field":"weekday","op":"is","values":["5"]}]}'), 'events')
+  = (select count(*) from public.events e where e.id::text like 'e0000000%' and e.event_date between '2026-11-01' and '2026-11-30' and e.origin = 'manual'
+    and ((extract(dow from e.event_date) = 5 and e.started_at::time >= '22:00') or (extract(dow from e.event_date) = 6 and e.started_at::time <= '06:00'))),
+  'Friday night ends on Saturday morning');
+select pg_temp.ok(pg_temp.cell(pg_temp.ask('{"measures":["event_km"],"filters":[{"field":"person","op":"is","values":["דנה"]}]}'), 'event_km')
+  = pg_temp.cell(pg_temp.ask('{"measures":["event_km"],"by":"responder"}'), 'event_km', pg_temp.person(6)::text),
+  'the kilometres of a person, asked for in either way');
+select pg_temp.ok(pg_temp.error_of(format('select pg_temp.ask(%L)', '{"measures":["events"],"filters":[{"field":"responder","op":"is_not","values":["דנה","דנהה"]}]}')) = 'P0002',
+  'a name that fits nobody stops the query');
 select pg_temp.ok(pg_temp.cell(pg_temp.ask('{"measures":["events"],"filters":[{"field":"road","op":"is","values":["4"]}]}'), 'events')
   = pg_temp.cell(pg_temp.ask('{"measures":["events"],"by":"road"}'), 'events', 'כביש 4'), 'road 4 is not road 40');
 select pg_temp.ok(jsonb_array_length(pg_temp.ask('{"measures":["events"],"by":"responder","filters":[{"field":"responder","op":"is","values":["רון"]}]}')) = 1
@@ -246,6 +261,9 @@ select pg_temp.ok((c ->> 3)::numeric = (select sum((r ->> 'km')::numeric) from j
 from (values ('{"measures":["event_km"],"by":"responder"}'::jsonb), ('{"measures":["event_km"],"by":"role"}'), ('{"measures":["event_km"],"by":"district","split":"role"}'),
   ('{"measures":["event_km"],"by":"district","filters":[{"field":"responder","op":"is","values":["דנה"]}]}')) as x(q)
 cross join lateral jsonb_array_elements(pg_temp.ask(x.q)) as c;
+select pg_temp.ok((c ->> 3)::numeric = (select sum((r ->> 'vehicles')::numeric) from jsonb_array_elements(pg_temp.records('{"by":"vehicle_kind"}', 'events', 'vehicles', c ->> 0) -> 'records') as r),
+  'the vehicles of the records add up to the number of their kind: ' || c::text)
+from jsonb_array_elements(pg_temp.ask('{"measures":["vehicles"],"by":"vehicle_kind"}')) as c;
 select pg_temp.ok(not exists (
     select 1 from jsonb_array_elements(pg_temp.ask(x.q)) as c
     where c ->> 2 not in ('vehicles', 'event_km') and (c ->> 3)::int <> (pg_temp.records(x.q, x.source, c ->> 2, c ->> 0, c ->> 1) ->> 'total')::int
@@ -307,6 +325,24 @@ reset role;
 delete from public.user_roles where user_id = pg_temp.person(4) and role = 'admin';
 set local role authenticated;
 select pg_temp.ok((select count(*) from public.saved_reports) = 0, 'and loses them when they stop being a manager');
+
+reset role;
+delete from public.user_roles where user_id = pg_temp.person(1) and role = 'admin';
+set local role authenticated;
+select pg_temp.act_as(pg_temp.person(2));
+delete from public.saved_reports;
+select pg_temp.ok((select count(*) from public.saved_reports) = 0, 'a manager can remove a shared report whose owner is no longer a manager');
+select pg_temp.ok(pg_temp.error_of('select 1 from public.report_chat_log') = '42501', 'the log of the chat is only for the server');
+
+reset role;
+delete from public.user_roles where user_id = pg_temp.person(2);
+set local session_replication_role = replica;
+insert into public.user_roles (user_id, role) values (pg_temp.person(2), 'super_admin');
+set local session_replication_role = origin;
+set local role authenticated;
+select pg_temp.ok((select role from public.report_people_roles() where user_id = pg_temp.person(3)) = 'shift_lead', 'who is only a super admin sees the roles of others');
+select pg_temp.act_as(pg_temp.person(5));
+select pg_temp.ok((select count(*) from public.report_people_roles()) = 0, 'a volunteer gets no roles');
 
 reset role;
 set local role anon;

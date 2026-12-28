@@ -26,9 +26,9 @@ describe('report builder migration', () => {
       expect(text.indexOf('perform public.require_report_builder()')).toBeLessThan(text.indexOf('report_facts('))
     }
   })
-  it('lets only the two sharing checks run with more rights than the caller', () => {
+  it('lets only the roles and the sharing checks run with more rights than the caller', () => {
     const definers = createdFunctions.filter((name) => functionText(name).includes('security definer'))
-    expect(definers.sort()).toEqual(['is_saved_report_shared_with_me', 'owns_saved_report'])
+    expect(definers.sort()).toEqual(['is_saved_report_abandoned', 'is_saved_report_shared_with_me', 'owns_saved_report', 'report_people_roles'])
   })
   it('withholds every function from people who are not signed in', () => {
     const grants = sql.slice(sql.indexOf('foreach v_function in array'))

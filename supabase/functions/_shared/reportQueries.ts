@@ -97,10 +97,13 @@ export function resolvePeriod(period: Period, today: string): DateRange {
   }
 }
 
-/** A month to date is compared with the same days a month earlier; any other range with the days just before it. */
-export function comparisonRange({ from, to }: DateRange): DateRange {
-  const isWithinOneMonth = from === monthStart(from) && to <= monthEnd(from)
-  if (!isWithinOneMonth) {
+/**
+ * A month to date is compared with the same days a month earlier; any other range with the days just
+ * before it. A day or a week that happens to start on the 1st is not a month.
+ */
+export function comparisonRange({ from, to }: DateRange, period?: Period): DateRange {
+  const isMonthPeriod = !period || period === 'this_month' || period === 'last_month'
+  if (!isMonthPeriod || from !== monthStart(from) || to > monthEnd(from)) {
     const days = Math.round((asUtc(to).getTime() - asUtc(from).getTime()) / DAY_MS) + 1
     return { from: addDays(from, -days), to: addDays(from, -1) }
   }
@@ -129,7 +132,11 @@ function validateFilter(raw: unknown, vocab: ReportVocab, problems: string[]): R
     problems.push(`אין סינון כזה: ${JSON.stringify(raw)?.slice(0, 120)}`)
     return []
   }
-  const asked = [...new Set(asList(values).map((value) => asText(String(value), MAX_NAME_CHARS)).filter(Boolean))].slice(0, MAX_VALUES)
+  const asked = [...new Set(asList(values).map((value) => asText(String(value), MAX_NAME_CHARS)).filter(Boolean))]
+  if (asked.length > MAX_VALUES) {
+    problems.push(`לסינון ${field} יש יותר מ-${MAX_VALUES} ערכים`)
+    return []
+  }
   const allowed = allowedValues(field, vocab)
   const isRange = asked.length === 2 && asked.every((value) => CLOCK_TIME.test(value))
   const kept = field === 'hours' ? (isRange ? asked : []) : asked.filter((value) => !allowed || allowed.includes(value))
@@ -152,16 +159,24 @@ function validateFilters(raw: unknown, vocab: ReportVocab, problems: string[]): 
 
 type Dates = Pick<ReportData, 'period' | 'from' | 'to'>
 
-/** The dates a report or a query asks for, or none when it does not ask. */
-function validateDates(raw: Fields, problems: string[]): Dates {
+/** The dates a report or a query asks for, empty when it does not ask, or null when they don't exist. */
+function validateDates(raw: Fields, problems: string[]): Dates | null {
   if (isIn(PERIODS, raw.period)) return { period: raw.period }
-  if (raw.period) problems.push(`אין תקופה בשם ${String(raw.period).slice(0, MAX_NAME_CHARS)}`)
+  if (raw.period) {
+    problems.push(`אין תקופה בשם ${String(raw.period).slice(0, MAX_NAME_CHARS)}`)
+    return null
+  }
   if (raw.from === undefined && raw.to === undefined) return {}
   if (!isDay(raw.from) || !isDay(raw.to)) {
     problems.push(`תאריכים לא תקינים: ${String(raw.from)} עד ${String(raw.to)}`)
-    return {}
+    return null
   }
   return raw.from <= raw.to ? { from: raw.from, to: raw.to } : { from: raw.to, to: raw.from }
+}
+
+function validateLimit(raw: Fields): Pick<ReportQuery, 'limit'> {
+  const limit = Math.round(Number(raw.limit))
+  return limit > 0 ? { limit: Math.min(MAX_REPORT_ROWS, limit) } : {}
 }
 
 function validateList(raw: Fields, base: ReportQuery, problems: string[]): ReportQuery[] {
@@ -173,7 +188,7 @@ function validateList(raw: Fields, base: ReportQuery, problems: string[]): Repor
   const asked = [...new Set(asList(raw.columns))]
   const columns = asked.filter((column): column is string => isIn(known, column))
   asked.filter((column) => !isIn(known, column)).forEach((column) => problems.push(`${base.id}: אין עמודה בשם ${String(column)}`))
-  return [{ ...base, rows: raw.rows, columns: columns.length > 0 ? columns : Object.keys(known) }]
+  return [{ ...base, rows: raw.rows, columns: columns.length > 0 ? columns : Object.keys(known), ...validateLimit(raw) }]
 }
 
 function validateMeasures(raw: Fields, by: DimensionId | undefined, id: string, problems: string[]): MeasureId[] {
@@ -213,9 +228,7 @@ function validateGroups(raw: Fields, base: ReportQuery, problems: string[]): Rep
   const query: ReportQuery = { ...base, measures, by }
   if (raw.split && splitProblem(raw.split, by, measures[0])) problems.push(`${base.id}: אי אפשר לפצל לפי ${String(raw.split)}`)
   else if (raw.split) Object.assign(query, { split: raw.split, measures: measures.slice(0, 1) })
-  const limit = Math.round(Number(raw.limit))
-  if (limit > 0) query.limit = Math.min(MAX_REPORT_ROWS, limit)
-  return [query]
+  return [{ ...query, ...validateLimit(raw) }]
 }
 
 function validateQuery(rawQuery: unknown, vocab: ReportVocab, problems: string[]): ReportQuery[] {
@@ -225,11 +238,12 @@ function validateQuery(rawQuery: unknown, vocab: ReportVocab, problems: string[]
     return []
   }
   const filters = validateFilters(raw.filters, vocab, problems)
-  if (!filters) return []
+  const dates = validateDates(raw, problems)
+  if (!filters || !dates) return []
   const base: ReportQuery = {
     id: raw.id,
     label: asText(raw.label, MAX_NAME_CHARS) || raw.id,
-    ...validateDates(raw, problems),
+    ...dates,
     filters,
   }
   return raw.rows ? validateList(raw, base, problems) : validateGroups(raw, base, problems)
@@ -256,9 +270,9 @@ export function validateReportData(rawData: unknown, vocab: ReportVocab): { data
   const data: ReportData = {
     kind: raw.kind === 'table' ? 'table' : 'flexible',
     title: asText(raw.title, MAX_TITLE_CHARS) || 'דוח',
-    ...(dates.period || dates.from ? dates : { period: 'this_month' as const }),
+    ...(dates?.period || dates?.from ? dates : { period: 'this_month' as const }),
     filters: filters ?? [],
-    queries: filters ? withoutRepeatedIds(queries, problems) : [],
+    queries: filters && dates ? withoutRepeatedIds(queries, problems) : [],
   }
   return { data, problems }
 }
@@ -274,7 +288,7 @@ function resolveQuery(report: ReportData, query: ReportQuery, today: string): Re
   const { period, from, to, ...rest } = query
   const range = resolveDates(period || from ? { period, from, to } : report, today)
   const resolved: ResolvedQuery = { ...rest, ...range, filters: [...report.filters, ...query.filters] }
-  const previous = comparisonRange(range)
+  const previous = comparisonRange(range, period ?? (from ? undefined : report.period))
   const isTotal = Boolean(query.measures) && !query.by
   return isTotal && previous.from >= REPORT_DATA_START ? { ...resolved, previous } : resolved
 }

@@ -86,8 +86,26 @@ describe('validateReportData', () => {
   it('turns around dates given in the wrong order and refuses dates that do not exist', () => {
     expect(check({ from: '2026-12-10', to: '2026-12-01', queries: [] }).data).toMatchObject({ from: '2026-12-01', to: '2026-12-10' })
     const wrong = check({ from: '2026-02-30', to: '2026-12-01', queries: [] })
-    expect(wrong.data.period).toBe('this_month')
     expect(wrong.problems.join()).toContain('2026-02-30')
+  })
+  it('drops a query whose own dates do not exist, instead of showing the dates of the report under its name', () => {
+    for (const dates of [{ period: 'last_year' }, { from: '2026-11-31', to: '2026-12-05' }]) {
+      const { data, problems } = check({ queries: [{ id: 'past', measures: ['events'], ...dates }, { id: 'now', measures: ['events'] }] })
+      expect(data.queries.map((query) => query.id)).toEqual(['now'])
+      expect(problems).toHaveLength(1)
+    }
+    expect(check({ period: 'last_year', queries: [{ id: 'q', measures: ['events'] }] }).data.queries).toEqual([])
+  })
+  it('refuses a filter with more values than the system keeps, instead of cutting it', () => {
+    const values = Array.from({ length: 21 }, (_, index) => `כביש ${index}`)
+    const ask = (count: number) => withQuery({ id: 'q', measures: ['events'], filters: [{ field: 'road', op: 'is_not', values: values.slice(0, count) }] })
+    expect(ask(20).data.queries[0].filters[0].values).toHaveLength(20)
+    expect(ask(21).data.queries).toEqual([])
+    expect(ask(21).problems).toHaveLength(1)
+  })
+  it('keeps the number of rows a list asks for', () => {
+    expect(withQuery({ id: 'q', rows: 'events', columns: ['date'], limit: 10 }).data.queries[0].limit).toBe(10)
+    expect(withQuery({ id: 'q', rows: 'events', columns: ['date'] }).data.queries[0]).not.toHaveProperty('limit')
   })
   it('gives an empty, usable report for anything that is not a report', () => {
     for (const raw of [null, 'x', [], 5, { queries: 'all' }]) {
@@ -130,6 +148,13 @@ describe('comparisonRange', () => {
 })
 
 describe('resolveQueries', () => {
+  it('does not take a week or a day that starts on the 1st for a month', () => {
+    const previousOf = (period: string, today: string) =>
+      resolveQueries(withQuery({ id: 'q', measures: ['events'] }, { period }).data, today)[0].previous
+    expect(previousOf('last_7_days', '2027-01-07')).toEqual({ from: '2026-12-25', to: '2026-12-31' })
+    expect(previousOf('today', '2027-01-01')).toEqual({ from: '2026-12-31', to: '2026-12-31' })
+    expect(previousOf('this_month', '2027-01-07')).toEqual({ from: '2026-12-01', to: '2026-12-07' })
+  })
   it('moves a saved relative period with the day it is opened', () => {
     const { data } = withQuery({ id: 'q', measures: ['events'] }, { period: 'last_month' })
     expect(resolveQueries(data, '2027-02-03')[0]).toMatchObject({ from: '2027-01-01', to: '2027-01-31' })
