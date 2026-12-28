@@ -414,6 +414,14 @@ td {
   .wide {
     grid-column: auto;
   }
+  /* Headings and names go down a line, so a usual table fits without scrolling sideways. */
+  th,td {
+    white-space: normal;
+    padding-inline: 6px;
+  }
+  th {
+    padding-block: 6px;
+  }
   body {
     padding: 16px;
   }
