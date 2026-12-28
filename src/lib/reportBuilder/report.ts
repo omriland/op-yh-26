@@ -7,7 +7,10 @@ export type Report = {
   page: string
   /** What the manager asked for so far. A number they wrote themselves may appear on the page. */
   asked: string[]
+  /** Queries of a saved report that the system no longer knows. The page may still point at them. */
+  missing?: MissingQuery[]
 }
+export type MissingQuery = { id: string; label: string }
 
 /** Fields that people name in their own words, such as "אירועי לילה" for 22:00 to 06:00. */
 const SPOKEN_FREELY: ReportFilter['field'][] = ['cancelled', 'missing', 'hours', 'weekday', 'origin', 'role']

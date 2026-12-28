@@ -343,14 +343,27 @@
 
 .report-toolbar__row {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
   align-items: center;
 }
 
-.report-toolbar__row h2 {
-  flex: 1;
+.report-toolbar__title {
+  flex: 1 1 180px;
   min-width: 0;
-  overflow-wrap: anywhere;
+  min-height: 44px;
+  margin-inline-start: calc(-1 * var(--space-2));
+  padding-inline: var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-primary);
+  text-overflow: ellipsis;
+}
+
+.report-toolbar__title:focus:not(:read-only) {
+  border-color: var(--accent);
+  outline: 0;
 }
 
 .report-toolbar__tags {
@@ -472,6 +485,108 @@
   color: var(--text-secondary);
 }
 
+/* ---- Saved reports ---- */
+.report-stage__home {
+  display: grid;
+  gap: var(--space-6);
+  align-content: start;
+}
+
+.saved-reports ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  gap: var(--space-3);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.saved-reports__problem {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+
+.saved-report {
+  display: flex;
+  align-items: flex-start;
+  overflow: hidden;
+  border: 1px solid var(--stroke-hairline);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+}
+
+.saved-report__open {
+  display: flex;
+  flex: 1;
+  gap: var(--space-3);
+  align-self: stretch;
+  min-width: 0;
+  padding: var(--space-3);
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+.saved-report__open svg {
+  flex: none;
+}
+
+.saved-report__open span span {
+  display: block;
+}
+
+.saved-report__open .t-body-strong {
+  color: var(--text-primary);
+}
+
+.report-share,
+.report-share fieldset {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.report-share fieldset {
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.report-share__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* ---- The copy that is printed: at the width of paper between its margins, out of sight ---- */
+.report-print {
+  position: fixed;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  z-index: -1;
+  width: 703px;
+  height: 1000px;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Some phones print the whole window and not the frame. Then the frame is all there is in it. */
+@media print {
+  body:has(> .report-print) > :not(.report-print) {
+    display: none !important;
+  }
+
+  .report-print {
+    position: static;
+    width: 100%;
+    opacity: 1;
+  }
+}
+
 .report-tables {
   display: grid;
   gap: var(--space-2);
@@ -528,6 +643,7 @@
 
 @media (hover: hover) {
   .report-chat__hello li button:hover,
+  .saved-report__open:hover,
   .report-version:hover,
   .report-records tbody tr:hover {
     background: var(--accent-subtle);
@@ -599,6 +715,21 @@
   .report-stage__strange,
   .report-stage__basis {
     padding-inline: var(--space-4);
+  }
+
+  .report-toolbar__title {
+    flex-basis: calc(100% - 60px);
+  }
+
+  /* Four buttons in one row, by their names. */
+  .report-toolbar__row > .btn:not(.btn--icon) {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding-inline: var(--space-2);
+  }
+
+  .report-toolbar__row > .btn:not(.btn--icon) svg {
+    display: none;
   }
 
   .report-tag,

@@ -1,0 +1,44 @@
+/* Only in the frame that is printed. */
+@page {
+  size: A4;
+  margin: 12mm;
+}
+html,body {
+  background: none !important;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+body {
+  padding: 0 !important;
+}
+.r-scroll {
+  max-height: none !important;
+  overflow: visible !important;
+}
+.card,.r-chart:not(.r-table),figure,tr,svg {
+  break-inside: avoid;
+}
+.card:has(.r-table) {
+  break-inside: auto;
+}
+h1,h2,h3 {
+  break-after: avoid;
+}
+thead {
+  display: table-header-group;
+}
+/* The head of a long table is repeated on every page, but Chrome leaves out what is inside a button there. */
+th {
+  position: static !important;
+}
+th button {
+  display: contents !important;
+}
+.r-print-notes {
+  margin-block-start: 24px;
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--hair);
+  color: var(--ink3);
+  font-size: 12px;
+  line-height: 18px;
+}

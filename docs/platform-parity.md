@@ -209,7 +209,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 | Fuel quarter and allocation | admin | ✅ | ✅ | ❌ | iPhone has data code, no screen |
 | Activity summary report | admin | ✅ | ❌ | ❌ | Web 2026-11-24 |
 | Inactive volunteers report | admin | ✅ | ❌ | ❌ | Web 2026-11-24 |
-| Reports in chat: a manager asks in words and Claude builds the report | admin | ✅ | ❌ | ❌ | Web 2026-12-28. Works on a phone's browser too. The fixed reports stay beside it. Saving, sharing and PDF come next |
+| Reports in chat: a manager asks in words and Claude builds the report | admin | ✅ | ❌ | ❌ | Web 2026-12-28. Works on a phone's browser too. The fixed reports stay beside it. Saving, sharing with other managers, a link to a report and PDF were added the same day |
 | Smart search: results while typing, sentences as filters, people and events | all | ✅ | — | — | Web-only. Old-site archive for admins, on request; CSV for lead, admin. Since 2026-12-25 one sentence can combine conditions |
 | Legacy archive, partner API, Telegram partner bot, iOS device approval | admin | ✅ | — | — | Web-only by nature |
 
@@ -238,6 +238,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 
 ## Change log
 
+- 2026-12-28: web: a report made in chat can be saved, renamed, deleted, shared with chosen managers or with all of them, and opened again by a link, always with the numbers of now. Someone it is shared with can look and make a copy; only its creator changes the original. A flexible report can be saved as a PDF through the browser's print window. The database tables were already there. Android and iPhone have no such screen.
 - 2026-12-28: web, database and edge function: on the reports page a manager writes what they want to see, and Claude builds a report beside the chat: numbers, charts and tables over events, shifts, photos and people. Any change is asked for in words, the last change can be undone, a click on a number lists what it counts, and every table can be saved as CSV. The system computes the numbers, not Claude. The other roles keep the fixed reports only. Android and iPhone have no such screen.
 - 2026-12-28: web: the card of the km gap report (admin only) also shows how many cases wait, and all counts moved to a box in the corner of the card, filled only when something waits. The km gap report now also reads past the first 1,000 events. Android and iPhone have no such count.
 - 2026-12-27: web and edge function: the map's `מתנדבים קרובים` list shows and sorts by ק״מ by road instead of a straight line. The new `driving-distance` function asks OSRM's public server and sends it coordinates only. While waiting, a small loader says `מחשב מרחקי נסיעה…` and each distance is marked אווירי; the same mark stays when the server does not answer within 6 seconds. The list still covers 30 ק״מ in a straight line. Android: built, waits for a release. iPhone still shows a straight line.

@@ -81,6 +81,7 @@ function startReportPage(data, knownNumbers, run) {
   function lookUp(path) {
     const [id, first, second] = path.split('.')
     const query = queryOf(id)
+    if (query.kind === 'missing') return { text: '—' }
     if (query.kind === 'total') {
       if (!Object.hasOwn(query.values, first)) throw new Error(`אין מדד ${first} בשאילתה ${id}`)
       if (second === 'change') return { text: changeText(query, first) }
@@ -337,6 +338,10 @@ function startReportPage(data, knownNumbers, run) {
     if (!box) throw new Error(`אין בדף אלמנט לתרשים ${wantedKind}`)
     if (!Object.hasOwn(CHARTS, wantedKind)) throw new Error(`אין תרשים מסוג ${wantedKind}`)
     const query = queryOf(id)
+    if (query.kind === 'missing') {
+      box.innerHTML = '<p class="r-none">הנתון הזה כבר לא קיים במערכת</p>'
+      return
+    }
     // Parts that overlap do not make a circle.
     const isCircle = wantedKind === 'donut' || wantedKind === 'pie'
     const kind = isCircle && query.kind === 'group' && query.overlapping.includes(options.measure ?? 0) ? 'share' : wantedKind

@@ -6,6 +6,7 @@ import { COLUMNS, DIMENSIONS, FILTERS, MEASURES, REPORT_DATA_START, SOURCE_LABEL
 import type { DimensionDefinition, DimensionId, MeasureId, ReportSource } from '../../../supabase/functions/_shared/reportCatalog'
 import { MAX_REPORT_ROWS, addDays, monthEnd, monthStart, weekStart } from '../../../supabase/functions/_shared/reportQueries'
 import type { DateRange, ReportFilter, ResolvedQuery } from '../../../supabase/functions/_shared/reportQueries'
+import type { MissingQuery } from './report'
 
 /** [row key, column key, measure, value], as report_compute returns them. */
 export type ReportCell = [string, string, string, number]
@@ -47,6 +48,14 @@ export type GroupData = {
 export type ListData = { kind: 'list'; label: string; names: string[]; total: number; rows: { values: (string | number)[] }[] }
 export type QueryData = TotalData | GroupData | ListData
 export type PageData = Record<string, QueryData>
+/** Stands for a query of a saved report that the system no longer knows. */
+export type MissingData = { kind: 'missing'; label: string }
+/** What the page itself gets. */
+export type FrameData = Record<string, QueryData | MissingData>
+
+export function withMissing(data: PageData, missing: MissingQuery[] = []): FrameData {
+  return { ...Object.fromEntries(missing.map(({ id, label }) => [id, { kind: 'missing' as const, label }])), ...data }
+}
 
 const UNKNOWN = 'לא ידוע'
 const NOT_IN_A_SHIFT = 'לא במשמרת'

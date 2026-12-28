@@ -70,6 +70,14 @@ describe('readReportAnswer', () => {
     expect(problems).toEqual([])
     expect(report).toMatchObject({ data: { title: 'דוח' }, page })
   })
+  it.each([
+    ['the page', '<page><h1>חדש</h1></page>'],
+    ['the data', dataPart({ ...data, title: 'אחר' })],
+    ['a part of the page', '<edit><old>ישן</old><new>חדש</new></edit>'],
+  ])('still knows which queries are missing after a change of %s', (_, answer) => {
+    const missing = [{ id: 'fuel', label: 'צריכת דלק' }]
+    expect(read(answer, { ...current, missing }).report?.missing).toEqual(missing)
+  })
   it('needs both halves for a first report', () => {
     expect(read('<page><p>a</p></page>', null)).toMatchObject({ report: null, problems: ['חסר data'] })
     expect(read(dataPart(data), null)).toMatchObject({ report: null, problems: ['חסר page'] })

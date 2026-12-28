@@ -1,8 +1,9 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { PageData } from './pageData'
+import type { FrameData, PageData } from './pageData'
 import { openReportPage, reportDocument } from './reportFrame'
+import type { PrintNotes } from './reportFrame'
 
 const HOSTILE = '</script><script>parent.hacked=1</script><!--<script>'
 const data: PageData = { q: { kind: 'list', label: HOSTILE, names: ['א'], total: 1, rows: [{ values: ['\u2028שורה\u2029'] }] } }
@@ -51,6 +52,65 @@ describe('reportDocument', () => {
   it('is Hebrew from right to left, with the page in its body', () => {
     expect(html).toContain('<html lang="he" dir="rtl">')
     expect(html).toContain('<body><h1>דוח</h1></body>')
+  })
+})
+
+describe('reportDocument for print', () => {
+  const PAGE = '<h1>דוח</h1>'
+  const notes: PrintNotes = { title: 'אירועים & משמרות', lines: ['הופק ב-28.12.2026', 'שלוחה: צפון'] }
+  const hostileNotes: PrintNotes = {
+    title: `</title>${HOSTILE}`,
+    lines: ['</footer></body></html><script>parent.hacked=1</script>', '<img src=x onerror="parent.hacked=1">'],
+  }
+  const plain = reportDocument(PAGE, {}, [], 7, '')
+  const printed = (written = notes, shown: FrameData = {}) => reportDocument(PAGE, shown, [], 7, '', written)
+  const policyOf = (html: string) => html.match(/http-equiv="Content-Security-Policy" content="([^"]*)"/)![1]
+  const tagsOf = (html: string) => html.match(/<[/!]?[a-z-][^>]*>/gi)
+  const ENTITIES: Record<string, string> = { lt: '<', gt: '>', quot: '"', '#39': "'", '#x27': "'", amp: '&' }
+  const asRead = (html: string) => html.replace(/&(lt|gt|quot|#39|#x27|amp);/g, (_, name: string) => ENTITIES[name])
+  const titleOf = (html: string) => asRead(html.match(/<title>([^<]*)<\/title>/)![1])
+  const afterPage = (html: string) => html.slice(html.lastIndexOf(PAGE) + PAGE.length)
+
+  it('has the title, and after the page the lines in their order', () => {
+    const html = printed()
+    expect(titleOf(html)).toBe('אירועים & משמרות')
+    const [first, second] = notes.lines.map((line) => afterPage(html).indexOf(line))
+    expect(first).toBeGreaterThanOrEqual(0)
+    expect(second).toBeGreaterThan(first)
+  })
+  it('shows hostile text as text: it opens and closes no tag', () => {
+    const html = printed(hostileNotes)
+    expect(tagsOf(html)).toEqual(tagsOf(printed()))
+    expect(titleOf(html)).toBe(hostileNotes.title)
+    for (const line of hostileNotes.lines) expect(asRead(afterPage(html))).toContain(line)
+  })
+  it.each([['on screen', undefined], ['in print', notes]])('keeps the label of a missing query from ending the script, %s', (_, written) => {
+    const missing = (label: string): FrameData => ({ fuel: { kind: 'missing', label } })
+    const html = reportDocument(PAGE, missing(HOSTILE), [], 7, '', written)
+    expect(tagsOf(html)).toEqual(tagsOf(reportDocument(PAGE, missing('דלק'), [], 7, '', written)))
+  })
+  it('has the same network policy as on screen, and hides no part of the page either', () => {
+    expect(policyOf(printed())).toBe(policyOf(plain))
+    const hidden = reportDocument('<template shadowrootmode="open"></template>', {}, [], 7, '', notes)
+    expect(hidden.split('<body')[1]).not.toContain('shadowrootmode')
+  })
+  it('is set for A4 paper, and the page on screen is not', () => {
+    // A style sheet reads as empty in tests, so those in the folder are read from the disk.
+    const styleOf = (name: string) => readFileSync(resolve(import.meta.dirname, name), 'utf8')
+    const styles = readdirSync(import.meta.dirname).filter((name) => name.endsWith('.css')).map(styleOf).join('')
+    expect((printed() + styles).match(/@page\s*\{[^}]*A4/)).not.toBeNull()
+    expect((plain + styleOf('pageStyle.css')).includes('@page')).toBe(false)
+  })
+  it('has the script that prints, and the page on screen does not', () => {
+    expect(printed()).toContain('printable')
+    expect(plain).not.toContain('printable')
+  })
+  it('adds nothing to the page on screen', () => {
+    const withoutCode = plain.replace(/(<style>)[\s\S]*?(<\/style>)/, '$1$2').replace(/(<script>)[\s\S]*?(<\/script>)/, '$1$2').replace(policyOf(plain), 'POLICY')
+    expect(withoutCode).toBe(
+      '<!DOCTYPE html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="POLICY">' +
+        `<meta name="viewport" content="width=device-width,initial-scale=1"><style></style><script></script></head><body>${PAGE}</body></html>`,
+    )
   })
 })
 

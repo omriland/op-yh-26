@@ -70,5 +70,5 @@ export function readReportAnswer(answer: string, current: Report | null, vocab: 
   if (!isChanged || problems.length > 0) return { reply, report: null, problems }
   if (!page) return { reply, report: null, problems: ['חסר page'] }
   if (!data) return { reply, report: null, problems: ['חסר data'] }
-  return { reply, report: { data, page, asked: current?.asked ?? [] }, problems }
+  return { reply, report: { data, page, asked: current?.asked ?? [], ...(current?.missing && { missing: current.missing }) }, problems }
 }
