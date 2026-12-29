@@ -15,14 +15,17 @@ body {
   max-height: none !important;
   overflow: visible !important;
 }
-.card,.r-chart:not(.r-table),figure,tr,svg {
+.card,.r-chart:not(.r-table):not(.r-gallery),.r-photo,figure,tr,svg {
   break-inside: avoid;
 }
-.card:has(.r-table) {
+.card:has(.r-table),.card:has(.r-gallery) {
   break-inside: auto;
 }
 h1,h2,h3 {
   break-after: avoid;
+}
+.r-tools,.r-more {
+  display: none !important;
 }
 thead {
   display: table-header-group;

@@ -11,6 +11,9 @@ function startPrintPage(run) {
 
   /** Long enough for the page's own code, which may draw after it is loaded. */
   const DRAWING_MS = 400
+  /** Shorter than the app's own patience. A map or a photo that did not arrive by then is printed as it is. */
+  const PARTS_MS = 7500
+  const LOOK_AGAIN_MS = 100
   const PORTRAIT_WIDTH = 703
   const LANDSCAPE_WIDTH = 1032
   const SCROLLS = /auto|scroll/
@@ -72,14 +75,21 @@ function startPrintPage(run) {
     if (width > LANDSCAPE_WIDTH) document.body.style.zoom = LANDSCAPE_WIDTH / width
   }
 
+  /** Maps and photos come from the app, after the page is drawn. */
+  async function waitForParts() {
+    const until = Date.now() + PARTS_MS
+    while (document.querySelector('.r-chart[aria-busy=true]') && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, LOOK_AGAIN_MS))
+  }
+
   const tell = (message) => parent.postMessage({ run, ...message }, '*')
   window.addEventListener('message', (event) => {
     if (event.source === parent && event.data?.print === run) print()
   })
   window.addEventListener('load', () => {
-    setTimeout(() => {
+    setTimeout(async () => {
       finishAnimations()
       layOpen()
+      await waitForParts()
       openScrollBoxes()
       choosePaper()
       tell({ printable: true, height: document.documentElement.scrollHeight })

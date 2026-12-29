@@ -3,7 +3,7 @@ import { downloadCsv } from '../reports/csv'
 import type { GroupData, ListData, TotalData } from './pageData'
 import { queryCsv } from './reportCsv'
 
-const list = (values: (string | number)[]): ListData => ({ kind: 'list', label: '', names: values.map((_, place) => `h${place}`), total: 1, rows: [{ values }] })
+const list = (values: (string | number)[]): ListData => ({ kind: 'list', source: 'events', label: '', names: values.map((_, place) => `h${place}`), total: 1, rows: [{ values }] })
 const bodyOf = (values: (string | number)[]) => queryCsv(list(values)).split('\r\n').slice(1).join('\r\n')
 
 afterEach(() => vi.unstubAllGlobals())

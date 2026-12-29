@@ -648,6 +648,20 @@
   font: 600 15px/20px var(--font-ui);
 }
 
+.report-photo {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.report-photo img,
+.report-photo video {
+  width: 100%;
+  max-height: 65vh;
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+}
+
 @media (hover: hover) {
   .report-chat__hello li button:hover,
   .saved-report__open:hover,

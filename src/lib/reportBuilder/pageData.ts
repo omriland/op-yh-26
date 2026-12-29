@@ -45,7 +45,7 @@ export type GroupData = {
   overlapping: number[]
   rows: GroupRow[]
 }
-export type ListData = { kind: 'list'; label: string; names: string[]; total: number; rows: { values: (string | number)[] }[] }
+export type ListData = { kind: 'list'; source: ReportSource; label: string; names: string[]; total: number; rows: { values: (string | number)[] }[] }
 export type QueryData = TotalData | GroupData | ListData
 export type PageData = Record<string, QueryData>
 /** Stands for a query of a saved report that the system no longer knows. */
@@ -237,6 +237,7 @@ export function listData(query: ResolvedQuery, source: ReportSource, records: Re
   const columns = query.columns ?? []
   return {
     kind: 'list',
+    source,
     label: query.label,
     names: columns.map((column) => columnLabel(source, column)),
     total: Math.min(total, query.limit ?? total),

@@ -92,7 +92,7 @@ export function ReportToolbar({
   const [isPrinting, setIsPrinting] = useState(false)
   const removePrinted = useRef<(() => void) | null>(null)
   const isSomeoneElses = savedAs !== null && !savedAs.isMine
-  const { report, numbers } = version
+  const { report, numbers, parts } = version
   const { title, kind, filters } = report.data
 
   async function saveTable(id: string) {
@@ -140,6 +140,7 @@ export function ReportToolbar({
       const remove = await printReport({
         page,
         data: withMissing(numbers.data, missing),
+        parts,
         notes: { title: title.replace(NOT_IN_A_FILE_NAME, ' '), lines },
       })
       if (isShown.current) removePrinted.current = remove

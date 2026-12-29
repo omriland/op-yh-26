@@ -5,6 +5,8 @@ import { composeReport } from '../../../lib/reportBuilder/composeReport'
 import type { ComposeProgress, Trial } from '../../../lib/reportBuilder/composeReport'
 import { filterText, recordsBehind, withMissing } from '../../../lib/reportBuilder/pageData'
 import type { RecordsRequest } from '../../../lib/reportBuilder/pageData'
+import { createPageParts } from '../../../lib/reportBuilder/pageParts'
+import type { ChosenRecords, PageParts } from '../../../lib/reportBuilder/pageParts'
 import { isFilterNamed, retitled } from '../../../lib/reportBuilder/report'
 import type { Report } from '../../../lib/reportBuilder/report'
 import { askForReport, readReportNumbers, readReportVocab } from '../../../lib/reportBuilder/reportApi'
@@ -12,6 +14,7 @@ import type { ReportNumbers } from '../../../lib/reportBuilder/reportApi'
 import { ReportError } from '../../../lib/reportBuilder/reportError'
 import { openReportPage } from '../../../lib/reportBuilder/reportFrame'
 import type { OpenedPage } from '../../../lib/reportBuilder/reportFrame'
+import { partReaders } from '../../../lib/reportBuilder/reportMedia'
 import { hrefWithReport, reportIdIn } from '../../../lib/reportBuilder/reportLink'
 import { readSavedReport, readSavedReports, reportFromSaved, withoutName } from '../../../lib/reportBuilder/savedReports'
 import type { Sharing } from '../../../lib/reportBuilder/savedReports'
@@ -53,6 +56,8 @@ export type ReportVersion = {
   id: number
   report: Report
   numbers: ReportNumbers
+  /** Its maps and galleries, as they are now on the screen. */
+  parts: PageParts
   /** Numbers on the page that the system does not know. */
   strangeNumbers: string[]
   /** It was shown although something in it fails: a saved report has no better version to stay on. */
@@ -98,7 +103,7 @@ export function useReportBuilder({ myId, isReportCovered, onProblem, onNotice }:
   const [progress, setProgress] = useState<ComposeProgress | null>(null)
   /** Another version is being drawn. A request written meanwhile waits in its box. */
   const [isSwitching, setIsSwitching] = useState(false)
-  const [records, setRecords] = useState<RecordsRequest | null>(null)
+  const [records, setRecords] = useState<RecordsRequest | ChosenRecords | null>(null)
   const shownPage = useRef<OpenedPage | null>(null)
   const work = useRef<AbortController | null>(null)
   const { savedAs, setSavedAs, belongTo, isSaving, store } = useSavedAs(onProblem)
@@ -124,19 +129,22 @@ export function useReportBuilder({ myId, isReportCovered, onProblem, onNotice }:
     if (!pagesRef.current) throw new ReportError(FAILED)
     const dates = [today, ...numbers.queries.flatMap(({ from, to, previous }) => [from, to, previous?.from ?? '', previous?.to ?? ''])]
     const known = knownNumbers(report, numbers.data, dates)
+    const parts = createPageParts(numbers.queries, partReaders)
     const opened = await openReportPage({
       box: pagesRef.current,
       page: report.page,
       data: withMissing(numbers.data, report.missing),
       knownNumbers: known,
       onShow: (path) => setRecords((open) => recordsBehind(path, numbers.queries, numbers.data) ?? open),
+      parts,
+      onOpen: (chosen) => setRecords((open) => parts.behind(chosen) ?? open),
     })
     if (opened.errors.length > 0 && !mayBeBroken) {
       opened.close()
       return { drawn: null, problems: opened.errors }
     }
     const strangeNumbers = [...new Set([...writtenNumbers(report.page, known), ...opened.strangeNumbers])]
-    return { drawn: { opened, version: { id: nextId(), report, numbers, strangeNumbers, isBroken: opened.errors.length > 0 } }, problems: [] }
+    return { drawn: { opened, version: { id: nextId(), report, numbers, parts, strangeNumbers, isBroken: opened.errors.length > 0 } }, problems: [] }
   }, [])
 
   const show = useCallback(({ opened, version: next }: DrawnReport) => {

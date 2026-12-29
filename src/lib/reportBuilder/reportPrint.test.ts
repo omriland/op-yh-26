@@ -44,7 +44,9 @@ async function print() {
     addEventListener: (name: string, listener: Listener) => listenersByEvent.set(name, heardBy(name).add(listener)),
     removeEventListener: (name: string, listener: Listener) => heardBy(name).delete(listener),
   })
+  const parts = { answer: vi.fn(async () => ({ problem: 'אין' })), behind: () => null }
   const printing = printReport({
+    parts,
     page: '<h1>דוח</h1>',
     data: { fuel: { kind: 'missing', label: 'צריכת דלק' } },
     notes: { title: 'אירועי דצמבר', lines: ['הופק ב-28.12.2026'] },
@@ -115,6 +117,12 @@ describe('printReport', () => {
     await say({ printable: true, run: run + 1 })
     await say({ ready: true })
     expect(posted).not.toHaveBeenCalled()
+    expect(outcome).not.toHaveBeenCalled()
+  })
+  it('gives the printed page its maps and photos before it is printed', async () => {
+    const { posted, outcome, run, say } = await print()
+    await say({ ask: { id: 1, kind: 'gallery' } })
+    expect(posted.mock.calls).toEqual([[{ run, answer: { id: 1, problem: 'אין' } }, '*']])
     expect(outcome).not.toHaveBeenCalled()
   })
   it('prints also when the page reports an error, which the screen already showed', async () => {

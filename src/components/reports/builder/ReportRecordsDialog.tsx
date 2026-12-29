@@ -4,6 +4,7 @@ import type { ReportSource } from '../../../../supabase/functions/_shared/report
 import { formatNumber } from '../../../lib/format'
 import { columnLabel, recordValue } from '../../../lib/reportBuilder/pageData'
 import type { RecordsRequest } from '../../../lib/reportBuilder/pageData'
+import type { ChosenRecords } from '../../../lib/reportBuilder/pageParts'
 import { readRecords } from '../../../lib/reportBuilder/reportApi'
 import type { RecordsPage } from '../../../lib/reportBuilder/reportApi'
 import { ReportError } from '../../../lib/reportBuilder/reportError'
@@ -17,7 +18,8 @@ const RECORD_COLUMNS: Record<ReportSource, string[]> = {
 }
 
 type ReportRecordsDialogProps = {
-  request: RecordsRequest
+  /** A number that was clicked, or the records themselves when the page already has them. */
+  request: RecordsRequest | ChosenRecords
   onClose: () => void
   onOpenEvent: (eventId: string) => void
 }
@@ -35,7 +37,7 @@ export function ReportRecordsDialog({ request, onClose, onOpenEvent }: ReportRec
       setIsLoading(true)
       setProblem('')
       try {
-        const page = await readRecords(request, offset)
+        const page = 'chosen' in request ? { total: request.chosen.length, records: request.chosen } : await readRecords(request, offset)
         if (isWanted()) setFound((shown) => ({ total: page.total, records: offset > 0 && shown ? [...shown.records, ...page.records] : page.records }))
       } catch (error) {
         if (isWanted()) setProblem(error instanceof ReportError ? error.message : 'הרשימה לא נטענה.')
@@ -59,9 +61,11 @@ export function ReportRecordsDialog({ request, onClose, onOpenEvent }: ReportRec
       <div className="report-records" aria-busy={isLoading}>
         {found ? (
           <>
-            <p className="t-caption">
-              {formatNumber(found.total)} {SOURCE_LABELS[source]}
-            </p>
+            {found.total === 1 ? null : (
+              <p className="t-caption">
+                {formatNumber(found.total)} {SOURCE_LABELS[source]}
+              </p>
+            )}
             <div className="report-records__scroll" hidden={found.total === 0}>
               <table>
                 <thead>
