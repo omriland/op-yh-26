@@ -42,11 +42,11 @@ export type PartReaders = {
   /** The points of those events that have one. */
   readPoints: (eventIds: string[]) => Promise<Map<string, LatLng>>
   readMapImage: (view: MapView, size: MapSize) => Promise<string | null>
-  /** The photos that the signed-in manager may open, small. */
-  readPhotos: (mediaIds: string[]) => Promise<Map<string, string>>
+  /** The photos that the signed-in manager may open, small. With a patience: those that arrived within it. */
+  readPhotos: (mediaIds: string[], patienceMs?: number) => Promise<Map<string, string>>
 }
 export type PageParts = {
-  answer: (ask: unknown) => Promise<PartAnswer>
+  answer: (ask: unknown, patienceMs?: number) => Promise<PartAnswer>
   /** `opened` comes from inside the page. Anything it cannot name is ignored. */
   behind: (opened: unknown) => ChosenRecords | null
 }
@@ -154,12 +154,12 @@ export function createPageParts(queries: ResolvedQuery[], readers: PartReaders):
     return { total: found.total, records: records.slice(0, count) }
   }
 
-  async function answerGallery(query: ResolvedQuery, chart: string, asked: unknown): Promise<GalleryAnswer> {
+  async function answerGallery(query: ResolvedQuery, chart: string, asked: unknown, patienceMs?: number): Promise<GalleryAnswer> {
     const wanted = typeof asked === 'number' && asked >= 1 ? Math.floor(asked) : PHOTOS_AT_FIRST
     const most = Math.min(MAX_PHOTOS, query.limit ?? MAX_PHOTOS)
     const count = Math.min(most, Math.max(wanted, photoCounts.get(chart) ?? 0))
     const { total: found, records } = await readGallery(query, count)
-    const imageOf = await readers.readPhotos(records.filter(({ kind }) => kind !== 'video').map(({ id }) => id))
+    const imageOf = await readers.readPhotos(records.filter(({ kind }) => kind !== 'video').map(({ id }) => id), patienceMs)
     photoCounts.set(chart, count)
     const photos = records.map((record, place) => ({
       place,
@@ -171,14 +171,14 @@ export function createPageParts(queries: ResolvedQuery[], readers: PartReaders):
     return { kind: 'gallery', total, isFull: count >= Math.min(most, total), photos }
   }
 
-  async function answer(ask: unknown): Promise<PartAnswer> {
+  async function answer(ask: unknown, patienceMs?: number): Promise<PartAnswer> {
     const { kind, query: id, chart, width, height, change, count } = asFields(ask)
     const query = queries.find((candidate) => candidate.id === id)
     try {
       if (kind === 'map' && query?.rows === 'events' && isSide(width) && isSide(height)) {
         return await answerMap(query, placeOf(chart, query), { width, height }, asFields(change))
       }
-      if (kind === 'gallery' && query?.rows === 'media') return await answerGallery(query, placeOf(chart, query), count)
+      if (kind === 'gallery' && query?.rows === 'media') return await answerGallery(query, placeOf(chart, query), count, patienceMs)
       return REFUSED
     } catch {
       return NOT_READ

@@ -83,8 +83,8 @@ let lastRun = 0
 export const nextRun = () => ++lastRun
 
 /** A page asks for a map or a gallery, and gets it back under the number of its ask. */
-export async function answerPage(frame: HTMLIFrameElement, run: number, ask: { id?: unknown }, parts: PageParts): Promise<void> {
-  const answer = await parts.answer(ask)
+export async function answerPage(frame: HTMLIFrameElement, run: number, ask: { id?: unknown }, parts: PageParts, patienceMs?: number): Promise<void> {
+  const answer = await parts.answer(ask, patienceMs)
   frame.contentWindow?.postMessage({ run, answer: { ...answer, id: ask.id } }, '*')
 }
 

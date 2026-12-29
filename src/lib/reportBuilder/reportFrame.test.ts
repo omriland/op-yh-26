@@ -192,7 +192,7 @@ describe('openReportPage', () => {
     expect(parts.answer).not.toHaveBeenCalled()
     say({ ask: { id: 4, kind: 'map' } })
     await vi.waitFor(() => expect(posted).toHaveBeenCalledWith({ run, answer: { id: 4, problem: 'אין' } }, '*'))
-    expect(parts.answer).toHaveBeenCalledWith({ id: 4, kind: 'map' })
+    expect(parts.answer).toHaveBeenCalledWith({ id: 4, kind: 'map' }, undefined)
     say({ ready: true })
     await opening
   })

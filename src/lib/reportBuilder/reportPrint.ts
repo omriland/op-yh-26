@@ -5,6 +5,8 @@ import { answerPage, nextRun, readFonts, reportDocument } from './reportFrame'
 import type { PrintNotes } from './reportFrame'
 
 const PRINT_TIMEOUT_MS = 10_000
+/** Shorter than the printed page waits for its parts, so that it gets the photos that did arrive. */
+const PHOTOS_PATIENCE_MS = 5500
 const NOT_PRINTED = 'ה-PDF לא נוצר. נסו שוב.'
 
 type PrintMessage = { run: number; printable?: boolean; height?: number; ask?: { id?: unknown } }
@@ -40,7 +42,7 @@ export async function printReport({ page, data, parts, notes }: PrintOptions): P
     }
     const hear = ({ source, data: message }: MessageEvent<PrintMessage>) => {
       if (source !== frame.contentWindow || message?.run !== run) return
-      if (message.ask) void answerPage(frame, run, message.ask, parts)
+      if (message.ask) void answerPage(frame, run, message.ask, parts, PHOTOS_PATIENCE_MS)
       if (!message.printable) return
       clearTimeout(timeout)
       window.removeEventListener('message', hear)

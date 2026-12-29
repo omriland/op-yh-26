@@ -130,12 +130,17 @@ describe('the gallery', () => {
     const { parts, readers } = setUp([photo(1), photo(2, 'video')])
     const { photos } = (await parts.answer(GALLERY)) as GalleryAnswer
     expect(photos.map(({ isVideo }) => isVideo)).toEqual([false, true])
-    expect(readers.readPhotos).toHaveBeenCalledWith(['m1'])
+    expect(readers.readPhotos).toHaveBeenCalledWith(['m1'], undefined)
   })
   it('gives the printed page as many photos as were opened on the screen', async () => {
     const { parts } = setUp(many(40, photo))
     await parts.answer({ ...GALLERY, count: 24 })
     expect(((await parts.answer(GALLERY)) as GalleryAnswer).photos).toHaveLength(24)
+  })
+  it('passes on how long the printed page can wait for photos', async () => {
+    const { parts, readers } = setUp(many(1, photo))
+    await parts.answer(GALLERY, 5500)
+    expect(readers.readPhotos).toHaveBeenCalledWith(['m0'], 5500)
   })
   it('keeps every photo in its place when a newer one was uploaded meanwhile', async () => {
     const readRecords = vi.fn()

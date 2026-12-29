@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
-import { readPoints } from './reportMedia'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { partReaders, readPoints } from './reportMedia'
 
 type Row = { id: string; origin: string; event_date: string; police_event_id: string | null; is_demo: boolean; is_cancelled: boolean; location_lat: number | null; location_lng: number | null }
 const { rows, calls } = vi.hoisted(() => ({ rows: [] as Row[], calls: [] as number[] }))
@@ -21,6 +21,7 @@ vi.mock('../supabase', () => ({
         return answer
       },
     }),
+    storage: { from: () => ({ createSignedUrls: async (paths: string[]) => ({ data: paths.map((path) => ({ signedUrl: path })), error: null }) }) },
   },
 }))
 
@@ -51,5 +52,44 @@ describe('readPoints', () => {
     calls.length = 0
     expect((await readPoints(rows.map(({ id }) => id))).size).toBe(400)
     expect(Math.max(...calls)).toBeLessThanOrEqual(200)
+  })
+})
+
+describe('readPhotos', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+  /** A photo whose id starts with "stuck" never arrives. */
+  function startStorage(ids: string[]) {
+    vi.useFakeTimers()
+    rows.splice(0, rows.length, ...ids.map((id) => Object.assign(row(id), { storage_path: id })))
+    const load = { now: 0, most: 0 }
+    vi.stubGlobal('fetch', async (path: string) => {
+      load.now += 1
+      load.most = Math.max(load.most, load.now)
+      await new Promise((resolve) => {
+        if (!path.startsWith('stuck')) setTimeout(resolve, 100)
+      })
+      load.now -= 1
+      return { ok: true, blob: async () => path }
+    })
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 10, height: 10, close: () => {} }))
+    vi.stubGlobal('document', { createElement: () => ({ getContext: () => null, toDataURL: () => 'data:image/jpeg;base64,X' }) })
+    return load
+  }
+  it('opens all the photos, a few at a time, because a slow line cannot bring them all at once', async () => {
+    const ids = Array.from({ length: 11 }, (_, n) => `photo${n}`)
+    const load = startStorage(ids)
+    const reading = partReaders.readPhotos(ids)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect([...(await reading).keys()].sort()).toEqual([...ids].sort())
+    expect(load.most).toBe(4)
+  })
+  it('gives the printed page the photos that arrived in time, and not nothing at all', async () => {
+    startStorage(['quick1', 'stuck1', 'quick2', 'stuck2'])
+    const reading = partReaders.readPhotos(['quick1', 'stuck1', 'quick2', 'stuck2'], 5500)
+    await vi.advanceTimersByTimeAsync(5500)
+    expect([...(await reading).keys()].sort()).toEqual(['quick1', 'quick2'])
   })
 })
