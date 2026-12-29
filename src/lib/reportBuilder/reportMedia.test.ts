@@ -88,7 +88,7 @@ describe('readPhotos', () => {
   })
   it('gives the printed page the photos that arrived in time, and not nothing at all', async () => {
     startStorage(['quick1', 'stuck1', 'quick2', 'stuck2'])
-    const reading = partReaders.readPhotos(['quick1', 'stuck1', 'quick2', 'stuck2'], 5500)
+    const reading = partReaders.readPhotos(['quick1', 'stuck1', 'quick2', 'stuck2'], Date.now() + 5500)
     await vi.advanceTimersByTimeAsync(5500)
     expect([...(await reading).keys()].sort()).toEqual(['quick1', 'quick2'])
   })

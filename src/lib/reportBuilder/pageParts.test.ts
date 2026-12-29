@@ -137,7 +137,7 @@ describe('the gallery', () => {
     await parts.answer({ ...GALLERY, count: 24 })
     expect(((await parts.answer(GALLERY)) as GalleryAnswer).photos).toHaveLength(24)
   })
-  it('passes on how long the printed page can wait for photos', async () => {
+  it('passes on until when the printed page waits for photos', async () => {
     const { parts, readers } = setUp(many(1, photo))
     await parts.answer(GALLERY, 5500)
     expect(readers.readPhotos).toHaveBeenCalledWith(['m0'], 5500)

@@ -107,7 +107,7 @@ function keepPhoto(id: string, image: string) {
 }
 
 /** The storage signs an address only for a photo that the signed-in manager may open. */
-async function readPhotos(mediaIds: string[], patienceMs?: number): Promise<Map<string, string>> {
+async function readPhotos(mediaIds: string[], until?: number): Promise<Map<string, string>> {
   // Asked every time, also for a kept photo: it may have been removed, or somebody else signed in.
   const allowed = await readFiles(mediaIds)
   const found = new Map(allowed.flatMap(({ id }) => (keptPhotos.has(id) ? [[id, keptPhotos.get(id)!] as const] : [])))
@@ -126,8 +126,8 @@ async function readPhotos(mediaIds: string[], patienceMs?: number): Promise<Map<
     }
   }
   const allOpened = Promise.all(Array.from({ length: PHOTOS_AT_ONCE }, openWaiting))
-  // Those that arrive after the patience ran out are kept for the next time.
-  await (patienceMs ? Promise.race([allOpened, new Promise((resolve) => setTimeout(resolve, patienceMs))]) : allOpened)
+  // Those that arrive later are kept for the next time.
+  await (until ? Promise.race([allOpened, new Promise((resolve) => setTimeout(resolve, until - Date.now()))]) : allOpened)
   return found
 }
 
