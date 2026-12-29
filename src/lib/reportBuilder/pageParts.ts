@@ -83,6 +83,7 @@ function rememberOnce<T>() {
 export function createPageParts(queries: ResolvedQuery[], readers: PartReaders): PageParts {
   /** The records already shown, by query, for a click on one of them. */
   const shown = new Map<string, ReportRecord[]>()
+  const galleries = new Map<string, FoundRecords>()
   const mapOnce = rememberOnce<{ total: number; records: ReportRecord[]; points: MapPoint[] }>()
   const imageOnce = rememberOnce<string | null>()
   let imageCount = 0
@@ -104,9 +105,14 @@ export function createPageParts(queries: ResolvedQuery[], readers: PartReaders):
   function readImage(view: MapView, size: MapSize): Promise<string | null> {
     const wanted = imageSize(size)
     return imageOnce(JSON.stringify([view, wanted]), async () => {
+      if (imageCount >= MAX_MAP_IMAGES) return null
       imageCount += 1
-      return imageCount > MAX_MAP_IMAGES ? null : readers.readMapImage(view, wanted)
-    })
+      const image = await readers.readMapImage(view, wanted)
+      if (image) return image
+      // Neither counted nor remembered, so the next ask tries again.
+      imageCount -= 1
+      throw new Error('no map image')
+    }).catch(() => null)
   }
 
   async function answerMap(query: ResolvedQuery, chart: unknown, size: MapSize, change: MapChange): Promise<MapAnswer> {
@@ -130,23 +136,36 @@ export function createPageParts(queries: ResolvedQuery[], readers: PartReaders):
     }
   }
 
+  /**
+   * The first photos of a query. A photo keeps its place once it was shown, also when a newer one
+   * was uploaded since, because a click names a photo by its place.
+   */
+  async function readGallery(query: ResolvedQuery, count: number): Promise<FoundRecords> {
+    const before = galleries.get(query.id)
+    if (before && before.records.length >= Math.min(count, before.total)) return { ...before, records: before.records.slice(0, count) }
+    const found = await readers.readRecords(query, 'media', count)
+    const kept = galleries.get(query.id)?.records ?? []
+    const keptIds = new Set(kept.map(({ id }) => id))
+    const records = [...kept, ...found.records.filter(({ id }) => !keptIds.has(id))]
+    galleries.set(query.id, { total: found.total, records })
+    shown.set(query.id, records)
+    return { total: found.total, records: records.slice(0, count) }
+  }
+
   async function answerGallery(query: ResolvedQuery, chart: unknown, asked: unknown): Promise<GalleryAnswer> {
     const wanted = typeof asked === 'number' && asked >= 1 ? Math.floor(asked) : PHOTOS_AT_FIRST
     const most = Math.min(MAX_PHOTOS, query.limit ?? MAX_PHOTOS)
     const count = Math.min(most, Math.max(wanted, photoCounts.get(chart) ?? 0))
-    const found = await readers.readRecords(query, 'media', count)
-    const records = found.records.slice(0, count)
+    const { total: found, records } = await readGallery(query, count)
     const imageOf = await readers.readPhotos(records.filter(({ kind }) => kind !== 'video').map(({ id }) => id))
     photoCounts.set(chart, count)
-    // Two galleries may show one query, and the longer one is kept.
-    if (records.length > (shown.get(query.id)?.length ?? 0)) shown.set(query.id, records)
     const photos = records.map((record, place) => ({
       place,
       image: imageOf.get(record.id) ?? null,
       isVideo: record.kind === 'video',
       label: describeRecord(record, ['date', 'type', 'road']),
     }))
-    const total = Math.min(found.total, query.limit ?? found.total)
+    const total = Math.min(found, query.limit ?? found)
     return { kind: 'gallery', total, isFull: count >= Math.min(most, total), photos }
   }
 

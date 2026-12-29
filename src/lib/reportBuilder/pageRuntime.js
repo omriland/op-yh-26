@@ -376,6 +376,7 @@ function startReportPage(data, knownNumbers, run) {
     <button type="button" data-whole aria-label="כל המפה" hidden>הכול</button></div></div><p class="r-note" role="status">טוען את המפה…</p>`
   const PAN_KEYS = { ArrowRight: [-1, 0], ArrowLeft: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }
   const DRAG_STARTS_AFTER = 5
+  const RESIZED_AFTER_MS = 300
 
   const markSize = (count) => (count === 1 ? 18 : Math.min(44, 27 + Math.log2(count) * 1.7))
   function mapMark({ x, y, places, label }) {
@@ -439,7 +440,6 @@ function startReportPage(data, knownNumbers, run) {
 
     // Also when a hidden tab opens or the window turns: then the box gets its width.
     box.setAttribute('aria-busy', 'true')
-    box.sizeWatcher?.disconnect()
     const fitToBox = () => {
       const now = Math.round(box.clientWidth)
       if (!now || Math.abs(now - width) < 3) return
@@ -448,7 +448,12 @@ function startReportPage(data, knownNumbers, run) {
       askWith()
     }
     // A moment later: a size that changes inside the watcher itself is an error to the browser, and Safari does not say which.
-    box.sizeWatcher = new ResizeObserver(() => setTimeout(fitToBox))
+    // Later while the window is being resized, because every new width is another picture.
+    let waiting
+    box.sizeWatcher = new ResizeObserver(() => {
+      clearTimeout(waiting)
+      waiting = setTimeout(fitToBox, width ? RESIZED_AFTER_MS : 0)
+    })
     box.sizeWatcher.observe(box)
   }
 
@@ -458,12 +463,19 @@ function startReportPage(data, knownNumbers, run) {
     let isDragging = false
     const offset = (event) => [event.clientX - start.x, event.clientY - start.y]
     plot.onpointerdown = (event) => {
+      // A second finger changes nothing.
+      if (!event.isPrimary) return
       isDragging = false
-      const canDrag = event.isPrimary && event.button === 0 && !event.target.closest('.r-tools')
+      const canDrag = event.button === 0 && !event.target.closest('.r-tools')
       start = canDrag && (event.pointerType === 'mouse' || plot.classList.contains('r-moved')) ? { x: event.clientX, y: event.clientY } : null
     }
     plot.onpointermove = (event) => {
-      if (!start) return
+      if (!start || !event.isPrimary) return
+      // The button was let go outside the map.
+      if (event.buttons === 0) {
+        start = null
+        return
+      }
       const [x, y] = offset(event)
       if (!isDragging && Math.hypot(x, y) > DRAG_STARTS_AFTER) {
         isDragging = true
@@ -472,10 +484,12 @@ function startReportPage(data, knownNumbers, run) {
       if (isDragging) onMove(x, y)
     }
     plot.onpointerup = (event) => {
+      if (!event.isPrimary) return
       if (start && isDragging) onDrop(...offset(event))
       start = null
     }
-    plot.onpointercancel = () => {
+    plot.onpointercancel = (event) => {
+      if (!event.isPrimary) return
       if (isDragging) onMove()
       start = null
     }
@@ -510,6 +524,13 @@ function startReportPage(data, knownNumbers, run) {
     ask({ count: options.limit })
   }
 
+  /** Another drawing takes the box: an answer that is still on its way is not for it. */
+  function leavePart(box) {
+    box.sizeWatcher?.disconnect()
+    box.lastDrawing = null
+    box.removeAttribute('aria-busy')
+  }
+
   /** Drawings of a list of records, by the kind of records each of them shows. */
   const PARTS = { map: { draw: map, source: 'events' }, gallery: { draw: gallery, source: 'media' } }
 
@@ -540,6 +561,7 @@ function startReportPage(data, knownNumbers, run) {
     if (kind === 'pie') box.classList.add('r-donut')
     setColors(box, options.colors ?? [])
     if (options.height) box.style.setProperty('--height', `${parseInt(options.height, 10)}px`)
+    leavePart(box)
     if (part && query.rows.length) {
       part.draw(box, id, options)
       return

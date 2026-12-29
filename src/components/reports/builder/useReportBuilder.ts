@@ -72,7 +72,8 @@ export type BuilderMessage = {
   background?: string
 }
 type DrawnReport = { version: ReportVersion; opened: OpenedPage }
-type DrawOptions = { numbers?: ReportNumbers; mayBeBroken?: boolean }
+/** `ready`: a version that was already on the screen, with its numbers and its maps as they were. */
+type DrawOptions = { ready?: Pick<ReportVersion, 'numbers' | 'parts'>; mayBeBroken?: boolean }
 
 const messageOf = (error: unknown) => (error instanceof ReportError ? error.message : FAILED)
 const asChat = (messages: BuilderMessage[]): ChatTurn[] =>
@@ -117,11 +118,11 @@ export function useReportBuilder({ myId, isReportCovered, onProblem, onNotice }:
   )
 
   /** Draws a report out of sight, with its numbers as of now or with the ones it already has. */
-  const draw = useCallback(async (report: Report, { numbers: readyNumbers, mayBeBroken }: DrawOptions = {}): Promise<Trial<DrawnReport>> => {
+  const draw = useCallback(async (report: Report, { ready, mayBeBroken }: DrawOptions = {}): Promise<Trial<DrawnReport>> => {
     const today = israelToday()
     let numbers: ReportNumbers
     try {
-      numbers = readyNumbers ?? (await readReportNumbers(report.data, today))
+      numbers = ready?.numbers ?? (await readReportNumbers(report.data, today))
     } catch (error) {
       if (error instanceof ReportError && error.details.repairHint) return { drawn: null, problems: [error.details.repairHint] }
       throw error
@@ -129,7 +130,7 @@ export function useReportBuilder({ myId, isReportCovered, onProblem, onNotice }:
     if (!pagesRef.current) throw new ReportError(FAILED)
     const dates = [today, ...numbers.queries.flatMap(({ from, to, previous }) => [from, to, previous?.from ?? '', previous?.to ?? ''])]
     const known = knownNumbers(report, numbers.data, dates)
-    const parts = createPageParts(numbers.queries, partReaders)
+    const parts = ready?.parts ?? createPageParts(numbers.queries, partReaders)
     const opened = await openReportPage({
       box: pagesRef.current,
       page: report.page,
@@ -212,13 +213,13 @@ export function useReportBuilder({ myId, isReportCovered, onProblem, onNotice }:
   }
 
   /** Shows another version. One at a time, and never while Claude works on this one. */
-  async function change(report: Report, { numbers, mayBeBroken }: DrawOptions, onShown: (shown: ReportVersion) => void) {
+  async function change(report: Report, options: DrawOptions, onShown: (shown: ReportVersion) => void) {
     if (work.current) return
     const turn = new AbortController()
     work.current = turn
     setIsSwitching(true)
     try {
-      const { drawn } = await draw(report, { numbers, mayBeBroken })
+      const { drawn } = await draw(report, options)
       if (turn.signal.aborted) drawn?.opened.close()
       else if (drawn) {
         show(drawn)
@@ -235,12 +236,13 @@ export function useReportBuilder({ myId, isReportCovered, onProblem, onNotice }:
 
   function undo() {
     const previous = past.at(-1)
-    if (previous) void change(previous.report, { numbers: previous.numbers, mayBeBroken: previous.isBroken }, () => setPast(past.slice(0, -1)))
+    if (previous) void change(previous.report, { ready: previous, mayBeBroken: previous.isBroken }, () => setPast(past.slice(0, -1)))
   }
 
-  function goTo({ report, numbers, isBroken }: ReportVersion) {
+  function goTo(chosen: ReportVersion) {
+    const { report, isBroken } = chosen
     if (!version || report === version.report) return
-    void change(report, { numbers, mayBeBroken: isBroken }, () => setPast([...past, version]))
+    void change(report, { ready: chosen, mayBeBroken: isBroken }, () => setPast([...past, version]))
   }
 
   /** Done here and at once, unless the words of the report name the filter: then Claude corrects them too. */

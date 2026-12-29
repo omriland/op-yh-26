@@ -18,14 +18,33 @@ async function readInParts<T>(ids: string[], read: (some: string[]) => Promise<T
   return (await Promise.all(parts.map(read))).flat()
 }
 
-type EventPoint = { id: string; location_lat: number | null; location_lng: number | null }
-export async function readPoints(eventIds: string[]): Promise<Map<string, LatLng>> {
-  const rows = await readInParts(eventIds, async (ids) => {
-    const { data, error } = await supabase.from('events').select('id, location_lat, location_lng').in('id', ids)
+type EventPoint = { id: string; event_date: string; police_event_id: string | null; location_lat: number | null; location_lng: number | null }
+const POINT_COLUMNS = 'id, event_date, police_event_id, location_lat, location_lng'
+const pointOf = ({ location_lat: lat, location_lng: lng }: EventPoint): LatLng | null => (lat === null || lng === null ? null : { lat, lng })
+const numberAndDay = ({ event_date, police_event_id }: EventPoint) => `${event_date} ${police_event_id?.trim()}`
+
+/** One event may be written twice, by hand and in a shift, and is counted once, as the one by hand. The point may be on the other. */
+async function readShiftPoints(rows: EventPoint[]): Promise<Map<string, LatLng>> {
+  const numbers = [...new Set(rows.flatMap((row) => row.police_event_id?.trim() || []))]
+  const twins = await readInParts(numbers, async (some) => {
+    const { data, error } = await supabase.from('events').select(POINT_COLUMNS).eq('origin', 'shift').in('police_event_id', some)
     if (error) throw error
     return data as EventPoint[]
   })
-  return new Map(rows.flatMap(({ id, location_lat: lat, location_lng: lng }) => (lat === null || lng === null ? [] : [[id, { lat, lng }] as const])))
+  return new Map(twins.flatMap((twin) => (pointOf(twin) ? [[numberAndDay(twin), pointOf(twin)!] as const] : [])))
+}
+
+export async function readPoints(eventIds: string[]): Promise<Map<string, LatLng>> {
+  const rows = await readInParts(eventIds, async (ids) => {
+    const { data, error } = await supabase.from('events').select(POINT_COLUMNS).in('id', ids)
+    if (error) throw error
+    return data as EventPoint[]
+  })
+  const shiftPoints = await readShiftPoints(rows.filter((row) => !pointOf(row)))
+  return new Map(rows.flatMap((row) => {
+    const point = pointOf(row) ?? shiftPoints.get(numberAndDay(row))
+    return point ? [[row.id, point] as const] : []
+  }))
 }
 
 function asDataUrl(blob: Blob): Promise<string> {

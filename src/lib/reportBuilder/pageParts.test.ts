@@ -49,6 +49,12 @@ describe('the map', () => {
     expect(map.image).toBeNull()
     expect(placesOf(map)).toEqual([0, 1, 2])
   })
+  it('tries again for a picture that did not arrive', async () => {
+    const readMapImage = vi.fn().mockResolvedValueOnce(null).mockResolvedValue('data:image/png;base64,MAP')
+    const { parts } = setUp(many(3, event), { readMapImage })
+    expect(await parts.answer(MAP)).toMatchObject({ image: null })
+    expect(await parts.answer(MAP)).toMatchObject({ image: 'data:image/png;base64,MAP' })
+  })
   it('names a single event, and counts a crowd', async () => {
     const { parts } = setUp([event(1)])
     expect(((await parts.answer(MAP)) as MapAnswer).marks[0].label).toBe('03.12.2026, חילוץ, 6, מחלף 1')
@@ -123,6 +129,17 @@ describe('the gallery', () => {
     const { parts } = setUp(many(40, photo))
     await parts.answer({ ...GALLERY, count: 24 })
     expect(((await parts.answer(GALLERY)) as GalleryAnswer).photos).toHaveLength(24)
+  })
+  it('keeps every photo in its place when a newer one was uploaded meanwhile', async () => {
+    const readRecords = vi.fn()
+      .mockResolvedValueOnce({ total: 20, records: many(12, photo) })
+      .mockResolvedValue({ total: 21, records: [photo(99), ...many(20, photo)] })
+    const { parts } = setUp([], { readRecords })
+    await parts.answer(GALLERY)
+    const { photos } = (await parts.answer({ ...GALLERY, count: 24 })) as GalleryAnswer
+    expect(photos).toHaveLength(21)
+    expect(parts.behind({ query: 'pics', places: [0] })?.chosen).toEqual([photo(0)])
+    expect(parts.behind({ query: 'pics', places: [11] })?.chosen).toEqual([photo(11)])
   })
   it('never brings more than 96 photos into one gallery', async () => {
     const { parts } = setUp(many(200, photo))
