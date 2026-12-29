@@ -8,7 +8,8 @@ export type MapSize = { width: number; height: number }
 export type MapMark = { x: number; y: number; places: number[] }
 export type MapChange = { zoomBy?: number; panX?: number; panY?: number; isWhole?: boolean }
 
-export const MIN_ZOOM = 6
+/** Far enough for the whole country also on a very wide map, whose picture is stretched, or a very low one. */
+export const MIN_ZOOM = 3
 export const MAX_ZOOM = 18
 /** A single event is shown with the towns around it. */
 const CLOSEST_FIRST_ZOOM = 14

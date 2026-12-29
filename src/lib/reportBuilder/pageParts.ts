@@ -88,8 +88,10 @@ export function createPageParts(queries: ResolvedQuery[], readers: PartReaders):
   const imageOnce = rememberOnce<string | null>()
   let imageCount = 0
   /** What the screen shows of each map and gallery. The printed page asks again and gets the same. */
-  const views = new Map<unknown, MapView>()
-  const photoCounts = new Map<unknown, number>()
+  const views = new Map<string, MapView>()
+  const photoCounts = new Map<string, number>()
+  /** A page may show two queries in the same place, one after the other. */
+  const placeOf = (chart: unknown, query: ResolvedQuery) => JSON.stringify([chart, query.id])
 
   async function readMap(query: ResolvedQuery) {
     const { total, records } = await readers.readRecords(query, 'events')
@@ -115,7 +117,7 @@ export function createPageParts(queries: ResolvedQuery[], readers: PartReaders):
     }).catch(() => null)
   }
 
-  async function answerMap(query: ResolvedQuery, chart: unknown, size: MapSize, change: MapChange): Promise<MapAnswer> {
+  async function answerMap(query: ResolvedQuery, chart: string, size: MapSize, change: MapChange): Promise<MapAnswer> {
     const { total, records, points } = await mapOnce(query.id, () => readMap(query))
     const nothing: MapAnswer = { kind: 'map', image: null, marks: [], total, onMap: 0, isMoved: false, canZoomIn: false, canZoomOut: false }
     if (points.length === 0) return nothing
@@ -152,7 +154,7 @@ export function createPageParts(queries: ResolvedQuery[], readers: PartReaders):
     return { total: found.total, records: records.slice(0, count) }
   }
 
-  async function answerGallery(query: ResolvedQuery, chart: unknown, asked: unknown): Promise<GalleryAnswer> {
+  async function answerGallery(query: ResolvedQuery, chart: string, asked: unknown): Promise<GalleryAnswer> {
     const wanted = typeof asked === 'number' && asked >= 1 ? Math.floor(asked) : PHOTOS_AT_FIRST
     const most = Math.min(MAX_PHOTOS, query.limit ?? MAX_PHOTOS)
     const count = Math.min(most, Math.max(wanted, photoCounts.get(chart) ?? 0))
@@ -174,9 +176,9 @@ export function createPageParts(queries: ResolvedQuery[], readers: PartReaders):
     const query = queries.find((candidate) => candidate.id === id)
     try {
       if (kind === 'map' && query?.rows === 'events' && isSide(width) && isSide(height)) {
-        return await answerMap(query, chart, { width, height }, asFields(change))
+        return await answerMap(query, placeOf(chart, query), { width, height }, asFields(change))
       }
-      if (kind === 'gallery' && query?.rows === 'media') return await answerGallery(query, chart, count)
+      if (kind === 'gallery' && query?.rows === 'media') return await answerGallery(query, placeOf(chart, query), count)
       return REFUSED
     } catch {
       return NOT_READ

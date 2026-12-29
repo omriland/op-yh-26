@@ -363,6 +363,7 @@ function startReportPage(data, knownNumbers, run) {
       const answer = await askApp({ ...ask, chart: chartNumber, ...more })
       if (!isLast()) return
       if (answer.problem) {
+        box.sizeWatcher?.disconnect()
         box.innerHTML = `<p class="r-none">${esc(answer.problem)} <button type="button" class="r-more">ניסיון נוסף</button></p>`
         box.querySelector('button').onclick = () => chart(box, ask.kind, ask.query, options)
       } else guarded(() => draw(answer))
@@ -377,6 +378,7 @@ function startReportPage(data, knownNumbers, run) {
   const PAN_KEYS = { ArrowRight: [-1, 0], ArrowLeft: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }
   const DRAG_STARTS_AFTER = 5
   const RESIZED_AFTER_MS = 300
+  const RESTS_AFTER_MS = 200
 
   const markSize = (count) => (count === 1 ? 18 : Math.min(44, 27 + Math.log2(count) * 1.7))
   function mapMark({ x, y, places, label }) {
@@ -405,7 +407,7 @@ function startReportPage(data, knownNumbers, run) {
       plot.hidden = answer.onMap === 0
       const picture = answer.image ? `<img src="${esc(answer.image)}" alt="" draggable="false">` : ''
       layer.innerHTML = picture + answer.marks.map(mapMark).join('')
-      moved = { x: 0, y: 0, scale: 1 }
+      moved = { x: panned.panX, y: panned.panY, scale: 1 }
       moveLayer()
       plot.classList.toggle('r-moved', answer.isMoved)
       whole.hidden = !answer.isMoved
@@ -414,10 +416,21 @@ function startReportPage(data, knownNumbers, run) {
       note.textContent = mapNote(answer)
     })
     const askWith = (change) => ask({ width, height: height(), change })
+    // The picture moves at once. A new one is asked for only when the hand rests, because a held key moves thirty times a second.
+    let panned = { panX: 0, panY: 0 }
+    let resting
+    const askPanned = () => {
+      clearTimeout(resting)
+      const change = panned
+      panned = { panX: 0, panY: 0 }
+      if (change.panX || change.panY) askWith(change)
+    }
     const pan = (panX, panY) => {
       moved = { ...moved, x: moved.x + panX, y: moved.y + panY }
       moveLayer()
-      askWith({ panX, panY })
+      panned = { panX: panned.panX + panX, panY: panned.panY + panY }
+      clearTimeout(resting)
+      resting = setTimeout(askPanned, RESTS_AFTER_MS)
     }
 
     box.querySelectorAll('[data-zoom]').forEach((zoomButton) => {
@@ -426,10 +439,14 @@ function startReportPage(data, knownNumbers, run) {
         const scale = 2 ** zoomBy
         moved = { x: moved.x * scale, y: moved.y * scale, scale: moved.scale * scale }
         moveLayer()
+        askPanned()
         askWith({ zoomBy })
       }
     })
-    whole.onclick = () => askWith({ isWhole: true })
+    whole.onclick = () => {
+      askPanned()
+      askWith({ isWhole: true })
+    }
     plot.onkeydown = (event) => {
       const direction = event.target === plot && PAN_KEYS[event.key]
       if (!direction) return
@@ -487,11 +504,14 @@ function startReportPage(data, knownNumbers, run) {
       if (!event.isPrimary) return
       if (start && isDragging) onDrop(...offset(event))
       start = null
+      // A finger's drag ends without a click, and the next one is meant.
+      setTimeout(() => (isDragging = false))
     }
     plot.onpointercancel = (event) => {
       if (!event.isPrimary) return
       if (isDragging) onMove()
       start = null
+      isDragging = false
     }
     // The click that ends a drag is not a click on a mark.
     plot.addEventListener('click', (event) => {

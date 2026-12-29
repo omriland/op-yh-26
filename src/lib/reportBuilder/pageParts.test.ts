@@ -66,7 +66,7 @@ describe('the map', () => {
     const first = (await parts.answer(MAP)) as MapAnswer
     expect(first).toMatchObject({ isMoved: false, canZoomIn: true })
     let last = first
-    for (let step = 0; step < 15; step++) last = (await parts.answer({ ...MAP, change: { zoomBy: 1 } })) as MapAnswer
+    for (let step = 0; step < 18; step++) last = (await parts.answer({ ...MAP, change: { zoomBy: 1 } })) as MapAnswer
     expect(last).toMatchObject({ isMoved: true, canZoomIn: false, canZoomOut: true, total: 3, onMap: 3 })
     expect(placesOf(last).length).toBeLessThan(3)
     expect(await parts.answer({ ...MAP, change: { isWhole: true } })).toEqual(first)
@@ -88,6 +88,13 @@ describe('the map', () => {
     // On paper, which is narrower, it is the same place just as close.
     expect(await parts.answer({ ...MAP, width: 703 })).toMatchObject({ isMoved: true })
     expect(vi.mocked(readers.readMapImage).mock.calls[1][0]).toEqual(view)
+  })
+  it('starts whole when the same place of the page changes to another query', async () => {
+    const readers = setUp(many(3, event)).readers
+    const parts = createPageParts([query('day', 'events'), query('night', 'events')], readers)
+    await parts.answer({ ...MAP, query: 'day', change: { zoomBy: 3 } })
+    expect(await parts.answer({ ...MAP, query: 'night' })).toMatchObject({ isMoved: false })
+    expect(await parts.answer({ ...MAP, query: 'day' })).toMatchObject({ isMoved: true })
   })
   it('stops fetching pictures of the map when a page asks without end, and still draws the points', async () => {
     const { parts, readers } = setUp(many(3, event))

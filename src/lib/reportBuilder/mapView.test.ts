@@ -8,7 +8,7 @@ const SCREEN = { width: 600, height: 400 }
 const points = (...places: { lat: number; lng: number }[]): MapPoint[] => places.map((point, place) => ({ ...point, place }))
 
 describe('fitView', () => {
-  it.each([['a wide screen', { width: 1100, height: 420 }], ['a phone', { width: 320, height: 320 }]])('shows every point, away from the edges, on %s', (_, size) => {
+  it.each([['a wide screen', { width: 1100, height: 420 }], ['a phone', { width: 320, height: 320 }], ['a very wide map', { width: 1900, height: 420 }], ['a low one', { width: 1300, height: 200 }]])('shows every point, away from the edges, on %s', (_, size) => {
     const both = points(HAIFA, EILAT)
     const marks = marksOn(both, fitView(both, size), size)
     expect(marks.flatMap((mark) => mark.places).sort()).toEqual([0, 1])
