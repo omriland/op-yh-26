@@ -127,5 +127,5 @@ export function ReportsPage({ asTable, onOpenEvent }: ReportsPageProps) {
     </div>
   )
 
-  return canBuild ? <ReportBuilder onOpenEvent={onOpenEvent}>{catalog}</ReportBuilder> : catalog
+  return canBuild ? <ReportBuilder myId={viewer.userId} onOpenEvent={onOpenEvent}>{catalog}</ReportBuilder> : catalog
 }

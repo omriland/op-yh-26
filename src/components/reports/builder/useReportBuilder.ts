@@ -3,21 +3,50 @@ import type { ChatTurn } from '../../../../supabase/functions/_shared/reportComp
 import { israelToday } from '../../../lib/availability'
 import { composeReport } from '../../../lib/reportBuilder/composeReport'
 import type { ComposeProgress, Trial } from '../../../lib/reportBuilder/composeReport'
-import { filterText, recordsBehind } from '../../../lib/reportBuilder/pageData'
+import { filterText, recordsBehind, withMissing } from '../../../lib/reportBuilder/pageData'
 import type { RecordsRequest } from '../../../lib/reportBuilder/pageData'
-import { isFilterNamed } from '../../../lib/reportBuilder/report'
+import { isFilterNamed, retitled } from '../../../lib/reportBuilder/report'
 import type { Report } from '../../../lib/reportBuilder/report'
 import { askForReport, readReportNumbers, readReportVocab } from '../../../lib/reportBuilder/reportApi'
 import type { ReportNumbers } from '../../../lib/reportBuilder/reportApi'
 import { ReportError } from '../../../lib/reportBuilder/reportError'
 import { openReportPage } from '../../../lib/reportBuilder/reportFrame'
 import type { OpenedPage } from '../../../lib/reportBuilder/reportFrame'
+import { hrefWithReport, reportIdIn } from '../../../lib/reportBuilder/reportLink'
+import { readSavedReport, readSavedReports, reportFromSaved, withoutName } from '../../../lib/reportBuilder/savedReports'
+import type { Sharing } from '../../../lib/reportBuilder/savedReports'
+import { copyTitle, isSaved, savedAfterChange } from '../../../lib/reportBuilder/savedState'
 import { knownNumbers, writtenNumbers } from '../../../lib/reportBuilder/strangeNumbers'
+import { useSavedAs } from './saved/useSavedAs'
 
 const FAILED = 'הבקשה לא הצליחה. הדוח לא השתנה, ואפשר לנסות שוב.'
 const STOPPED = 'עצרתי. הדוח נשאר כמו שהיה.'
 const FIRST_STAGE = 'קורא את הבקשה'
 const PAGE_BROKE = 'השינוי לא הצליח. הדוח נשאר כמו שהיה.'
+const OPENING = 'פותח את הדוח'
+const NOT_OPENED = 'הדוח לא נפתח. נסו שוב בעוד רגע.'
+const NOT_THERE = 'הדוח נמחק, או שהוא כבר לא משותף איתך.'
+const MAX_QUERY_CHARS = 300
+const BECAME_A_COPY = 'השינוי נעשה בעותק שלך, והדוח המקורי לא השתנה. כדי לשמור את העותק, לחצו על שמירה.'
+
+function openedText(report: Report, isBroken: boolean, sharedBy: string | null): string {
+  const missing = (report.missing ?? []).map(({ label }) => `„${label}”`)
+  return [
+    sharedBy ? `פתחתי דוח ששותף איתך, מאת ${sharedBy}. אפשר לבקש כל שינוי, והוא ייעשה בעותק שלך.` : 'פתחתי את הדוח, עם הנתונים של עכשיו. אפשר לבקש כל שינוי.',
+    missing.length > 0 ? `המערכת כבר לא מכירה חלק ממה שהיה בו: ${missing.join(', ')}.` : '',
+    isBroken ? 'חלק מהדוח לא הוצג כמו שצריך. אפשר לבקש ממני לתקן.' : '',
+  ].filter(Boolean).join(' ')
+}
+
+/** What does not work in a saved report, for Claude to mend when the manager asks. */
+function openedBackground({ missing = [] }: Report, errors: string[]): string | undefined {
+  const lines = [
+    // First, because a long message is cut at its end.
+    ...errors.map((error) => `- שגיאה בדף: ${error}`),
+    ...missing.map(({ id, query }) => `- השאילתה ${id} כבר לא מוכרת במערכת, והדף עוד מציג אותה: ${JSON.stringify(query).slice(0, MAX_QUERY_CHARS)}`),
+  ]
+  return lines.length > 0 ? `פתחתי דוח שמור. מה שלא עובד בו:\n${lines.join('\n')}` : undefined
+}
 
 /** A report as it was at one moment, with its numbers. Going back to it shows exactly what was there. */
 export type ReportVersion = {
@@ -26,19 +55,41 @@ export type ReportVersion = {
   numbers: ReportNumbers
   /** Numbers on the page that the system does not know. */
   strangeNumbers: string[]
+  /** It was shown although something in it fails: a saved report has no better version to stay on. */
+  isBroken: boolean
 }
-export type BuilderMessage = { id: number; from: 'manager' | 'claude'; text: string; version?: ReportVersion }
+export type BuilderMessage = {
+  id: number
+  from: 'manager' | 'claude'
+  text: string
+  version?: ReportVersion
+  /** What Claude is told before this message, and the manager is not. */
+  background?: string
+}
 type DrawnReport = { version: ReportVersion; opened: OpenedPage }
+type DrawOptions = { numbers?: ReportNumbers; mayBeBroken?: boolean }
 
 const messageOf = (error: unknown) => (error instanceof ReportError ? error.message : FAILED)
 const asChat = (messages: BuilderMessage[]): ChatTurn[] =>
-  messages.map(({ from, text }) => ({ role: from === 'manager' ? 'user' : 'assistant', text }))
+  messages.flatMap(({ from, text, background }): ChatTurn[] => [
+    ...(background ? [{ role: 'user' as const, text: background }] : []),
+    { role: from === 'manager' ? 'user' : 'assistant', text },
+  ])
+
+const showInAddress = (id: string | null) => window.history.replaceState(window.history.state, '', hrefWithReport(window.location.href, id))
 
 let lastId = 0
 const nextId = () => ++lastId
 
-/** The conversation, the report on screen and every version of it. */
-export function useReportBuilder(onProblem: (message: string) => void, isReportCovered: boolean) {
+type ReportBuilderOptions = {
+  myId: string
+  isReportCovered: boolean
+  onProblem: (message: string) => void
+  onNotice: (message: string) => void
+}
+
+/** The conversation, the report on screen, every version of it, and the saved report it belongs to. */
+export function useReportBuilder({ myId, isReportCovered, onProblem, onNotice }: ReportBuilderOptions) {
   /** Where the sealed pages are drawn. It stays on the screen for as long as the builder does. */
   const pagesRef = useRef<HTMLDivElement>(null)
   const [messages, setMessages] = useState<BuilderMessage[]>([])
@@ -50,6 +101,7 @@ export function useReportBuilder(onProblem: (message: string) => void, isReportC
   const [records, setRecords] = useState<RecordsRequest | null>(null)
   const shownPage = useRef<OpenedPage | null>(null)
   const work = useRef<AbortController | null>(null)
+  const { savedAs, setSavedAs, belongTo, isSaving, store } = useSavedAs(onProblem)
 
   useEffect(
     () => () => {
@@ -60,13 +112,13 @@ export function useReportBuilder(onProblem: (message: string) => void, isReportC
   )
 
   /** Draws a report out of sight, with its numbers as of now or with the ones it already has. */
-  const draw = useCallback(async (report: Report, readyNumbers?: ReportNumbers): Promise<Trial<DrawnReport>> => {
+  const draw = useCallback(async (report: Report, { numbers: readyNumbers, mayBeBroken }: DrawOptions = {}): Promise<Trial<DrawnReport>> => {
     const today = israelToday()
     let numbers: ReportNumbers
     try {
       numbers = readyNumbers ?? (await readReportNumbers(report.data, today))
     } catch (error) {
-      if (error instanceof ReportError && error.repairHint) return { drawn: null, problems: [error.repairHint] }
+      if (error instanceof ReportError && error.details.repairHint) return { drawn: null, problems: [error.details.repairHint] }
       throw error
     }
     if (!pagesRef.current) throw new ReportError(FAILED)
@@ -75,16 +127,16 @@ export function useReportBuilder(onProblem: (message: string) => void, isReportC
     const opened = await openReportPage({
       box: pagesRef.current,
       page: report.page,
-      data: numbers.data,
+      data: withMissing(numbers.data, report.missing),
       knownNumbers: known,
       onShow: (path) => setRecords((open) => recordsBehind(path, numbers.queries, numbers.data) ?? open),
     })
-    if (opened.errors.length > 0) {
+    if (opened.errors.length > 0 && !mayBeBroken) {
       opened.close()
       return { drawn: null, problems: opened.errors }
     }
     const strangeNumbers = [...new Set([...writtenNumbers(report.page, known), ...opened.strangeNumbers])]
-    return { drawn: { opened, version: { id: nextId(), report, numbers, strangeNumbers } }, problems: [] }
+    return { drawn: { opened, version: { id: nextId(), report, numbers, strangeNumbers, isBroken: opened.errors.length > 0 } }, problems: [] }
   }, [])
 
   const show = useCallback(({ opened, version: next }: DrawnReport) => {
@@ -97,6 +149,12 @@ export function useReportBuilder(onProblem: (message: string) => void, isReportC
   useEffect(() => shownPage.current?.setReachable(!isReportCovered), [version, isReportCovered])
 
   const say = (message: Omit<BuilderMessage, 'id'>) => setMessages((all) => [...all, { ...message, id: nextId() }])
+
+  /** From the first change on, a report that somebody else shared is the manager's own copy. */
+  function letGoOfOthers() {
+    if (savedAs && !savedAs.isMine) onNotice(BECAME_A_COPY)
+    setSavedAs(savedAfterChange)
+  }
 
   async function ask(text: string): Promise<void> {
     const request = text.trim()
@@ -124,6 +182,7 @@ export function useReportBuilder(onProblem: (message: string) => void, isReportC
       if (drawn) {
         if (version) setPast((all) => [...all, version])
         show(drawn)
+        letGoOfOthers()
       }
       say({ from: 'claude', text: reply, version: drawn?.version })
     } catch (error) {
@@ -145,16 +204,17 @@ export function useReportBuilder(onProblem: (message: string) => void, isReportC
   }
 
   /** Shows another version. One at a time, and never while Claude works on this one. */
-  async function change(report: Report, numbers: ReportNumbers | undefined, onShown: (shown: ReportVersion) => void) {
+  async function change(report: Report, { numbers, mayBeBroken }: DrawOptions, onShown: (shown: ReportVersion) => void) {
     if (work.current) return
     const turn = new AbortController()
     work.current = turn
     setIsSwitching(true)
     try {
-      const { drawn } = await draw(report, numbers)
+      const { drawn } = await draw(report, { numbers, mayBeBroken })
       if (turn.signal.aborted) drawn?.opened.close()
       else if (drawn) {
         show(drawn)
+        letGoOfOthers()
         onShown(drawn.version)
       } else onProblem(PAGE_BROKE)
     } catch (error) {
@@ -167,12 +227,12 @@ export function useReportBuilder(onProblem: (message: string) => void, isReportC
 
   function undo() {
     const previous = past.at(-1)
-    if (previous) void change(previous.report, previous.numbers, () => setPast(past.slice(0, -1)))
+    if (previous) void change(previous.report, { numbers: previous.numbers, mayBeBroken: previous.isBroken }, () => setPast(past.slice(0, -1)))
   }
 
-  function goTo({ report, numbers }: ReportVersion) {
+  function goTo({ report, numbers, isBroken }: ReportVersion) {
     if (!version || report === version.report) return
-    void change(report, numbers, () => setPast([...past, version]))
+    void change(report, { numbers, mayBeBroken: isBroken }, () => setPast([...past, version]))
   }
 
   /** Done here and at once, unless the words of the report name the filter: then Claude corrects them too. */
@@ -184,11 +244,95 @@ export function useReportBuilder(onProblem: (message: string) => void, isReportC
       void ask(`להסיר את הסינון „${filterText(report.data.filters[index])}”, גם מהכותרות`)
       return 'by-claude'
     }
-    void change({ ...report, data: { ...report.data, filters } }, undefined, () => setPast([...past, version]))
+    void change({ ...report, data: { ...report.data, filters } }, { mayBeBroken: version.isBroken }, () => setPast([...past, version]))
     return 'here'
   }
 
+  /** Draws what can be drawn: a query about somebody who is no longer in the system is put aside. */
+  async function drawSaved(report: Report): Promise<Trial<DrawnReport>> {
+    try {
+      return await draw(report, { mayBeBroken: true })
+    } catch (error) {
+      const name = error instanceof ReportError ? error.details.unknownName : undefined
+      const rest = name ? withoutName(report, name) : report
+      if (rest.data.queries.length === report.data.queries.length) throw error
+      return drawSaved(rest)
+    }
+  }
+
+  /** Opens a saved report with the numbers of now. */
+  async function openSaved(id: string) {
+    startOver()
+    const turn = new AbortController()
+    work.current = turn
+    setProgress({ reply: '', stage: OPENING })
+    try {
+      const [row, all, vocab] = await Promise.all([readSavedReport(id), readSavedReports(myId), readReportVocab()])
+      const card = all.find((saved) => saved.id === id)
+      if (!row || !card) throw new ReportError(NOT_THERE)
+      const { drawn } = await drawSaved(reportFromSaved(row, vocab))
+      if (turn.signal.aborted) {
+        drawn?.opened.close()
+        return
+      }
+      if (!drawn) throw new ReportError(NOT_OPENED)
+      show(drawn)
+      const { opened: { errors }, version: { report } } = drawn
+      belongTo({ id, isMine: card.isMine, ownerName: card.ownerName, sharing: card.sharing, report })
+      say({
+        from: 'claude',
+        text: openedText(report, errors.length > 0, card.isMine ? null : card.ownerName),
+        background: openedBackground(report, errors),
+        version: drawn.version,
+      })
+    } catch (error) {
+      if (!turn.signal.aborted) onProblem(messageOf(error))
+    } finally {
+      if (work.current === turn) {
+        work.current = null
+        setProgress(null)
+      }
+    }
+  }
+
+  /** Every version gets the new name, so going back to one takes back what Claude did and not the name. */
+  function rename(title: string): Report | null {
+    if (!version) return null
+    const versions = [version, ...past, ...messages.flatMap((message) => message.version ?? [])]
+    const renamed = new Map(versions.map(({ report }) => [report, retitled(report, title)]))
+    const withName = (one: ReportVersion): ReportVersion => ({ ...one, report: renamed.get(one.report) ?? one.report })
+    shownPage.current?.rename(version.report.data.title, title)
+    setVersion(withName(version))
+    setPast(past.map(withName))
+    setMessages(messages.map((message) => (message.version ? { ...message, version: withName(message.version) } : message)))
+    return renamed.get(version.report) ?? null
+  }
+
+  async function save(sharing?: Sharing): Promise<boolean> {
+    return version ? store(version.report, savedAs, sharing) : false
+  }
+
+  /** The manager's own copy of a report that somebody shared, saved at once. */
+  async function copy(): Promise<boolean> {
+    const report = version && rename(copyTitle(version.report.data.title))
+    if (!report) return false
+    setSavedAs(null)
+    return store(report, null)
+  }
+
+  // A link to a report opens it once. Read before the address starts to follow the report on screen.
+  const linkedId = useRef<string | null>(null)
+  const openLinked = useRef(openSaved)
+  useEffect(() => {
+    linkedId.current ??= reportIdIn(window.location.href)
+    if (linkedId.current) void openLinked.current(linkedId.current)
+    return () => showInAddress(null)
+  }, [])
+  const savedId = savedAs?.id ?? null
+  useEffect(() => showInAddress(savedId), [savedId])
+
   function startOver() {
+    belongTo(null)
     work.current?.abort()
     work.current = null
     shownPage.current?.close()
@@ -208,6 +352,13 @@ export function useReportBuilder(onProblem: (message: string) => void, isReportC
     isSwitching,
     records,
     canUndo: past.length > 0,
+    savedAs,
+    isSaving,
+    isUnsaved: version !== null && !isSaved(savedAs, version.report),
+    openSaved,
+    rename,
+    save,
+    copy,
     ask,
     stop,
     undo,

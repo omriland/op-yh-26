@@ -1,11 +1,16 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { SOURCE_LABELS } from '../../../../supabase/functions/_shared/reportCatalog'
 import { formatNumber } from '../../../lib/format'
 import { skippedFilters } from '../../../lib/reportBuilder/pageData'
 import type { ReportNumbers } from '../../../lib/reportBuilder/reportApi'
+import type { Sharing } from '../../../lib/reportBuilder/savedReports'
 import { useMediaQuery } from '../../../lib/useMediaQuery'
+import { AlertDialog } from '../../ui/AlertDialog'
+import { Button } from '../../ui/Button'
 import { useToast } from '../../ui/Toast'
+import { ReportShareDialog } from './saved/ReportShareDialog'
+import { SavedReports } from './saved/SavedReports'
 import { ReportChat } from './ReportChat'
 import { ReportRecordsDialog } from './ReportRecordsDialog'
 import { ReportToolbar } from './ReportToolbar'
@@ -16,27 +21,31 @@ const MAX_STRANGE_NUMBERS = 5
 /** One side at a time, as in ReportBuilder.css. */
 const NARROW_WINDOW = '(max-width: 820px)'
 
+const CLICK_HINT = 'לחיצה על מספר מציגה מה מאחוריו.'
 function basisText({ basis, queries }: ReportNumbers): string {
   const counts = basis.map(({ source, count }) => `${formatNumber(count)} ${SOURCE_LABELS[source]}`)
   const notes = skippedFilters(queries).map((note) => `${note}. `)
   const counted = counts.length > 0 ? `מבוסס על ${counts.join(', ')}. ` : ''
-  return `${counted}${notes.join('')}לחיצה על מספר מציגה מה מאחוריו.`
+  return `${counted}${notes.join('')}`.trim()
 }
 
 type ReportBuilderProps = {
+  myId: string
   /** What stands on the results side until there is a report. */
   children: ReactNode
   onOpenEvent: (eventId: string) => void
 }
 
 /** The managers' reports screen: a chat with Claude beside the report it builds. */
-export function ReportBuilder({ children, onOpenEvent }: ReportBuilderProps) {
+export function ReportBuilder({ myId, children, onOpenEvent }: ReportBuilderProps) {
   const { show: showToast } = useToast()
   const [phoneView, setPhoneView] = useState<'chat' | 'results'>('chat')
   const [isChatFolded, setIsChatFolded] = useState(false)
-  const onProblem = (message: string) => showToast(message, 'alert')
+  const [isSharing, setIsSharing] = useState(false)
+  const [isLeavingUnsaved, setIsLeavingUnsaved] = useState(false)
+  const onProblem = useCallback((message: string) => showToast(message, 'alert'), [showToast])
   const isChatOverReport = useMediaQuery(NARROW_WINDOW) && phoneView === 'chat'
-  const builder = useReportBuilder(onProblem, isChatOverReport)
+  const builder = useReportBuilder({ myId, isReportCovered: isChatOverReport, onProblem, onNotice: showToast })
   const { version, progress, records } = builder
   const isBusy = progress !== null
   const isFirstReport = isBusy && !version
@@ -46,6 +55,24 @@ export function ReportBuilder({ children, onOpenEvent }: ReportBuilderProps) {
     if (lastMessage?.from === 'claude' && !lastMessage.version) setIsChatFolded(false)
   }, [lastMessage])
 
+  function startOver() {
+    setIsLeavingUnsaved(false)
+    builder.startOver()
+    setPhoneView('chat')
+  }
+  async function share(sharing: Sharing) {
+    if (!(await builder.save(sharing))) return
+    setIsSharing(false)
+    const isShared = sharing.withAll || sharing.managerIds.length > 0
+    showToast(isShared ? 'הדוח נשמר ושותף.' : 'הדוח נשמר, ורק אתם רואים אותו.')
+  }
+  async function save() {
+    if (await builder.save()) showToast('הדוח נשמר ב„הדוחות שלי”.')
+  }
+  async function copy() {
+    if (await builder.copy()) showToast('נוצר עותק שלך ב„הדוחות שלי”. הדוח המקורי לא השתנה.')
+  }
+
   return (
     <div className="report-builder" data-view={phoneView}>
       <div className="report-builder__tabs" role="group" aria-label="תצוגה">
@@ -53,7 +80,7 @@ export function ReportBuilder({ children, onOpenEvent }: ReportBuilderProps) {
           שיחה
         </button>
         <button type="button" aria-pressed={phoneView === 'results'} onClick={() => setPhoneView('results')}>
-          {version ? 'הדוח' : 'דוחות קבועים'}
+          {version ? 'הדוח' : 'כל הדוחות'}
         </button>
       </div>
       <ReportChat
@@ -67,10 +94,7 @@ export function ReportBuilder({ children, onOpenEvent }: ReportBuilderProps) {
           builder.goTo(chosen)
           setPhoneView('results')
         }}
-        onStartOver={() => {
-          builder.startOver()
-          setPhoneView('chat')
-        }}
+        onStartOver={() => (builder.isUnsaved ? setIsLeavingUnsaved(true) : startOver())}
         isFolded={isChatFolded}
         onFold={() => setIsChatFolded(true)}
         onUnfold={() => setIsChatFolded(false)}
@@ -79,6 +103,14 @@ export function ReportBuilder({ children, onOpenEvent }: ReportBuilderProps) {
         {version ? (
           <ReportToolbar
             version={version}
+            basis={basisText(version.numbers)}
+            savedAs={builder.savedAs}
+            isUnsaved={builder.isUnsaved}
+            isSaving={builder.isSaving}
+            onRename={builder.rename}
+            onSave={() => void save()}
+            onShare={() => setIsSharing(true)}
+            onCopy={() => void copy()}
             canUndo={builder.canUndo}
             isBusy={isBusy || builder.isSwitching}
             onUndo={builder.undo}
@@ -100,15 +132,56 @@ export function ReportBuilder({ children, onOpenEvent }: ReportBuilderProps) {
               ))}
             </div>
           ) : null}
-          {!version && !isBusy ? <div className="report-stage__home">{children}</div> : null}
+          {!version && !isBusy ? (
+            <div className="report-stage__home">
+              <SavedReports
+                myId={myId}
+                onOpen={(id) => {
+                  setPhoneView('results')
+                  void builder.openSaved(id)
+                }}
+                onProblem={onProblem}
+              />
+              {children}
+            </div>
+          ) : null}
         </div>
         {version && version.strangeNumbers.length > 0 ? (
           <p className="report-stage__strange" role="status">
             שימו לב: {version.strangeNumbers.slice(0, MAX_STRANGE_NUMBERS).join(', ')} נכתבו בדוח ולא הגיעו מהנתונים של המערכת.
           </p>
         ) : null}
-        {version ? <p className="report-stage__basis">{basisText(version.numbers)}</p> : null}
+        {version ? <p className="report-stage__basis">{`${basisText(version.numbers)} ${CLICK_HINT}`.trim()}</p> : null}
       </section>
+      {isSharing ? (
+        <ReportShareDialog
+          myId={myId}
+          savedAs={builder.savedAs}
+          isSaving={builder.isSaving}
+          onShare={(sharing) => void share(sharing)}
+          onNotice={showToast}
+          onProblem={onProblem}
+          onClose={() => setIsSharing(false)}
+        />
+      ) : null}
+      <AlertDialog
+        open={isLeavingUnsaved}
+        status="warning"
+        title="הדוח לא נשמר"
+        onClose={() => setIsLeavingUnsaved(false)}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setIsLeavingUnsaved(false)}>
+              חזרה לדוח
+            </Button>
+            <Button variant="destructive" onClick={startOver}>
+              להמשיך בלי לשמור
+            </Button>
+          </>
+        }
+      >
+        <p>אם תתחילו דוח חדש עכשיו, השינויים שלא נשמרו יימחקו.</p>
+      </AlertDialog>
       {records ? (
         <ReportRecordsDialog
           request={records}

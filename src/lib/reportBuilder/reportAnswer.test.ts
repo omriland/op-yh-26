@@ -6,6 +6,12 @@ import { answerStage, readReportAnswer, replyOf } from './reportAnswer'
 const vocab: ReportVocab = { eventTypes: ['תאונה'], districts: ['צפון'], vehicleKinds: ['אופנוע'] }
 const data = { kind: 'flexible', title: 'דוח', period: 'this_month', filters: [], queries: [{ id: 'sum', label: 'סיכום', filters: [], measures: ['events'] }] }
 const current: Report = { data: data as Report['data'], page: '<h1>ישן</h1><p>שורה</p><p>שורה</p>', asked: ['דוח אירועים'] }
+/** A report whose page still shows a query that the system no longer knows. */
+const withFuel: Report = {
+  ...current,
+  page: `${current.page}<b data-n="fuel.km"></b>`,
+  missing: [{ id: 'fuel', label: 'צריכת דלק', query: { id: 'fuel', measures: ['fuel'] } }],
+}
 const dataPart = (value: unknown) => `<data>${JSON.stringify(value)}</data>`
 const read = (answer: string, report: Report | null = current) => readReportAnswer(answer, report, vocab)
 
@@ -69,6 +75,33 @@ describe('readReportAnswer', () => {
     const { report, problems } = read(`<page>${page}</page>`)
     expect(problems).toEqual([])
     expect(report).toMatchObject({ data: { title: 'דוח' }, page })
+  })
+  it.each([
+    ['the page', '<page><h1>חדש</h1><b data-n="fuel.km"></b></page>'],
+    ['the data', dataPart({ ...data, title: 'אחר' })],
+    ['a part of the page', '<edit><old>ישן</old><new>חדש</new></edit>'],
+  ])('still knows which queries are missing after a change of %s', (_, answer) => {
+    expect(read(answer, withFuel).report?.missing).toEqual(withFuel.missing)
+  })
+  it.each([
+    ['the new page does not use it', '<page><h1>חדש</h1></page>'],
+    ['an edit took it off the page', '<edit><old><b data-n="fuel.km"></b></old><new></new></edit>'],
+    ['a new query has its id', dataPart({ ...data, queries: [{ ...data.queries[0], id: 'fuel' }] })],
+  ])('forgets a missing query when %s', (_, answer) => {
+    const { report, problems } = read(answer, withFuel)
+    expect(problems).toEqual([])
+    expect(report).not.toBeNull()
+    expect(report?.missing ?? []).toEqual([])
+  })
+  it('forgets a missing query that was taken off, although a measure of another query has the same name', () => {
+    const page = '<b data-n="fuel.0"></b><b data-n="sum.fuel"></b>'
+    const { report } = read('<edit><old><b data-n="fuel.0"></b></old><new></new></edit>', { ...withFuel, page })
+    expect(report?.page).toBe('<b data-n="sum.fuel"></b>')
+    expect(report?.missing).toBeUndefined()
+  })
+  it('keeps a missing query that the page never names whole, because its code may build the name', () => {
+    const page = "<p>ישן</p><script>R.chart('#c', 'bar', 'fu' + 'el')</script>"
+    expect(read('<edit><old>ישן</old><new>חדש</new></edit>', { ...withFuel, page }).report?.missing).toEqual(withFuel.missing)
   })
   it('needs both halves for a first report', () => {
     expect(read('<page><p>a</p></page>', null)).toMatchObject({ report: null, problems: ['חסר data'] })

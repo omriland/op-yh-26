@@ -1,7 +1,8 @@
 import type { Report } from './report'
 import type { PageData } from './pageData'
 
-const numbersIn = (text: string) => (text.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((number) => number.replace(/,/g, ''))
+export const numbersIn = (text: string) => (text.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((number) => number.replace(/,/g, ''))
+export const isNumberText = (text: string) => /^\d[\d,]*(?:\.\d+)?$/.test(text)
 
 /** Small numbers are left out, as in pageRuntime.js: days, hours and headings such as "10 המובילים". */
 const LARGEST_SMALL_NUMBER = 31

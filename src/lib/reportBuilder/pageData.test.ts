@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ResolvedQuery } from '../../../supabase/functions/_shared/reportQueries'
-import { computedData, filterText, listData, recordsBehind, showRange, skippedFilters } from './pageData'
-import type { GroupData, QueryAnswer } from './pageData'
+import { computedData, filterText, listData, recordsBehind, showRange, skippedFilters, withMissing } from './pageData'
+import type { GroupData, PageData, QueryAnswer } from './pageData'
 
 const query = (more: Partial<ResolvedQuery>): ResolvedQuery => ({
   id: 'q', label: 'שם', filters: [], from: '2026-12-01', to: '2026-12-28', measures: ['events'], ...more,
@@ -199,5 +199,28 @@ describe('what a limit and the first day with data leave out', () => {
   it('starts on the first day the system has data for, 29.10.2026, and marks that month as partial', () => {
     const months = group({ by: 'month', from: '2026-01-01', to: '2026-12-31' })
     expect(months.rows.map((row) => [row.date, row.partial ?? false])).toEqual([['2026-10-01', true], ['2026-11-01', false], ['2026-12-01', false]])
+  })
+})
+
+describe('withMissing', () => {
+  const sum = computedData(query({ id: 'sum' }), answer([['', '', 'events', 12]]), {})
+  const fuel = { id: 'fuel', label: 'צריכת דלק', query: { id: 'fuel', measures: ['fuel'] } }
+
+  it('adds the missing queries by name only next to the real ones, and leaves the numbers it was given alone', () => {
+    const data: PageData = { sum }
+    expect(withMissing(data, [fuel])).toEqual({ sum, fuel: { kind: 'missing', label: 'צריכת דלק' } })
+    expect(data).toEqual({ sum })
+  })
+  it('never hides a real query', () => {
+    expect(withMissing({ sum }, [{ id: 'sum', label: 'מזויף', query: {} }, fuel])).toMatchObject({ sum, fuel: { kind: 'missing' } })
+  })
+  it('changes nothing when nothing is missing', () => {
+    expect(withMissing({ sum }, undefined)).toEqual({ sum })
+  })
+  it('takes any saved id for a name only', () => {
+    const data = withMissing({ sum }, [{ id: '__proto__', label: 'x', query: {} }, fuel])
+    expect(data.sum).toEqual(sum)
+    expect(data.fuel).toEqual({ kind: 'missing', label: 'צריכת דלק' })
+    expect(data.kind).toBeUndefined()
   })
 })

@@ -2,7 +2,10 @@
  * Shows a report's page in a sealed frame. The page is code that Claude wrote, so it gets no
  * network, no access to the app or to the session, and only messages to talk with it.
  */
-import type { PageData } from './pageData'
+import { asHtmlText } from './htmlText'
+import type { FrameData } from './pageData'
+import printScript from './pagePrint.js?raw'
+import printStyle from './pagePrint.css?raw'
 import pageRuntime from './pageRuntime.js?raw'
 import pageStyle from './pageStyle.css?raw'
 
@@ -22,6 +25,8 @@ export type OpenedPage = {
   show: () => void
   /** False while something covers the page: the keyboard and screen readers skip it, and it is still drawn. */
   setReachable: (isReachable: boolean) => void
+  /** The report got another name: a heading that says the old one says the new one. */
+  rename: (from: string, to: string) => void
   close: () => void
 }
 
@@ -46,7 +51,7 @@ async function fontRule({ family, file, weight, range }: FontFace): Promise<stri
 
 let fontRules: Promise<string> | null = null
 /** The frame has no network, so the app's fonts travel inside the page. Without them it uses the computer's. */
-function readFonts(): Promise<string> {
+export function readFonts(): Promise<string> {
   fontRules ??= Promise.all(FONTS.map(fontRule)).then((rules) => rules.join('')).catch(() => {
     fontRules = null
     return ''
@@ -60,17 +65,26 @@ const inScript = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003
 /** A part of the page that its own document cannot see into, where a frame could hide from pageRuntime.js. */
 const HIDDEN_PART = /shadowrootmode/gi
 
-export function reportDocument(page: string, data: PageData, knownNumbers: string[], run: number, fonts = ''): string {
-  const start = `${pageRuntime}\nstartReportPage(${inScript(data)}, ${inScript(knownNumbers)}, ${run})`
-  return `<!DOCTYPE html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${PAGE_POLICY}"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${fonts}${pageStyle}</style><script>${start}</script></head><body>${page.replace(HIDDEN_PART, 'data-removed')}</body></html>`
+/** What a printed report says beside its page: the name of the file, and lines under the page. */
+export type PrintNotes = { title: string; lines: string[] }
+
+export function reportDocument(page: string, data: FrameData, knownNumbers: string[], run: number, fonts = '', print?: PrintNotes): string {
+  const title = print ? `<title>${asHtmlText(print.title)}</title>` : ''
+  const style = `${fonts}${pageStyle}${print ? printStyle : ''}`
+  const notes = print ? `<footer class="r-print-notes">${print.lines.map((line) => `<p>${asHtmlText(line)}</p>`).join('')}</footer>` : ''
+  const startPrint = print ? `${printScript}\nstartPrintPage(${run})\n` : ''
+  const start = `${startPrint}${pageRuntime}\nstartReportPage(${inScript(data)}, ${inScript(knownNumbers)}, ${run})`
+  return `<!DOCTYPE html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${PAGE_POLICY}"><meta name="viewport" content="width=device-width,initial-scale=1">${title}<style>${style}</style><script>${start}</script></head><body>${page.replace(HIDDEN_PART, 'data-removed')}${notes}</body></html>`
 }
 
 let lastRun = 0
+/** Tells the messages of one frame from those of another. */
+export const nextRun = () => ++lastRun
 
 type OpenPageOptions = {
   box: HTMLElement
   page: string
-  data: PageData
+  data: FrameData
   knownNumbers: string[]
   /** The manager clicked a number: "sum.events" or "byLead.0.1". */
   onShow: (path: string) => void
@@ -79,7 +93,7 @@ type OpenPageOptions = {
 /** Adds the page to `box` out of sight, and resolves once it is drawn or has failed. The caller shows or closes it. */
 export async function openReportPage({ box, page, data, knownNumbers, onShow }: OpenPageOptions): Promise<OpenedPage> {
   const fonts = await readFonts()
-  const run = ++lastRun
+  const run = nextRun()
   const frame = document.createElement('iframe')
   frame.setAttribute('sandbox', 'allow-scripts')
   frame.title = 'הדוח'
@@ -98,7 +112,7 @@ export async function openReportPage({ box, page, data, knownNumbers, onShow }: 
     const errors: string[] = []
     const finish = (strangeNumbers: string[]) => {
       clearTimeout(timeout)
-      resolve({ errors: [...new Set(errors)], strangeNumbers, show, setReachable, close })
+      resolve({ errors: [...new Set(errors)], strangeNumbers, show, setReachable, rename, close })
     }
     const hear = (event: MessageEvent<PageMessage>) => {
       if (event.source !== frame.contentWindow || event.data?.run !== run) return
@@ -112,6 +126,7 @@ export async function openReportPage({ box, page, data, knownNumbers, onShow }: 
       setReachable(true)
       frame.classList.add(SHOWN_CLASS)
     }
+    const rename = (from: string, to: string) => frame.contentWindow?.postMessage({ run, rename: { from, to } }, '*')
     const close = () => {
       window.removeEventListener('message', hear)
       frame.remove()
