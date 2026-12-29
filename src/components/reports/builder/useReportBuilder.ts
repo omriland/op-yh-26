@@ -5,6 +5,8 @@ import { composeReport } from '../../../lib/reportBuilder/composeReport'
 import type { ComposeProgress, Trial } from '../../../lib/reportBuilder/composeReport'
 import { filterText, recordsBehind, withMissing } from '../../../lib/reportBuilder/pageData'
 import type { RecordsRequest } from '../../../lib/reportBuilder/pageData'
+import { createPageParts } from '../../../lib/reportBuilder/pageParts'
+import type { ChosenRecords, PageParts } from '../../../lib/reportBuilder/pageParts'
 import { isFilterNamed, retitled } from '../../../lib/reportBuilder/report'
 import type { Report } from '../../../lib/reportBuilder/report'
 import { askForReport, readReportNumbers, readReportVocab } from '../../../lib/reportBuilder/reportApi'
@@ -12,6 +14,7 @@ import type { ReportNumbers } from '../../../lib/reportBuilder/reportApi'
 import { ReportError } from '../../../lib/reportBuilder/reportError'
 import { openReportPage } from '../../../lib/reportBuilder/reportFrame'
 import type { OpenedPage } from '../../../lib/reportBuilder/reportFrame'
+import { partReaders } from '../../../lib/reportBuilder/reportMedia'
 import { hrefWithReport, reportIdIn } from '../../../lib/reportBuilder/reportLink'
 import { readSavedReport, readSavedReports, reportFromSaved, withoutName } from '../../../lib/reportBuilder/savedReports'
 import type { Sharing } from '../../../lib/reportBuilder/savedReports'
@@ -53,6 +56,8 @@ export type ReportVersion = {
   id: number
   report: Report
   numbers: ReportNumbers
+  /** Its maps and galleries, as they are now on the screen. */
+  parts: PageParts
   /** Numbers on the page that the system does not know. */
   strangeNumbers: string[]
   /** It was shown although something in it fails: a saved report has no better version to stay on. */
@@ -67,7 +72,8 @@ export type BuilderMessage = {
   background?: string
 }
 type DrawnReport = { version: ReportVersion; opened: OpenedPage }
-type DrawOptions = { numbers?: ReportNumbers; mayBeBroken?: boolean }
+/** `ready`: a version that was already on the screen, with its numbers and its maps as they were. */
+type DrawOptions = { ready?: Pick<ReportVersion, 'numbers' | 'parts'>; mayBeBroken?: boolean }
 
 const messageOf = (error: unknown) => (error instanceof ReportError ? error.message : FAILED)
 const asChat = (messages: BuilderMessage[]): ChatTurn[] =>
@@ -98,7 +104,7 @@ export function useReportBuilder({ myId, isReportCovered, onProblem, onNotice }:
   const [progress, setProgress] = useState<ComposeProgress | null>(null)
   /** Another version is being drawn. A request written meanwhile waits in its box. */
   const [isSwitching, setIsSwitching] = useState(false)
-  const [records, setRecords] = useState<RecordsRequest | null>(null)
+  const [records, setRecords] = useState<RecordsRequest | ChosenRecords | null>(null)
   const shownPage = useRef<OpenedPage | null>(null)
   const work = useRef<AbortController | null>(null)
   const { savedAs, setSavedAs, belongTo, isSaving, store } = useSavedAs(onProblem)
@@ -112,11 +118,11 @@ export function useReportBuilder({ myId, isReportCovered, onProblem, onNotice }:
   )
 
   /** Draws a report out of sight, with its numbers as of now or with the ones it already has. */
-  const draw = useCallback(async (report: Report, { numbers: readyNumbers, mayBeBroken }: DrawOptions = {}): Promise<Trial<DrawnReport>> => {
+  const draw = useCallback(async (report: Report, { ready, mayBeBroken }: DrawOptions = {}): Promise<Trial<DrawnReport>> => {
     const today = israelToday()
     let numbers: ReportNumbers
     try {
-      numbers = readyNumbers ?? (await readReportNumbers(report.data, today))
+      numbers = ready?.numbers ?? (await readReportNumbers(report.data, today))
     } catch (error) {
       if (error instanceof ReportError && error.details.repairHint) return { drawn: null, problems: [error.details.repairHint] }
       throw error
@@ -124,19 +130,22 @@ export function useReportBuilder({ myId, isReportCovered, onProblem, onNotice }:
     if (!pagesRef.current) throw new ReportError(FAILED)
     const dates = [today, ...numbers.queries.flatMap(({ from, to, previous }) => [from, to, previous?.from ?? '', previous?.to ?? ''])]
     const known = knownNumbers(report, numbers.data, dates)
+    const parts = ready?.parts ?? createPageParts(numbers.queries, partReaders)
     const opened = await openReportPage({
       box: pagesRef.current,
       page: report.page,
       data: withMissing(numbers.data, report.missing),
       knownNumbers: known,
       onShow: (path) => setRecords((open) => recordsBehind(path, numbers.queries, numbers.data) ?? open),
+      parts,
+      onOpen: (chosen) => setRecords((open) => parts.behind(chosen) ?? open),
     })
     if (opened.errors.length > 0 && !mayBeBroken) {
       opened.close()
       return { drawn: null, problems: opened.errors }
     }
     const strangeNumbers = [...new Set([...writtenNumbers(report.page, known), ...opened.strangeNumbers])]
-    return { drawn: { opened, version: { id: nextId(), report, numbers, strangeNumbers, isBroken: opened.errors.length > 0 } }, problems: [] }
+    return { drawn: { opened, version: { id: nextId(), report, numbers, parts, strangeNumbers, isBroken: opened.errors.length > 0 } }, problems: [] }
   }, [])
 
   const show = useCallback(({ opened, version: next }: DrawnReport) => {
@@ -204,13 +213,13 @@ export function useReportBuilder({ myId, isReportCovered, onProblem, onNotice }:
   }
 
   /** Shows another version. One at a time, and never while Claude works on this one. */
-  async function change(report: Report, { numbers, mayBeBroken }: DrawOptions, onShown: (shown: ReportVersion) => void) {
+  async function change(report: Report, options: DrawOptions, onShown: (shown: ReportVersion) => void) {
     if (work.current) return
     const turn = new AbortController()
     work.current = turn
     setIsSwitching(true)
     try {
-      const { drawn } = await draw(report, { numbers, mayBeBroken })
+      const { drawn } = await draw(report, options)
       if (turn.signal.aborted) drawn?.opened.close()
       else if (drawn) {
         show(drawn)
@@ -227,12 +236,13 @@ export function useReportBuilder({ myId, isReportCovered, onProblem, onNotice }:
 
   function undo() {
     const previous = past.at(-1)
-    if (previous) void change(previous.report, { numbers: previous.numbers, mayBeBroken: previous.isBroken }, () => setPast(past.slice(0, -1)))
+    if (previous) void change(previous.report, { ready: previous, mayBeBroken: previous.isBroken }, () => setPast(past.slice(0, -1)))
   }
 
-  function goTo({ report, numbers, isBroken }: ReportVersion) {
+  function goTo(chosen: ReportVersion) {
+    const { report, isBroken } = chosen
     if (!version || report === version.report) return
-    void change(report, { numbers, mayBeBroken: isBroken }, () => setPast([...past, version]))
+    void change(report, { ready: chosen, mayBeBroken: isBroken }, () => setPast([...past, version]))
   }
 
   /** Done here and at once, unless the words of the report name the filter: then Claude corrects them too. */

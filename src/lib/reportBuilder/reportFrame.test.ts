@@ -6,7 +6,7 @@ import { openReportPage, reportDocument } from './reportFrame'
 import type { PrintNotes } from './reportFrame'
 
 const HOSTILE = '</script><script>parent.hacked=1</script><!--<script>'
-const data: PageData = { q: { kind: 'list', label: HOSTILE, names: ['א'], total: 1, rows: [{ values: ['\u2028שורה\u2029'] }] } }
+const data: PageData = { q: { kind: 'list', source: 'events', label: HOSTILE, names: ['א'], total: 1, rows: [{ values: ['\u2028שורה\u2029'] }] } }
 
 /** What the page's start script hands to the runtime. */
 function startArguments(html: string): unknown[] {
@@ -117,7 +117,7 @@ describe('reportDocument for print', () => {
 describe('openReportPage', () => {
   async function open() {
     let hear: (event: unknown) => void = () => {}
-    const contentWindow = {}
+    const contentWindow = { postMessage: vi.fn() }
     const attributes: Record<string, string> = {}
     const classes = new Set<string>()
     const frame = {
@@ -137,11 +137,13 @@ describe('openReportPage', () => {
     const removeEventListener = vi.fn()
     vi.stubGlobal('window', { setTimeout, addEventListener: (_: string, listener: typeof hear) => (hear = listener), removeEventListener })
     const onShow = vi.fn()
-    const opening = openReportPage({ box: { append: () => {} } as unknown as HTMLElement, page: '<p></p>', data: {}, knownNumbers: [], onShow })
+    const onOpen = vi.fn()
+    const parts = { answer: vi.fn(async () => ({ problem: 'אין' })), behind: () => null }
+    const opening = openReportPage({ box: { append: () => {} } as unknown as HTMLElement, page: '<p></p>', data: {}, knownNumbers: [], onShow, onOpen, parts })
     await vi.waitFor(() => expect(frame.srcdoc).not.toBe(''))
     const run = (startArguments(frame.srcdoc) as unknown[])[2] as number
     const say = (message: object, source: unknown = contentWindow) => hear({ source, data: { run, ...message } })
-    return { frame, classes, attributes, opening, onShow, say, run, removeEventListener, listener: () => hear }
+    return { frame, classes, attributes, opening, onShow, onOpen, parts, posted: contentWindow.postMessage, say, run, removeEventListener, listener: () => hear }
   }
 
   it('seals the frame: scripts only, and no origin of the app', async () => {
@@ -182,6 +184,27 @@ describe('openReportPage', () => {
     page.show()
     say({ show: 'sum.events' })
     expect(onShow).toHaveBeenCalledWith('sum.events')
+  })
+  it('answers its own page under the number of the ask, and nobody else', async () => {
+    const { opening, parts, posted, say, run } = await open()
+    say({ ask: { id: 4, kind: 'map' } }, {})
+    say({ ask: { id: 4, kind: 'map' }, run: run + 1 })
+    expect(parts.answer).not.toHaveBeenCalled()
+    say({ ask: { id: 4, kind: 'map' } })
+    await vi.waitFor(() => expect(posted).toHaveBeenCalledWith({ run, answer: { id: 4, problem: 'אין' } }, '*'))
+    expect(parts.answer).toHaveBeenCalledWith({ id: 4, kind: 'map' }, undefined)
+    say({ ready: true })
+    await opening
+  })
+  it('opens what was clicked on a map only after the page is shown', async () => {
+    const { opening, onOpen, say } = await open()
+    say({ open: { query: 'q', places: [1] } })
+    say({ ready: true })
+    const page = await opening
+    expect(onOpen).not.toHaveBeenCalled()
+    page.show()
+    say({ open: { query: 'q', places: [1] } })
+    expect(onOpen).toHaveBeenCalledWith({ query: 'q', places: [1] })
   })
   it('gives up after 8 seconds on a page that never says it is ready', async () => {
     vi.useFakeTimers()

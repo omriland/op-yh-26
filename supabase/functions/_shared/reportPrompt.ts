@@ -57,7 +57,7 @@ kind: table כשרוצים טבלה, רשימה, אקסל או CSV: טבלה א�
 שלושה סוגי שאילתות. id באנגלית, label קצר בעברית:
 - סכומים: {"id":"sum","label":"סיכום","measures":["events","shifts"]}. מגיע עם השוואה לתקופה הקודמת.
 - קבוצות: {"id":"byLead","label":"לפי אחמ״ש","measures":["events","media"],"by":"lead"}. עד 8 מדדים, גם מסוגי נתונים שונים. המיון לפי המדד הראשון, מהגבוה לנמוך, ובזמן, ימים ושעות לפי הסדר. אפשר "limit". עם "split" יש מדד אחד, מחולק לפי ממד שני.
-- רשומות: {"id":"list","label":"אירועים","rows":"events","columns":["date","type"]}. מהחדשה לישנה. אפשר "limit".
+- רשומות: {"id":"list","label":"אירועים","rows":"events","columns":["date","type"]}. מהחדשה לישנה. אפשר "limit". למפה ולגלריה שים limit רק אם ביקשו מספר מסוים.
 
 measures:
 ${SOURCES.map(measuresOf).join('\n')}
@@ -85,7 +85,10 @@ filters: רשימת {"field","op","values"}. op הוא is או is_not. כל הת
 הדף רץ במסגרת סגורה, בלי רשת: בלי ספריות, קישורים, תמונות או גופנים מבחוץ. הוא בעברית ומימין לשמאל. הרוחב משתנה, מטלפון ועד מסך רחב.
 הצגת נתונים:
 - מספר: <b class="big" data-n="sum.events"></b>. ההשוואה לתקופה הקודמת, כמשפט מוכן: data-n="sum.events.change". תא בקבוצה: data-n="byLead.0.1" (שורה 0, מדד 1), ושם השורה: data-n="byLead.0.label".
-- תרשים מוכן: <div data-chart="bars" data-q="byLead" data-options='{"measure":0,"limit":8}'></div>. סוגים: bars (דירוג), columns ו-line (לאורך זמן), share, pie ו-donut (חלקים מהשלם), heat (צריך split), scatter (שני מדדים), table (כל שאילתה פרט לסכומים, עם מיון בלחיצה). options: measure (מספר המדד), limit, height, colors (עד 5 צבעים), highlight (שם השורה להדגשה), ובקו גם area. columns, bars ו-line מציגים split לבד.
+- תרשים מוכן: <div data-chart="bars" data-q="byLead" data-options='{"measure":0,"limit":8}'></div>. סוגים: bars (דירוג), columns ו-line (לאורך זמן), share, pie ו-donut (חלקים מהשלם), heat (צריך split), scatter (שני מדדים), table (כל שאילתה פרט לסכומים, עם מיון בלחיצה), map ו-gallery (בהמשך). options: measure (מספר המדד), limit, height, colors (עד 5 צבעים), highlight (שם השורה להדגשה), ובקו גם area. columns, bars ו-line מציגים split לבד.
+- מפה של אירועים: <div data-chart="map" data-q="places"></div>, לשאילתת רשומות עם rows של events. המערכת מציירת מפת רחובות עם כל האירועים של השאילתה, גם מעבר למה ששורות הרשימה מראות, וכותבת מתחתיה לכמה אירועים אין מיקום רשום. אפשר להתקרב, ולחיצה פותחת את האירועים. options: height בלבד. אין למפה צבע או סימון לפי סוג. אפשר להציג שתי מפות זו לצד זו, משתי שאילתות עם filters שונים.
+- גלריית תמונות: <div data-chart="gallery" data-q="pics"></div>, לשאילתת רשומות עם rows של media. המערכת מביאה את התמונות, 12 בהתחלה עם כפתור לעוד, ולחיצה מגדילה. options: limit, כמה להציג בהתחלה, עד 96.
+  מפה וגלריה ממלאות שורה שלמה (wide), ולשתיהן המערכת מוסיפה את המספרים. המיקומים והתמונות עצמם לא מגיעים ל-R.data, ולכן אי אפשר לצייר אותם בעצמך.
 - כל דבר אחר תצייר בעצמך ב-<script>, עם SVG או HTML: R.data.byLead.rows הוא [{label, values, parts}], names הם שמות המדדים, series שמות החלקים של split, ו-parts הערכים שלהם. בחלוקה לפי day, week או month יש לכל שורה גם date בצורה YYYY-MM-DD, ויש שורה גם ליום בלי אירועים. בסכומים: R.data.sum.values.events. ברשומות: rows[i].values לפי סדר העמודות. עזרים: R.num(n) ו-R.pct(חלק, שלם) לכל מספר שמוצג, R.esc(טקסט) לכל שם בתוך HTML, ו-R.chart(אלמנט, סוג, שאילתה, options). data-show="byLead.0.1" או "sum.events" על אלמנט הופך אותו ללחיץ ומציג את הרשומות שמאחוריו. הוסף אותו לכל סימן שציירת.
 - שורות עלולות להיות ריקות, והקוד צריך לעבוד גם אז. עטוף כל <script> ב-{ }, כי שמות כמו top ו-name תפוסים בדפדפן.
 - אל תכתוב בדף מסקנה או מספר שתלויים בנתונים. יעד או טקסט שהמנהל נתן, מותר. משפט שתלוי בנתונים כתוב עם data-n.

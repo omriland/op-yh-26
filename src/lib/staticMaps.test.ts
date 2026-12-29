@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { buildStaticMapUrl, hasEventMapCoords } from './staticMaps'
+import { buildMapImageUrl, buildStaticMapUrl, hasEventMapCoords } from './staticMaps'
 
 afterEach(() => {
   vi.unstubAllEnvs()
@@ -35,5 +35,17 @@ describe('buildStaticMapUrl', () => {
     expect(parsed.searchParams.get('region')).toBe('IL')
     expect(parsed.searchParams.get('markers')).toBe('size:tiny|color:0xC4A574|32.175,34.907')
     expect(parsed.searchParams.get('key')).toBe('test-key')
+  })
+})
+
+describe('buildMapImageUrl', () => {
+  it('is the exact view it is asked for, with no pin of its own', () => {
+    vi.stubEnv('VITE_GOOGLE_MAPS_API_KEY', 'test-key')
+    const { searchParams } = new URL(buildMapImageUrl({ lat: 31.5, lng: 34.9, zoom: 8, width: 640, height: 280 })!)
+    expect(['center', 'zoom', 'size', 'scale', 'markers'].map((name) => searchParams.get(name))).toEqual(['31.5,34.9', '8', '640x280', '2', null])
+  })
+  it('returns null without an API key', () => {
+    vi.stubEnv('VITE_GOOGLE_MAPS_API_KEY', '')
+    expect(buildMapImageUrl({ lat: 31.5, lng: 34.9, width: 640, height: 280 })).toBeNull()
   })
 })

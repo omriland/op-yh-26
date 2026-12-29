@@ -42,6 +42,10 @@ describe('report system prompt', () => {
     for (const field of Object.keys(FILTERS)) expect(filters, field).toMatch(new RegExp(`\\b${field}\\b`))
     for (const [id, label] of Object.entries(PERIODS)) expect(prompt).toContain(`${id} (${label})`)
   })
+  it('offers the map and the gallery, each with the records it is drawn from', () => {
+    expect(line('- מפה של אירועים:')).toMatch(/data-chart="map".*rows של events/)
+    expect(line('- גלריית תמונות:')).toMatch(/data-chart="gallery".*rows של media/)
+  })
   it('gives query examples that the validator accepts as they are', () => {
     const examples = [...prompt.matchAll(/\{"id":[^{}]*\}/g)].map(([text]) => JSON.parse(text))
     expect(examples).toHaveLength(3)

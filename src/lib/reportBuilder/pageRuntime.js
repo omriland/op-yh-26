@@ -47,7 +47,9 @@ function startReportPage(data, knownNumbers, run) {
       tellError(error)
     }
   }
-  window.addEventListener('error', (event) => tellError(event.message))
+  // Not a failure: the browser says it when a drawing changes its own size, and shows the change a moment later.
+  const isOnlyLate = ({ message }) => String(message).startsWith('ResizeObserver loop')
+  window.addEventListener('error', (event) => isOnlyLate(event) || tellError(event.message))
   window.addEventListener('unhandledrejection', (event) => tellError(event.reason))
 
   // ---- Text and numbers ----
@@ -325,6 +327,242 @@ function startReportPage(data, knownNumbers, run) {
     table,
   }
 
+  // ---- Map and gallery ----
+  // The page has no network, so the app brings their pictures. Until then the box is aria-busy, and a printed page waits for it.
+  const askedOfApp = new Map()
+  let lastAsk = 0
+  function askApp(ask) {
+    lastAsk += 1
+    tell({ ask: { ...ask, id: lastAsk } })
+    return new Promise((resolve) => askedOfApp.set(lastAsk, resolve))
+  }
+  function hearAnswer({ id, ...answer }) {
+    askedOfApp.get(id)?.(answer)
+    askedOfApp.delete(id)
+  }
+
+  /** Counts maps and galleries in their order, which is the same on the screen and on paper. */
+  let partCount = 0
+  function partNumber(box) {
+    if (!box.dataset.part) box.dataset.part = String(partCount++)
+    return Number(box.dataset.part)
+  }
+
+  /** Asks for one map or gallery, and draws only the answer to the last ask. */
+  function asker(box, { options, ...ask }, draw) {
+    const chartNumber = partNumber(box)
+    box.dataset.query = ask.query
+    const drawing = {}
+    box.lastDrawing = drawing
+    let asked = 0
+    return async function askAgain(more) {
+      asked += 1
+      const place = asked
+      const isLast = () => place === asked && box.lastDrawing === drawing
+      box.setAttribute('aria-busy', 'true')
+      const answer = await askApp({ ...ask, chart: chartNumber, ...more })
+      if (!isLast()) return
+      if (answer.problem) {
+        box.sizeWatcher?.disconnect()
+        box.innerHTML = `<p class="r-none">${esc(answer.problem)} <button type="button" class="r-more">ניסיון נוסף</button></p>`
+        box.querySelector('button').onclick = () => chart(box, ask.kind, ask.query, options)
+      } else guarded(() => draw(answer))
+      await Promise.allSettled([...box.querySelectorAll('img')].map((image) => image.decode()))
+      if (isLast()) box.removeAttribute('aria-busy')
+    }
+  }
+
+  const MAP_FRAME = `<div class="r-plane" tabindex="0" role="group"><div class="r-layer"></div><div class="r-tools">
+    <button type="button" data-zoom="1" aria-label="להתקרב">+</button><button type="button" data-zoom="-1" aria-label="להתרחק">−</button>
+    <button type="button" data-whole aria-label="כל המפה" hidden>הכול</button></div></div><p class="r-note" role="status">טוען את המפה…</p>`
+  const PAN_KEYS = { ArrowRight: [-1, 0], ArrowLeft: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }
+  const DRAG_STARTS_AFTER = 5
+  const LOWEST_MAP = 160
+  const HIGHEST_MAP = 1600
+  const RESIZED_AFTER_MS = 300
+  const RESTS_AFTER_MS = 200
+
+  const markSize = (count) => (count === 1 ? 18 : Math.min(44, 27 + Math.log2(count) * 1.7))
+  function mapMark({ x, y, places, label }) {
+    const count = places.length
+    const place = `left:${x}%;top:${y}%;--size:${markSize(count)}px`
+    return `<button type="button" class="r-pin" data-places="${esc(JSON.stringify(places))}" style="${place}" aria-label="${esc(label)}" title="${esc(label)}"><i>${count === 1 ? '' : num(count)}</i></button>`
+  }
+
+  function mapNote({ total, onMap, image }) {
+    if (onMap === 0) return `לאף אחד מ-${num(total)} האירועים אין מיקום על המפה.`
+    const missing = total > onMap ? ` ל-${num(total - onMap)} אין מיקום רשום, והם לא על המפה.` : ''
+    return `על המפה ${num(onMap)} מתוך ${num(total)} אירועים.${missing}${image ? '' : ' תמונת המפה לא נטענה, והנקודות במקומן.'}`
+  }
+
+  function map(box, id, options) {
+    box.innerHTML = MAP_FRAME
+    const [plot, layer, note, whole] = ['.r-plane', '.r-layer', '.r-note', '[data-whole]'].map((name) => box.querySelector(name))
+    plot.setAttribute('aria-label', `מפה: ${queryOf(id).label}`)
+    // How the old picture is moved until the new one arrives.
+    let moved = { x: 0, y: 0, scale: 1 }
+    const moveLayer = (x = 0, y = 0) => (layer.style.transform = `translate(${moved.x + x}px,${moved.y + y}px) scale(${moved.scale})`)
+    let width = 0
+    let isNarrow = false
+    const height = () => {
+      const wanted = parseInt(options.height, 10)
+      if (wanted > 0) return Math.min(Math.max(wanted, LOWEST_MAP), HIGHEST_MAP)
+      return isNarrow ? 320 : 420
+    }
+
+    const ask = asker(box, { kind: 'map', query: id, options }, (answer) => {
+      plot.hidden = answer.onMap === 0
+      const picture = answer.image ? `<img src="${esc(answer.image)}" alt="" draggable="false">` : ''
+      layer.innerHTML = picture + answer.marks.map(mapMark).join('')
+      moved = { x: panned.panX, y: panned.panY, scale: 1 }
+      moveLayer()
+      plot.classList.toggle('r-moved', answer.isMoved)
+      whole.hidden = !answer.isMoved
+      box.querySelector('[data-zoom="1"]').disabled = !answer.canZoomIn
+      box.querySelector('[data-zoom="-1"]').disabled = !answer.canZoomOut
+      note.textContent = mapNote(answer)
+    })
+    const askWith = (change) => ask({ width, height: height(), change })
+    // The picture moves at once. A new one is asked for only when the hand rests, because a held key moves thirty times a second.
+    let panned = { panX: 0, panY: 0 }
+    let resting
+    const askPanned = () => {
+      clearTimeout(resting)
+      const change = panned
+      panned = { panX: 0, panY: 0 }
+      if (change.panX || change.panY) askWith(change)
+    }
+    const pan = (panX, panY) => {
+      moved = { ...moved, x: moved.x + panX, y: moved.y + panY }
+      moveLayer()
+      panned = { panX: panned.panX + panX, panY: panned.panY + panY }
+      clearTimeout(resting)
+      resting = setTimeout(askPanned, RESTS_AFTER_MS)
+    }
+
+    box.querySelectorAll('[data-zoom]').forEach((zoomButton) => {
+      zoomButton.onclick = () => {
+        const zoomBy = Number(zoomButton.dataset.zoom)
+        const scale = 2 ** zoomBy
+        moved = { x: moved.x * scale, y: moved.y * scale, scale: moved.scale * scale }
+        moveLayer()
+        askPanned()
+        askWith({ zoomBy })
+      }
+    })
+    whole.onclick = () => {
+      askPanned()
+      askWith({ isWhole: true })
+    }
+    plot.onkeydown = (event) => {
+      const direction = event.target === plot && PAN_KEYS[event.key]
+      if (!direction) return
+      event.preventDefault()
+      pan((direction[0] * width) / 4, (direction[1] * height()) / 4)
+    }
+    letDrag(plot, moveLayer, pan)
+
+    // Also when a hidden tab opens or the window turns: then the box gets its width.
+    box.setAttribute('aria-busy', 'true')
+    const fitToBox = () => {
+      const now = Math.round(plot.clientWidth)
+      if (!now || Math.abs(now - width) < 3) return
+      width = now
+      // Two limits: a higher map may bring a scrollbar, which narrows the map again.
+      isNarrow = width < (isNarrow ? 510 : 470)
+      plot.style.aspectRatio = `${width} / ${height()}`
+      askWith()
+    }
+    // A moment later: a size that changes inside the watcher itself is an error to the browser, and Safari does not say which.
+    // Later while the window is being resized, because every new width is another picture.
+    let waiting
+    box.sizeWatcher = new ResizeObserver(() => {
+      clearTimeout(waiting)
+      waiting = setTimeout(fitToBox, width ? RESIZED_AFTER_MS : 0)
+    })
+    box.sizeWatcher.observe(box)
+  }
+
+  /** A mouse always drags the map. A finger does only once the map was moved, and until then it scrolls the page. */
+  function letDrag(plot, onMove, onDrop) {
+    let start = null
+    let isDragging = false
+    const offset = (event) => [event.clientX - start.x, event.clientY - start.y]
+    plot.onpointerdown = (event) => {
+      // A second finger changes nothing.
+      if (!event.isPrimary) return
+      isDragging = false
+      const canDrag = event.button === 0 && !event.target.closest('.r-tools')
+      start = canDrag && (event.pointerType === 'mouse' || plot.classList.contains('r-moved')) ? { x: event.clientX, y: event.clientY } : null
+    }
+    plot.onpointermove = (event) => {
+      if (!start || !event.isPrimary) return
+      // The button was let go outside the map.
+      if (event.buttons === 0) {
+        start = null
+        return
+      }
+      const [x, y] = offset(event)
+      if (!isDragging && Math.hypot(x, y) > DRAG_STARTS_AFTER) {
+        isDragging = true
+        plot.setPointerCapture(event.pointerId)
+      }
+      if (isDragging) onMove(x, y)
+    }
+    plot.onpointerup = (event) => {
+      if (!event.isPrimary) return
+      if (start && isDragging) onDrop(...offset(event))
+      start = null
+      // A finger's drag ends without a click, and the next one is meant.
+      setTimeout(() => (isDragging = false))
+    }
+    plot.onpointercancel = (event) => {
+      if (!event.isPrimary) return
+      if (isDragging) onMove()
+      start = null
+      isDragging = false
+    }
+    // The click that ends a drag is not a click on a mark.
+    plot.addEventListener('click', (event) => {
+      if (isDragging) event.stopPropagation()
+      isDragging = false
+    }, true)
+  }
+
+  function photoTile({ place, image, isVideo, label }) {
+    const instead = isVideo ? '<span class="r-video">▶ סרטון</span>' : '<span>התמונה לא נפתחה</span>'
+    const inside = image ? `<img src="${esc(image)}" alt="">` : instead
+    return `<button type="button" class="r-photo" data-places="[${Number(place)}]" aria-label="${isVideo ? 'סרטון' : 'תמונה'}: ${esc(label)}">${inside}<small>${esc(label)}</small></button>`
+  }
+
+  const MORE_PHOTOS = 12
+  function gallery(box, id, options) {
+    box.innerHTML = '<p class="r-note" role="status">טוען את התמונות…</p>'
+    const ask = asker(box, { kind: 'gallery', query: id, options }, ({ photos, total, isFull }) => {
+      const count = total > photos.length ? `<p class="r-note">מוצגות ${num(photos.length)} מתוך ${num(total)} תמונות וסרטונים</p>` : ''
+      const more = isFull ? '' : '<button type="button" class="r-more">עוד תמונות</button>'
+      box.innerHTML = `<div class="r-photos">${photos.map(photoTile).join('')}</div>${count}${more}`
+      const moreButton = box.querySelector('.r-more')
+      if (!moreButton) return
+      moreButton.onclick = () => {
+        moreButton.disabled = true
+        moreButton.textContent = 'טוען…'
+        ask({ count: photos.length + MORE_PHOTOS })
+      }
+    })
+    ask({ count: options.limit })
+  }
+
+  /** Another drawing takes the box: an answer that is still on its way is not for it. */
+  function leavePart(box) {
+    box.sizeWatcher?.disconnect()
+    box.lastDrawing = null
+    box.removeAttribute('aria-busy')
+  }
+
+  /** Drawings of a list of records, by the kind of records each of them shows. */
+  const PARTS = { map: { draw: map, source: 'events' }, gallery: { draw: gallery, source: 'media' } }
+
   function setColors(box, colors) {
     // Resolved first, so a colour may itself be one of the page's variables.
     const variables = getComputedStyle(document.documentElement)
@@ -336,8 +574,10 @@ function startReportPage(data, knownNumbers, run) {
   function chart(element, wantedKind, id, options = {}) {
     const box = typeof element === 'string' ? document.querySelector(element) : element
     if (!box) throw new Error(`אין בדף אלמנט לתרשים ${wantedKind}`)
-    if (!Object.hasOwn(CHARTS, wantedKind)) throw new Error(`אין תרשים מסוג ${wantedKind}`)
+    const part = Object.hasOwn(PARTS, wantedKind) ? PARTS[wantedKind] : null
+    if (!part && !Object.hasOwn(CHARTS, wantedKind)) throw new Error(`אין תרשים מסוג ${wantedKind}`)
     const query = queryOf(id)
+    leavePart(box)
     if (query.kind === 'missing') {
       box.innerHTML = '<p class="r-none">הנתון הזה כבר לא קיים במערכת</p>'
       return
@@ -345,11 +585,16 @@ function startReportPage(data, knownNumbers, run) {
     // Parts that overlap do not make a circle.
     const isCircle = wantedKind === 'donut' || wantedKind === 'pie'
     const kind = isCircle && query.kind === 'group' && query.overlapping.includes(options.measure ?? 0) ? 'share' : wantedKind
-    if (query.kind === 'total' || (query.kind === 'list' && kind !== 'table')) throw new Error(`השאילתה ${id} לא מתאימה לתרשים ${kind}`)
+    if (part && query.source !== part.source) throw new Error(`לתרשים ${kind} צריך שאילתת רשומות עם rows של ${part.source}, ו-${id} היא לא כזאת`)
+    if (query.kind === 'total' || (query.kind === 'list' && kind !== 'table' && !part)) throw new Error(`השאילתה ${id} לא מתאימה לתרשים ${kind}`)
     box.classList.add('r-chart', `r-${kind}`)
     if (kind === 'pie') box.classList.add('r-donut')
     setColors(box, options.colors ?? [])
     if (options.height) box.style.setProperty('--height', `${parseInt(options.height, 10)}px`)
+    if (part && query.rows.length) {
+      part.draw(box, id, options)
+      return
+    }
     box.innerHTML = query.rows.length ? CHARTS[kind](id, query, options) : NO_ROWS
     box.querySelectorAll('[data-sort]').forEach((heading) => {
       heading.onclick = () => {
@@ -372,6 +617,8 @@ function startReportPage(data, knownNumbers, run) {
     if (link && !link.getAttribute('href').startsWith('#')) event.preventDefault()
     const target = event.target.closest('[data-show]')
     if (target) tell({ show: target.dataset.show })
+    const chosen = event.target.closest('[data-places]')
+    if (chosen) tell({ open: { query: chosen.closest('[data-part]').dataset.query, places: JSON.parse(chosen.dataset.places) } })
   })
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter' && event.key !== ' ') return
@@ -381,7 +628,9 @@ function startReportPage(data, knownNumbers, run) {
   })
   document.addEventListener('submit', (event) => event.preventDefault())
   window.addEventListener('message', ({ source, data: message }) => {
-    if (source !== parent || message?.run !== run || !message.rename) return
+    if (source !== parent || message?.run !== run) return
+    if (message.answer) hearAnswer(message.answer)
+    if (!message.rename) return
     const { from, to } = message.rename
     document.querySelectorAll('h1').forEach((heading) => {
       if (!heading.childElementCount && heading.textContent.trim() === from) heading.textContent = to

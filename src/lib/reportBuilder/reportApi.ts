@@ -97,15 +97,23 @@ export type ReportNumbers = {
 }
 
 const RECORDS_IN_A_CALL = 1000
-/** A list with every one of its rows. The page shows the first MAX_REPORT_ROWS only. */
-export async function readWholeList(query: ResolvedQuery, source: ReportSource): Promise<ListData> {
+/** The first `count` records of a query, or every one of them. */
+export async function readAllRecords(query: ResolvedQuery, source: ReportSource, count = Infinity): Promise<RecordsPage> {
   const records: ReportRecord[] = []
-  let wanted = query.limit ?? Infinity
+  let wanted = Math.min(query.limit ?? Infinity, count)
+  let total = 0
   while (records.length < wanted) {
     const page = await readRecords({ query, source }, records.length, Math.min(RECORDS_IN_A_CALL, wanted - records.length))
     records.push(...page.records)
+    total = Math.min(page.total, query.limit ?? page.total)
     wanted = page.records.length === 0 ? records.length : Math.min(wanted, page.total)
   }
+  return { total, records }
+}
+
+/** A list with every one of its rows. The page shows the first MAX_REPORT_ROWS only. */
+export async function readWholeList(query: ResolvedQuery, source: ReportSource): Promise<ListData> {
+  const { records } = await readAllRecords(query, source)
   return listData(query, source, records, records.length)
 }
 

@@ -12,6 +12,7 @@ import { useToast } from '../../ui/Toast'
 import { ReportShareDialog } from './saved/ReportShareDialog'
 import { SavedReports } from './saved/SavedReports'
 import { ReportChat } from './ReportChat'
+import { ReportPhotoDialog } from './ReportPhotoDialog'
 import { ReportRecordsDialog } from './ReportRecordsDialog'
 import { ReportToolbar } from './ReportToolbar'
 import { useReportBuilder } from './useReportBuilder'
@@ -47,6 +48,11 @@ export function ReportBuilder({ myId, children, onOpenEvent }: ReportBuilderProp
   const isChatOverReport = useMediaQuery(NARROW_WINDOW) && phoneView === 'chat'
   const builder = useReportBuilder({ myId, isReportCovered: isChatOverReport, onProblem, onNotice: showToast })
   const { version, progress, records } = builder
+  const isPhotoOpen = records !== null && 'chosen' in records && records.source === 'media'
+  function openEvent(eventId: string) {
+    builder.closeRecords()
+    onOpenEvent(eventId)
+  }
   const isBusy = progress !== null
   const isFirstReport = isBusy && !version
   // An answer without a new report is only in the chat: a question, or why the request failed.
@@ -182,16 +188,8 @@ export function ReportBuilder({ myId, children, onOpenEvent }: ReportBuilderProp
       >
         <p>אם תתחילו דוח חדש עכשיו, השינויים שלא נשמרו יימחקו.</p>
       </AlertDialog>
-      {records ? (
-        <ReportRecordsDialog
-          request={records}
-          onClose={builder.closeRecords}
-          onOpenEvent={(eventId) => {
-            builder.closeRecords()
-            onOpenEvent(eventId)
-          }}
-        />
-      ) : null}
+      {isPhotoOpen ? <ReportPhotoDialog opened={records} onClose={builder.closeRecords} onOpenEvent={openEvent} /> : null}
+      {records && !isPhotoOpen ? <ReportRecordsDialog request={records} onClose={builder.closeRecords} onOpenEvent={openEvent} /> : null}
     </div>
   )
 }

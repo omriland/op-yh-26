@@ -14,6 +14,7 @@ function fakeElement(dataset: Record<string, string>) {
     classList: { add: () => {} },
     style: { setProperty: () => {} },
     setAttribute: (name: string, value: string) => (attributes[name] = value),
+    removeAttribute: (name: string) => delete attributes[name],
     querySelectorAll: () => [],
   }
 }
