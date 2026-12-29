@@ -478,6 +478,9 @@ td {
   line-height: 1;
   text-align: center;
 }
+.r-chart .r-tools button:hover {
+  background: var(--sunken);
+}
 .r-tools [data-whole] {
   font-size: 14px;
 }

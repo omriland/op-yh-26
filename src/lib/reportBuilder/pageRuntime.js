@@ -377,6 +377,8 @@ function startReportPage(data, knownNumbers, run) {
     <button type="button" data-whole aria-label="כל המפה" hidden>הכול</button></div></div><p class="r-note" role="status">טוען את המפה…</p>`
   const PAN_KEYS = { ArrowRight: [-1, 0], ArrowLeft: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }
   const DRAG_STARTS_AFTER = 5
+  const LOWEST_MAP = 160
+  const HIGHEST_MAP = 1600
   const RESIZED_AFTER_MS = 300
   const RESTS_AFTER_MS = 200
 
@@ -401,7 +403,12 @@ function startReportPage(data, knownNumbers, run) {
     let moved = { x: 0, y: 0, scale: 1 }
     const moveLayer = (x = 0, y = 0) => (layer.style.transform = `translate(${moved.x + x}px,${moved.y + y}px) scale(${moved.scale})`)
     let width = 0
-    const height = () => options.height ? parseInt(options.height, 10) : width < 480 ? 320 : 420
+    let isNarrow = false
+    const height = () => {
+      const wanted = parseInt(options.height, 10)
+      if (wanted > 0) return Math.min(Math.max(wanted, LOWEST_MAP), HIGHEST_MAP)
+      return isNarrow ? 320 : 420
+    }
 
     const ask = asker(box, { kind: 'map', query: id, options }, (answer) => {
       plot.hidden = answer.onMap === 0
@@ -458,9 +465,11 @@ function startReportPage(data, knownNumbers, run) {
     // Also when a hidden tab opens or the window turns: then the box gets its width.
     box.setAttribute('aria-busy', 'true')
     const fitToBox = () => {
-      const now = Math.round(box.clientWidth)
+      const now = Math.round(plot.clientWidth)
       if (!now || Math.abs(now - width) < 3) return
       width = now
+      // Two limits: a higher map may bring a scrollbar, which narrows the map again.
+      isNarrow = width < (isNarrow ? 510 : 470)
       plot.style.aspectRatio = `${width} / ${height()}`
       askWith()
     }
@@ -568,6 +577,7 @@ function startReportPage(data, knownNumbers, run) {
     const part = Object.hasOwn(PARTS, wantedKind) ? PARTS[wantedKind] : null
     if (!part && !Object.hasOwn(CHARTS, wantedKind)) throw new Error(`אין תרשים מסוג ${wantedKind}`)
     const query = queryOf(id)
+    leavePart(box)
     if (query.kind === 'missing') {
       box.innerHTML = '<p class="r-none">הנתון הזה כבר לא קיים במערכת</p>'
       return
@@ -581,7 +591,6 @@ function startReportPage(data, knownNumbers, run) {
     if (kind === 'pie') box.classList.add('r-donut')
     setColors(box, options.colors ?? [])
     if (options.height) box.style.setProperty('--height', `${parseInt(options.height, 10)}px`)
-    leavePart(box)
     if (part && query.rows.length) {
       part.draw(box, id, options)
       return

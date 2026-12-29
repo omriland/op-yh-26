@@ -10,6 +10,8 @@ const SIGNED_FOR_SECONDS = 3600
 const SMALL_PHOTO_SIDE = 560
 const SMALL_PHOTO_QUALITY = 0.78
 const MAX_KEPT_PHOTOS = 300
+/** Shorter than a printed page waits. A picture that hangs is one that did not arrive. */
+const PICTURE_TIMEOUT_MS = 6000
 
 /** Ids travel in the address of the call, which has a longest length. */
 async function readInParts<T>(ids: string[], read: (some: string[]) => Promise<T[]>): Promise<T[]> {
@@ -62,7 +64,7 @@ const readMapImage: PartReaders['readMapImage'] = async ({ lat, lng, zoom }, { w
   const url = buildMapImageUrl({ lat, lng, zoom, width, height })
   if (!url) return null
   try {
-    const answer = await fetch(url)
+    const answer = await fetch(url, { signal: AbortSignal.timeout(PICTURE_TIMEOUT_MS) })
     return answer.ok ? await asDataUrl(await answer.blob()) : null
   } catch {
     return null
@@ -71,7 +73,7 @@ const readMapImage: PartReaders['readMapImage'] = async ({ lat, lng, zoom }, { w
 
 /** The photo as a small picture inside a text, because the sealed page cannot open an address. */
 async function smallPhoto(url: string): Promise<string> {
-  const answer = await fetch(url)
+  const answer = await fetch(url, { signal: AbortSignal.timeout(PICTURE_TIMEOUT_MS) })
   if (!answer.ok) throw new Error(`photo ${answer.status}`)
   const picture = await createImageBitmap(await answer.blob())
   const shrink = Math.min(1, SMALL_PHOTO_SIDE / Math.max(picture.width, picture.height))
