@@ -40,6 +40,12 @@ describe('readPoints', () => {
       row('s3', { origin: 'shift', police_event_id: '3', event_date: '2026-12-04', location_lat: 30, location_lng: 34 }))
     expect(await readPoints(['own', 'twin', 'otherDay', 'none'])).toEqual(new Map([['own', { lat: 32, lng: 35 }], ['twin', { lat: 31, lng: 34 }]]))
   })
+  it('takes the point of the same event as it was written by hand, when the report shows the one of the shift', async () => {
+    rows.splice(0, rows.length,
+      row('hand', { police_event_id: '7', location_lat: 32, location_lng: 35 }),
+      row('shift', { origin: 'shift', police_event_id: '7' }))
+    expect(await readPoints(['shift'])).toEqual(new Map([['shift', { lat: 32, lng: 35 }]]))
+  })
   it('asks for many events in several calls, because their ids travel in the address', async () => {
     rows.splice(0, rows.length, ...Array.from({ length: 400 }, (_, n) => row(`e${n}`, { location_lat: 32, location_lng: 35 })))
     calls.length = 0

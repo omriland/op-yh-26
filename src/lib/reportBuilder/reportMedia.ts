@@ -12,6 +12,8 @@ const SMALL_PHOTO_QUALITY = 0.78
 const MAX_KEPT_PHOTOS = 300
 /** Shorter than a printed page waits. A picture that hangs is one that did not arrive. */
 const PICTURE_TIMEOUT_MS = 6000
+/** Few enough for each to arrive in time on a slow phone line. */
+const PHOTOS_AT_ONCE = 4
 
 /** Ids travel in the address of the call, which has a longest length. */
 async function readInParts<T>(ids: string[], read: (some: string[]) => Promise<T[]>): Promise<T[]> {
@@ -20,22 +22,22 @@ async function readInParts<T>(ids: string[], read: (some: string[]) => Promise<T
   return (await Promise.all(parts.map(read))).flat()
 }
 
-type EventPoint = { id: string; event_date: string; police_event_id: string | null; is_demo: boolean; location_lat: number | null; location_lng: number | null }
-const POINT_COLUMNS = 'id, event_date, police_event_id, is_demo, location_lat, location_lng'
+type EventPoint = { id: string; origin: 'manual' | 'shift'; event_date: string; police_event_id: string | null; is_demo: boolean; location_lat: number | null; location_lng: number | null }
+const POINT_COLUMNS = 'id, origin, event_date, police_event_id, is_demo, location_lat, location_lng'
 const pointOf = ({ location_lat: lat, location_lng: lng }: EventPoint): LatLng | null => (lat === null || lng === null ? null : { lat, lng })
-const numberAndDay = ({ event_date, police_event_id, is_demo }: EventPoint) => `${event_date} ${is_demo} ${police_event_id?.trim()}`
+const writtenIn = (origin: EventPoint['origin'], { event_date, police_event_id, is_demo }: EventPoint) => `${origin} ${event_date} ${is_demo} ${police_event_id?.trim()}`
 
-/** One event may be written twice, by hand and in a shift, and is counted once, as the one by hand. The point may be on the other. */
-async function readShiftPoints(rows: EventPoint[]): Promise<Map<string, LatLng>> {
+/** One event may be written twice, by hand and in a shift, and is counted once. The point may be on the other one. */
+async function readTwinPoints(rows: EventPoint[]): Promise<Map<string, LatLng>> {
   const numbers = [...new Set(rows.flatMap((row) => row.police_event_id?.trim() || []))]
   const twins = await readInParts(numbers, async (some) => {
-    const { data, error } = await supabase.from('events').select(POINT_COLUMNS).eq('origin', 'shift').eq('is_cancelled', false).in('police_event_id', some)
+    const { data, error } = await supabase.from('events').select(POINT_COLUMNS).eq('is_cancelled', false).in('police_event_id', some)
     if (error) throw error
     return data as EventPoint[]
   })
   // The first one in the order of ids wins, as in the counting of the database, so it is set last.
   twins.sort((a, b) => b.id.localeCompare(a.id))
-  return new Map(twins.flatMap((twin) => (pointOf(twin) ? [[numberAndDay(twin), pointOf(twin)!] as const] : [])))
+  return new Map(twins.flatMap((twin) => (pointOf(twin) ? [[writtenIn(twin.origin, twin), pointOf(twin)!] as const] : [])))
 }
 
 export async function readPoints(eventIds: string[]): Promise<Map<string, LatLng>> {
@@ -44,9 +46,9 @@ export async function readPoints(eventIds: string[]): Promise<Map<string, LatLng
     if (error) throw error
     return data as EventPoint[]
   })
-  const shiftPoints = await readShiftPoints(rows.filter((row) => !pointOf(row)))
+  const twinPoints = await readTwinPoints(rows.filter((row) => !pointOf(row)))
   return new Map(rows.flatMap((row) => {
-    const point = pointOf(row) ?? shiftPoints.get(numberAndDay(row))
+    const point = pointOf(row) ?? twinPoints.get(writtenIn(row.origin === 'shift' ? 'manual' : 'shift', row))
     return point ? [[row.id, point] as const] : []
   }))
 }
@@ -113,14 +115,17 @@ async function readPhotos(mediaIds: string[]): Promise<Map<string, string>> {
   if (files.length === 0) return found
   const { data, error } = await supabase.storage.from('event-media').createSignedUrls(files.map((file) => file.storage_path), SIGNED_FOR_SECONDS)
   if (error) throw error
-  await Promise.all(files.map(async ({ id }, place) => {
-    const url = data[place]?.signedUrl
-    // One photo that does not open is an empty tile, and the others are still shown.
-    const image = url ? await smallPhoto(url).catch(() => null) : null
-    if (!image) return
-    keepPhoto(id, image)
-    found.set(id, image)
-  }))
+  const waiting = files.map(({ id }, place) => ({ id, url: data[place]?.signedUrl }))
+  async function openWaiting() {
+    for (let next = waiting.shift(); next; next = waiting.shift()) {
+      // One photo that does not open is an empty tile, and the others are still shown.
+      const image = next.url ? await smallPhoto(next.url).catch(() => null) : null
+      if (!image) continue
+      keepPhoto(next.id, image)
+      found.set(next.id, image)
+    }
+  }
+  await Promise.all(Array.from({ length: PHOTOS_AT_ONCE }, openWaiting))
   return found
 }
 
