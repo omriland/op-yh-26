@@ -119,14 +119,19 @@ export function OverflowMenu({
     }
 
     // A click inside a frame, such as a report, never reaches this document. The window only loses the focus to it.
+    // Read a moment later, because not every browser has named the frame by then.
+    let frameCheck: number | undefined
     const onWindowBlur = () => {
-      if (document.activeElement instanceof HTMLIFrameElement) onOpenChange(false)
+      frameCheck = window.setTimeout(() => {
+        if (document.activeElement instanceof HTMLIFrameElement) onOpenChange(false)
+      })
     }
 
     window.addEventListener('blur', onWindowBlur)
     document.addEventListener('mousedown', onPointerDown)
     document.addEventListener('keydown', onKeyDown)
     return () => {
+      window.clearTimeout(frameCheck)
       window.removeEventListener('blur', onWindowBlur)
       document.removeEventListener('mousedown', onPointerDown)
       document.removeEventListener('keydown', onKeyDown)
