@@ -2,6 +2,8 @@ import { supabase } from '../supabase'
 
 const DOCUMENT_BUCKET = 'documents'
 const DOCUMENT_LINK_SECONDS = 60 * 60
+/** A link this close to its end is replaced, so the viewer has time to fetch the file. */
+const DOCUMENT_LINK_MARGIN_SECONDS = 5 * 60
 const DOCUMENT_SIGNATURE_BUCKET = 'document-signatures'
 export const SIGNATURE_SAVE_FAILED = 'שמירת החתימה נכשלה. נסו שוב.'
 export const TYPED_SIGNATURE_MISSING = 'כתבו את שמכם המלא.'
@@ -34,6 +36,11 @@ export async function createDocumentFileLink(storagePath: string): Promise<strin
     .createSignedUrl(storagePath, DOCUMENT_LINK_SECONDS)
   if (error) console.error('[document signature] file link failed', error.message)
   return data?.signedUrl ?? null
+}
+
+/** Times are in milliseconds, as Date.now() gives them. */
+export function isDocumentFileLinkStale(createdAt: number, now: number): boolean {
+  return now - createdAt >= (DOCUMENT_LINK_SECONDS - DOCUMENT_LINK_MARGIN_SECONDS) * 1000
 }
 
 /** `alreadySigned` means an earlier signature stands and this one was not kept. */

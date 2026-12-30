@@ -16,7 +16,13 @@ const MY_DOCUMENT_STAMPS: Record<'signed' | 'overdue' | 'pending', StampDescript
   pending: { label: 'ממתין לחתימה', tone: 'pending' },
 }
 
-export function MyDocumentsPage({ userId }: { userId: string }) {
+type MyDocumentsPageProps = {
+  userId: string
+  /** A "view as" session cannot sign for the member. */
+  viewOnly: boolean
+}
+
+export function MyDocumentsPage({ userId, viewOnly }: MyDocumentsPageProps) {
   const { documents, failed, reload } = useMyDocuments(userId)
   const [openedId, setOpenedId] = useState<string | null>(null)
   const openedDocument = documents?.find((document) => document.id === openedId)
@@ -37,6 +43,7 @@ export function MyDocumentsPage({ userId }: { userId: string }) {
           item={openedDocument}
           userId={userId}
           signedAt={openedDocument.signed_at}
+          viewOnly={viewOnly}
           onSigned={closeAfterSigning}
           onClose={() => setOpenedId(null)}
         />
@@ -123,7 +130,9 @@ function MyDocumentRow({
   document: MyDocument
   onOpen: (documentId: string) => void
 }) {
-  const { state } = signatureStampDescriptor(document.signed_at, document.due_date, new Date())
+  // An optional item is never late.
+  const deadline = document.is_mandatory ? document.due_date : null
+  const { state } = signatureStampDescriptor(document.signed_at, deadline, new Date())
   const kind = document.kind === 'message' ? 'הודעה' : 'מסמך'
 
   return (

@@ -173,6 +173,46 @@ select pg_temp.throws(
   $$insert into public.documents (name, kind, body_text) values ('x', 'message', E'\u00A0\u200B')$$,
   '23514', 'a message of invisible characters is refused');
 
+-- ---------------------------------------------------------------------------
+-- What blocks a member, and a drawn signature with its uploaded image
+-- ---------------------------------------------------------------------------
+
+insert into public.documents (id, name, kind, storage_path, is_mandatory) values
+  ('dd000000-0000-4000-8000-000000000004', 'חובה לחתימה', 'document',
+   'dd000000-0000-4000-8000-000000000004.pdf', true);
+insert into storage.objects (bucket_id, name) values
+  ('documents', 'dd000000-0000-4000-8000-000000000004.pdf');
+update public.documents set is_published = true where id = 'dd000000-0000-4000-8000-000000000004';
+
+select pg_temp.act_as('d0000000-0000-4000-8000-000000000001', '5e000000-0000-4000-8000-000000000001');
+select pg_temp.ok(
+  array_agg(id) = array['dd000000-0000-4000-8000-000000000004'::uuid],
+  'an unsigned mandatory item blocks the member')
+from public.pending_mandatory_documents();
+select pg_temp.throws(
+  $$insert into public.document_signatures
+      (id, document_id, user_id, signature_kind, signature_storage_path)
+    values ('51000000-0000-4000-8000-000000000001', 'dd000000-0000-4000-8000-000000000004',
+      'd0000000-0000-4000-8000-000000000001', 'drawn',
+      '51000000-0000-4000-8000-000000000001.png')$$,
+  '42501', 'a drawn signature with no uploaded image is refused');
+select pg_temp.throws(
+  $$insert into storage.objects (bucket_id, name, owner_id)
+    values ('document-signatures', '51000000-0000-4000-8000-000000000001.png',
+      'd0000000-0000-4000-8000-000000000003')$$,
+  '42501', 'an image cannot be uploaded in another person''s name');
+insert into storage.objects (bucket_id, name, owner_id) values
+  ('document-signatures', '51000000-0000-4000-8000-000000000001.png',
+   'd0000000-0000-4000-8000-000000000001');
+insert into public.document_signatures
+  (id, document_id, user_id, signature_kind, signature_storage_path)
+values ('51000000-0000-4000-8000-000000000001', 'dd000000-0000-4000-8000-000000000004',
+  'd0000000-0000-4000-8000-000000000001', 'drawn', '51000000-0000-4000-8000-000000000001.png');
+select pg_temp.ok(count(*) = 1, 'a member signs a PDF by drawing')
+from public.document_signatures where document_id = 'dd000000-0000-4000-8000-000000000004';
+select pg_temp.ok(count(*) = 0, 'nothing blocks the member after signing')
+from public.pending_mandatory_documents();
+
 reset role;
 select set_config('request.jwt.claims', '', true);
 delete from public.impersonation_audit;

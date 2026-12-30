@@ -8,6 +8,7 @@ export type PendingDocument = {
   kind: DocumentKind
   storage_path: string | null
   body_text: string | null
+  due_date: string | null
 }
 
 /** A list that could not be loaded never locks the member out. */
@@ -39,7 +40,10 @@ async function fetchPendingMandatoryDocuments(): Promise<PendingDocument[] | nul
  * gets an empty list: it cannot sign for the member, so it must not be held.
  */
 export async function loadPendingDocuments(): Promise<PendingDocument[] | null> {
-  const isViewAs = await fetchIsViewAsSession()
+  const [isViewAs, pending] = await Promise.all([
+    fetchIsViewAsSession(),
+    fetchPendingMandatoryDocuments(),
+  ])
   if (isViewAs === null) return null
-  return isViewAs ? [] : fetchPendingMandatoryDocuments()
+  return isViewAs ? [] : pending
 }

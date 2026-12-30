@@ -1,7 +1,18 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent, type RefObject } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react'
 import { Eraser, ExternalLink } from 'lucide-react'
+import { canvasPoint } from '../../lib/documents/canvasPoint'
 import {
   createDocumentFileLink,
+  isDocumentFileLinkStale,
   saveTypedSignature,
   SIGNATURE_SAVE_FAILED,
   TYPED_SIGNATURE_MAX,
@@ -14,7 +25,7 @@ import {
   revealedSignatureInput,
   type SignatureInput,
 } from '../../lib/documents/signingSteps'
-import { formatDateTime } from '../../lib/format'
+import { formatDate, formatDateTime } from '../../lib/format'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { StampChip } from '../ui/StampChip'
@@ -27,6 +38,14 @@ export type SignableItem = {
   kind: DocumentKind
   storage_path: string | null
   body_text: string | null
+  due_date: string | null
+}
+
+/** The ways out of a dialog that cannot be closed. */
+type BlockingExits = {
+  signOut: () => void
+  /** Offered only after signing this item failed. */
+  postpone: () => void
 }
 
 type SignDocumentDialogProps = {
@@ -34,31 +53,46 @@ type SignDocumentDialogProps = {
   userId: string
   /** When the member already signed: the item opens read-only. */
   signedAt?: string | null
+  /** The item opens with no way to sign it. */
+  viewOnly?: boolean
   onSigned: () => void
   /** Left out when the member may not leave before signing. */
   onClose?: () => void
+  blockingExits?: BlockingExits
 }
 
 /** Keyed by item, so nothing read or written for one item carries over to the next. */
 export function SignDocumentDialog(props: SignDocumentDialogProps) {
   if (props.signedAt) {
-    return <SignedItemDialog key={props.item.id} {...props} signedAt={props.signedAt} />
+    return (
+      <ReadOnlyItemDialog key={props.item.id} {...props}>
+        <p className="signing-signed-line">
+          <StampChip label="נחתם" tone="done" />
+          <span className="t-caption text-muted">{formatDateTime(props.signedAt)}</span>
+        </p>
+      </ReadOnlyItemDialog>
+    )
+  }
+  if (props.viewOnly) {
+    return (
+      <ReadOnlyItemDialog key={props.item.id} {...props}>
+        <p className="t-caption text-muted">בצפייה כמשתמש אחר אי אפשר לחתום.</p>
+      </ReadOnlyItemDialog>
+    )
   }
   return <UnsignedItemDialog key={props.item.id} {...props} />
 }
 
-function SignedItemDialog({
+/** The item's content under a line saying why there is nothing to sign here. */
+function ReadOnlyItemDialog({
   item,
-  signedAt,
   onClose,
-}: SignDocumentDialogProps & { signedAt: string }) {
+  children,
+}: SignDocumentDialogProps & { children: ReactNode }) {
   return (
     <Dialog open title={item.name} onClose={onClose} form>
       <div className="stack-4">
-        <p className="signing-signed-line">
-          <StampChip label="נחתם" tone="done" />
-          <span className="t-caption text-muted">{formatDateTime(signedAt)}</span>
-        </p>
+        {children}
         {item.kind === 'document' ? (
           <DocumentFileLink storagePath={item.storage_path} />
         ) : (
@@ -71,18 +105,26 @@ function SignedItemDialog({
   )
 }
 
-function UnsignedItemDialog({ item, userId, onSigned, onClose }: SignDocumentDialogProps) {
+function UnsignedItemDialog({
+  item,
+  userId,
+  onSigned,
+  onClose,
+  blockingExits,
+}: SignDocumentDialogProps) {
+  const [hasFileFailed, setHasFileFailed] = useState(false)
   const [hasOpenedDocument, setHasOpenedDocument] = useState(false)
   const [hasScrolledToMessageEnd, setHasScrolledToMessageEnd] = useState(false)
   const [typedName, setTypedName] = useState('')
   const [hasInk, setHasInk] = useState(false)
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const { saving, error, save, clearError } = useSignatureSave(onSigned)
+  const { saving, error, hasSaveFailed, save, clearError } = useSignatureSave(onSigned)
   const signatureInput = revealedSignatureInput({
     kind: item.kind,
     hasOpenedDocument,
     hasScrolledToMessageEnd,
   })
+  const reportFileFailure = useCallback(() => setHasFileFailed(true), [])
   const reachMessageEnd = useCallback(() => setHasScrolledToMessageEnd(true), [])
   const target = { documentId: item.id, userId }
 
@@ -98,23 +140,39 @@ function UnsignedItemDialog({ item, userId, onSigned, onClose }: SignDocumentDia
       onClose={onClose}
       form
       footer={
-        signatureInput ? (
-          <Button
-            onClick={confirmSignature}
-            disabled={signatureInput === 'drawn' && !hasInk}
-            loading={saving}
-            loadingLabel="שומר…"
-          >
-            אישור וחתימה
-          </Button>
+        signatureInput || blockingExits ? (
+          <>
+            {signatureInput ? (
+              <Button
+                onClick={confirmSignature}
+                disabled={signatureInput === 'drawn' && !hasInk}
+                loading={saving}
+                loadingLabel="שומר…"
+              >
+                אישור וחתימה
+              </Button>
+            ) : null}
+            {blockingExits ? (
+              <BlockingExitButtons
+                exits={blockingExits}
+                canPostpone={hasSaveFailed || hasFileFailed}
+              />
+            ) : null}
+          </>
         ) : null
       }
     >
       <div className="stack-4">
+        {item.due_date ? (
+          <p className="t-caption text-muted">
+            תאריך אחרון: <span className="mono">{formatDate(item.due_date)}</span>
+          </p>
+        ) : null}
         {item.kind === 'document' ? (
           <DocumentFileLink
             storagePath={item.storage_path}
             onOpen={() => setHasOpenedDocument(true)}
+            onFailed={reportFileFailure}
           />
         ) : (
           <MessageText text={item.body_text ?? ''} onEndReached={reachMessageEnd} />
@@ -146,7 +204,29 @@ function UnsignedItemDialog({ item, userId, onSigned, onClose }: SignDocumentDia
   )
 }
 
+function BlockingExitButtons({
+  exits,
+  canPostpone,
+}: {
+  exits: BlockingExits
+  canPostpone: boolean
+}) {
+  return (
+    <>
+      {canPostpone ? (
+        <Button variant="secondary" onClick={exits.postpone}>
+          המשך בלי לחתום כרגע
+        </Button>
+      ) : null}
+      <Button variant="ghost" onClick={exits.signOut}>
+        התנתקות
+      </Button>
+    </>
+  )
+}
+
 function useSignatureSave(onSigned: () => void) {
+  const [hasSaveFailed, setHasSaveFailed] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const { show } = useToast()
@@ -161,13 +241,14 @@ function useSignatureSave(onSigned: () => void) {
     setSaving(false)
     if (!result.ok) {
       setError(result.error)
+      if (result.error === SIGNATURE_SAVE_FAILED) setHasSaveFailed(true)
       return
     }
     show(result.alreadySigned ? 'כבר קיימת חתימה שלכם' : 'החתימה נשמרה')
     onSigned()
   }
 
-  return { saving, error, save, clearError: () => setError(null) }
+  return { saving, error, hasSaveFailed, save, clearError: () => setError(null) }
 }
 
 async function saveDrawnSignature(
@@ -203,11 +284,26 @@ function SigningHint({
 function DocumentFileLink({
   storagePath,
   onOpen,
+  onFailed,
 }: {
   storagePath: string | null
   onOpen?: () => void
+  onFailed?: () => void
 }) {
   const { link, failed, retry } = useDocumentFileLink(storagePath)
+
+  useEffect(() => {
+    if (failed) onFailed?.()
+  }, [failed, onFailed])
+
+  function openUnlessStale(event: MouseEvent<HTMLAnchorElement>) {
+    if (link && isDocumentFileLinkStale(link.createdAt, Date.now())) {
+      event.preventDefault()
+      retry()
+      return
+    }
+    onOpen?.()
+  }
 
   if (failed) {
     return (
@@ -225,10 +321,10 @@ function DocumentFileLink({
   return (
     <a
       className="btn btn--secondary btn--block"
-      href={link}
+      href={link.url}
       target="_blank"
       rel="noopener noreferrer"
-      onClick={onOpen}
+      onClick={openUnlessStale}
     >
       <ExternalLink size={18} strokeWidth={1.75} aria-hidden="true" />
       פתיחת המסמך
@@ -237,20 +333,22 @@ function DocumentFileLink({
 }
 
 function useDocumentFileLink(storagePath: string | null) {
-  const [link, setLink] = useState<string | null>(null)
+  const [link, setLink] = useState<{ url: string; createdAt: number } | null>(null)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let active = true
     setFailed(false)
+    setLink(null)
+    const createdAt = Date.now()
     const request = storagePath ? createDocumentFileLink(storagePath) : Promise.resolve(null)
     request
       .catch(() => null)
-      .then((created) => {
+      .then((url) => {
         if (!active) return
-        setLink(created)
-        setFailed(!created)
+        setLink(url ? { url, createdAt } : null)
+        setFailed(!url)
       })
     return () => {
       active = false
@@ -282,6 +380,7 @@ function MessageText({ text, onEndReached }: { text: string; onEndReached: () =>
   )
 }
 
+/** Known limit: drawing needs a pointer, so a PDF cannot be signed by keyboard alone. */
 function SignaturePad({
   canvasRef,
   hasInk,
@@ -302,7 +401,7 @@ function SignaturePad({
     if (!context) return
     event.currentTarget.setPointerCapture(event.pointerId)
     drawingRef.current = true
-    const { x, y } = canvasPoint(event)
+    const { x, y } = canvasPoint(event, event.currentTarget)
     context.beginPath()
     context.moveTo(x, y)
   }
@@ -310,7 +409,7 @@ function SignaturePad({
   function extendStroke(event: PointerEvent<HTMLCanvasElement>) {
     const context = event.currentTarget.getContext('2d')
     if (!drawingRef.current || !context) return
-    const { x, y } = canvasPoint(event)
+    const { x, y } = canvasPoint(event, event.currentTarget)
     context.lineTo(x, y)
     context.stroke()
     onInkChange(true)
@@ -363,14 +462,4 @@ function clearSignaturePaper(canvas: HTMLCanvasElement) {
   context.lineWidth = 3
   context.lineCap = 'round'
   context.lineJoin = 'round'
-}
-
-/** The pointer position in the canvas's own pixels, which differ from screen pixels. */
-function canvasPoint(event: PointerEvent<HTMLCanvasElement>) {
-  const canvas = event.currentTarget
-  const box = canvas.getBoundingClientRect()
-  return {
-    x: (event.clientX - box.left - canvas.clientLeft) * (canvas.width / canvas.clientWidth),
-    y: (event.clientY - box.top - canvas.clientTop) * (canvas.height / canvas.clientHeight),
-  }
 }
