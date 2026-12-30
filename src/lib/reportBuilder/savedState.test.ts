@@ -56,9 +56,11 @@ describe('isSaved', () => {
 })
 
 describe('copyTitle', () => {
-  it('says that it is a copy, once, also for a copy of a copy', () => {
-    expect(copyTitle('אירועים')).toBe('עותק של אירועים')
-    expect(copyTitle(copyTitle('אירועים'))).toBe('עותק של אירועים')
+  it('says that it is a copy, and numbers a copy of a copy', () => {
+    const names = [copyTitle('אירועים')]
+    names.push(copyTitle(names[0]))
+    names.push(copyTitle(names[1]))
+    expect(names).toEqual(['עותק של אירועים', 'עותק 2 של אירועים', 'עותק 3 של אירועים'])
   })
   it('adds the words to a name that only has them in its middle', () => {
     expect(copyTitle('דוח על עותק של מפתח')).toBe('עותק של דוח על עותק של מפתח')

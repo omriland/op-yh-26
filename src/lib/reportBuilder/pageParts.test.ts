@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ResolvedQuery } from '../../../supabase/functions/_shared/reportQueries'
+import type { MapCoverage } from './mapNotes'
 import type { ReportRecord } from './pageData'
 import { createPageParts } from './pageParts'
 import type { GalleryAnswer, MapAnswer, PartReaders } from './pageParts'
@@ -11,7 +12,7 @@ const event = (n: number): ReportRecord => ({ id: `e${n}`, event_id: `e${n}`, da
 const photo = (n: number, kind = 'photo'): ReportRecord => ({ id: `m${n}`, event_id: `e${n}`, date: '2026-12-03', type: 'חילוץ', road: '6', kind })
 const many = <T,>(count: number, make: (n: number) => T) => Array.from({ length: count }, (_, n) => make(n))
 
-function setUp(records: ReportRecord[], more: Partial<PartReaders> = {}) {
+function setUp(records: ReportRecord[], more: Partial<PartReaders> = {}, onMapsRead?: (maps: MapCoverage[]) => void) {
   const readers: PartReaders = {
     readRecords: vi.fn(async (_query, _source, count?: number) => ({ total: records.length, records: records.slice(0, count) })),
     readPoints: vi.fn(async (ids: string[]) => new Map(ids.map((id, n) => [id, { lat: 31 + n / 10, lng: 34.8 }]))),
@@ -19,7 +20,7 @@ function setUp(records: ReportRecord[], more: Partial<PartReaders> = {}) {
     readPhotos: vi.fn(async (ids: string[]) => new Map(ids.map((id) => [id, `data:image/jpeg;base64,${id}`]))),
     ...more,
   }
-  return { readers, parts: createPageParts([query('places', 'events'), query('pics', 'media'), query('few', 'media', { limit: 5 }), query('sum', undefined, { measures: ['events'] })], readers) }
+  return { readers, parts: createPageParts([query('places', 'events'), query('pics', 'media'), query('few', 'media', { limit: 5 }), query('south', 'events', { label: 'דרום' }), query('sum', undefined, { measures: ['events'] })], readers, onMapsRead) }
 }
 const MAP = { kind: 'map', query: 'places', chart: 0, width: 600, height: 400 } as const
 const GALLERY = { kind: 'gallery', query: 'pics', chart: 1, count: 12 } as const
@@ -40,8 +41,31 @@ describe('the map', () => {
   })
   it('shows no map at all when no event has a point, and still says how many there are', async () => {
     const { parts, readers } = setUp(many(3, event), { readPoints: async () => new Map() })
-    expect(await parts.answer(MAP)).toMatchObject({ total: 3, onMap: 0, marks: [], image: null })
+    expect(await parts.answer(MAP)).toMatchObject({ total: 3, onMap: 0, marks: [], image: null, note: 'אי אפשר להציג מפה, כי לאף אחד מ-3 האירועים שביקשת אין נ.צ.' })
     expect(readers.readMapImage).not.toHaveBeenCalled()
+  })
+  it('writes on the page how many events are missing and why, and also that the picture did not arrive', async () => {
+    const readPoints = async () => new Map([['e2', { lat: 32, lng: 34.8 }]])
+    expect(await setUp(many(3, event), { readPoints }).parts.answer(MAP)).toMatchObject({ note: 'מציג רק אירוע אחד מתוך 3, כי ל-2 אין נ.צ.' })
+    const { parts } = setUp(many(3, event), { readMapImage: async () => null })
+    expect(await parts.answer(MAP)).toMatchObject({ note: 'כל 3 האירועים על המפה. תמונת המפה לא נטענה, והנקודות במקומה.' })
+  })
+  it('tells the app about every map that was read, in the order of the report, and not again on a zoom', async () => {
+    const told = vi.fn()
+    const readPoints = async () => new Map([['e2', { lat: 32, lng: 34.8 }]])
+    const { parts } = setUp(many(3, event), { readPoints }, told)
+    const south = { label: 'דרום', total: 3, onMap: 1 }
+    const places = { label: 'places', total: 3, onMap: 1 }
+    await parts.answer({ ...MAP, query: 'south' })
+    await parts.answer(MAP)
+    await parts.answer({ ...MAP, change: { zoomBy: 1 } })
+    expect(told.mock.calls).toEqual([[[south]], [[places, south]]])
+  })
+  it('tells the app nothing about a map that could not be read', async () => {
+    const told = vi.fn()
+    const { parts } = setUp(many(3, event), { readPoints: async () => { throw new Error('x') } }, told)
+    await parts.answer(MAP)
+    expect(told).not.toHaveBeenCalled()
   })
   it('draws the points also when the picture of the map does not arrive', async () => {
     const { parts } = setUp(many(3, event), { readMapImage: async () => null })

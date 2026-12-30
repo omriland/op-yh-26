@@ -2,13 +2,13 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'lucide-react'
 import { ReportError } from '../../../../lib/reportBuilder/reportError'
-import { reportLink } from '../../../../lib/reportBuilder/reportLink'
 import { readManagers } from '../../../../lib/reportBuilder/savedReports'
 import type { Manager, Sharing } from '../../../../lib/reportBuilder/savedReports'
 import type { SavedAs } from '../../../../lib/reportBuilder/savedState'
 import { Button } from '../../../ui/Button'
 import { Checkbox } from '../../../ui/Checkbox'
 import { Dialog } from '../../../ui/Dialog'
+import { copyReportLink } from './copyReportLink'
 
 const FAILED = 'רשימת המנהלים לא נטענה. סגרו ונסו שוב.'
 
@@ -45,14 +45,6 @@ export function ReportShareDialog({ myId, savedAs, isSaving, onShare, onNotice, 
     if (!managers || isSaving) return
     onShare({ withAll, managerIds: withAll ? [] : managers.map(({ id }) => id).filter((id) => chosen.includes(id)) })
   }
-  async function copyLink(id: string) {
-    try {
-      await navigator.clipboard.writeText(reportLink(window.location.origin, id))
-      onNotice('הקישור הועתק. הוא נפתח רק אצל מי שהדוח משותף איתו.')
-    } catch {
-      onProblem('הקישור לא הועתק.')
-    }
-  }
 
   return (
     <Dialog open title="שיתוף הדוח" onClose={onClose}>
@@ -81,7 +73,7 @@ export function ReportShareDialog({ myId, savedAs, isSaving, onShare, onNotice, 
                 שמירה ושיתוף
               </Button>
               {savedAs ? (
-                <Button variant="secondary" icon={<Link size={20} strokeWidth={1.75} aria-hidden="true" />} onClick={() => void copyLink(savedAs.id)}>
+                <Button variant="secondary" icon={<Link size={20} strokeWidth={1.75} aria-hidden="true" />} onClick={() => void copyReportLink(savedAs.id, onNotice, onProblem)}>
                   העתקת קישור
                 </Button>
               ) : null}

@@ -7,6 +7,8 @@ import type { ReportSource } from '../../../supabase/functions/_shared/reportCat
 import type { ResolvedQuery } from '../../../supabase/functions/_shared/reportQueries'
 import { formatNumber } from '../format'
 import { fitView, imageSize, marksOn, movedView, MAX_ZOOM, MIN_ZOOM } from './mapView'
+import { mapNote } from './mapNotes'
+import type { MapCoverage } from './mapNotes'
 import type { LatLng, MapChange, MapMark, MapPoint, MapSize, MapView } from './mapView'
 import { recordValue } from './pageData'
 import type { ReportRecord } from './pageData'
@@ -19,6 +21,8 @@ export type MapAnswer = {
   /** All the events of the query, and how many of them have a point. */
   total: number
   onMap: number
+  /** The two numbers in words, with why events are missing. */
+  note: string
   isMoved: boolean
   canZoomIn: boolean
   canZoomOut: boolean
@@ -80,10 +84,14 @@ function rememberOnce<T>() {
   }
 }
 
-export function createPageParts(queries: ResolvedQuery[], readers: PartReaders): PageParts {
+const NO_PICTURE = 'תמונת המפה לא נטענה, והנקודות במקומה.'
+
+/** `onMapsRead` hears about all the maps read so far, each time another one was read. */
+export function createPageParts(queries: ResolvedQuery[], readers: PartReaders, onMapsRead?: (maps: MapCoverage[]) => void): PageParts {
   /** The records already shown, by query, for a click on one of them. */
   const shown = new Map<string, ReportRecord[]>()
   const galleries = new Map<string, FoundRecords>()
+  const coverageOf = new Map<string, MapCoverage>()
   const mapOnce = rememberOnce<{ total: number; records: ReportRecord[]; points: MapPoint[] }>()
   const imageOnce = rememberOnce<string | null>()
   let imageCount = 0
@@ -101,6 +109,8 @@ export function createPageParts(queries: ResolvedQuery[], readers: PartReaders):
       const point = pointOf.get(id)
       return point ? [{ ...point, place }] : []
     })
+    coverageOf.set(query.id, { label: query.label, total, onMap: points.length })
+    onMapsRead?.(queries.flatMap(({ id }) => coverageOf.get(id) ?? []))
     return { total, records, points }
   }
 
@@ -119,7 +129,7 @@ export function createPageParts(queries: ResolvedQuery[], readers: PartReaders):
 
   async function answerMap(query: ResolvedQuery, chart: string, size: MapSize, change: MapChange): Promise<MapAnswer> {
     const { total, records, points } = await mapOnce(query.id, () => readMap(query))
-    const nothing: MapAnswer = { kind: 'map', image: null, marks: [], total, onMap: 0, isMoved: false, canZoomIn: false, canZoomOut: false }
+    const nothing: MapAnswer = { kind: 'map', image: null, marks: [], total, onMap: 0, note: mapNote({ total, onMap: 0 }), isMoved: false, canZoomIn: false, canZoomOut: false }
     if (points.length === 0) return nothing
     if (change.isWhole) views.delete(chart)
     const isChanged = Boolean(change.zoomBy || change.panX || change.panY)
@@ -127,9 +137,12 @@ export function createPageParts(queries: ResolvedQuery[], readers: PartReaders):
     const view = views.get(chart) ?? fitView(points, size)
     const labelOf = (places: number[]) =>
       places.length === 1 ? describeRecord(records[places[0]], ['date', 'type', 'road', 'location']) : `${formatNumber(places.length)} אירועים`
+    const image = await readImage(view, size)
+    const note = mapNote({ total, onMap: points.length })
     return {
       ...nothing,
-      image: await readImage(view, size),
+      image,
+      note: image ? note : `${note} ${NO_PICTURE}`,
       marks: marksOn(points, view, size).map((mark) => ({ ...mark, label: labelOf(mark.places) })),
       onMap: points.length,
       isMoved: views.has(chart),

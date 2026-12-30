@@ -87,29 +87,71 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  border-inline-end: 1px solid var(--stroke-hairline);
 }
 
 .report-chat__rail {
   display: none;
 }
 
-/* Folded, the chat is a narrow strip with one button. What was written in it stays. */
+/* Folded, the chat is a narrow strip with one button. The chat keeps its place and its width, and the
+   report slides over it, so nothing in it moves or wraps again on the way. */
 @media (min-width: 821px) {
+  .report-builder {
+    overflow: hidden;
+    transition: grid-template-columns var(--fold-time) var(--ease-standard);
+    --fold-time: 320ms;
+  }
+
   .report-builder:has(.report-chat[data-folded='true']) {
     grid-template-columns: 60px minmax(0, 1fr);
   }
 
-  .report-chat[data-folded='true'] > :not(.report-chat__rail) {
-    display: none;
+  .report-chat {
+    position: relative;
+    grid-area: 1 / 1 / 2 / -1;
   }
 
-  .report-chat[data-folded='true'] > .report-chat__rail {
+  .report-chat > :not(.report-chat__rail) {
+    width: max(340px, 33.333%);
+    transition:
+      opacity var(--fold-time) var(--ease-standard),
+      visibility 0s;
+  }
+
+  .report-stage {
+    z-index: 1;
+    grid-area: 1 / 2;
+    border-inline-start: 1px solid var(--stroke-hairline);
+  }
+
+  .report-chat__rail {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    z-index: 1;
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
     align-items: center;
+    width: 60px;
     padding-block-start: 6px;
+    visibility: hidden;
+    opacity: 0;
+    transition:
+      opacity var(--duration-base) var(--ease-standard),
+      visibility 0s var(--duration-base);
+  }
+
+  .report-chat[data-folded='true'] > :not(.report-chat__rail) {
+    visibility: hidden;
+    opacity: 0;
+    transition-delay: 0s, var(--fold-time);
+  }
+
+  .report-chat[data-folded='true'] > .report-chat__rail {
+    visibility: visible;
+    opacity: 1;
+    transition-delay: calc(var(--fold-time) / 2), 0s;
   }
 }
 
@@ -189,6 +231,21 @@
   white-space: pre-wrap;
 }
 
+.report-chat__map-note {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--status-partial-tint);
+  color: var(--status-partial-on-tint);
+}
+
+.report-chat__map-note svg {
+  flex: none;
+  margin-block-start: 3px;
+}
+
 .report-version {
   display: flex;
   gap: var(--space-3);
@@ -202,8 +259,15 @@
   text-align: start;
 }
 
-.report-version svg {
+.report-version__tile {
+  display: grid;
   flex: none;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 1px solid var(--stroke-hairline);
+  border-radius: var(--radius-sm);
+  background: var(--surface-page);
 }
 
 .report-version span span {
@@ -336,70 +400,147 @@
 
 .report-toolbar {
   flex: none;
-  padding: var(--space-3) var(--space-6);
+  padding: 6px var(--space-6) var(--space-2);
   border-block-end: 1px solid var(--stroke-hairline);
   background: var(--surface-raised);
 }
 
-.report-toolbar__row {
+.report-toolbar__row,
+.report-toolbar__start,
+.report-toolbar__end {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: var(--space-1);
   align-items: center;
 }
 
-.report-toolbar__title {
-  flex: 1 1 180px;
-  min-width: 0;
+.report-toolbar__row {
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
   min-height: 44px;
+}
+
+.report-toolbar__start {
+  flex: 1 1 240px;
+  min-width: 0;
   margin-inline-start: calc(-1 * var(--space-2));
+}
+
+.report-toolbar__end {
+  flex: none;
+  gap: var(--space-2);
+}
+
+.report-toolbar__name {
+  display: flex;
+  min-width: 0;
+}
+
+.report-toolbar__name:has(.report-toolbar__title) {
+  flex: 1;
+}
+
+.report-toolbar__name .overflow-menu {
+  min-width: 0;
+}
+
+.report-toolbar__title {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
   padding-inline: var(--space-2);
-  border: 1px solid transparent;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  outline: 0;
+  background: none;
+  color: var(--text-primary);
+}
+
+/* A word that opens a menu, as the name and the version of an artifact are. */
+.report-menu {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  min-width: 0;
+  min-height: 40px;
+  padding-inline: var(--space-2);
+  border: 0;
   border-radius: var(--radius-sm);
   background: none;
   color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.report-menu--quiet {
+  color: var(--text-secondary);
+  font: 400 14px/20px var(--font-ui);
+}
+
+.report-menu__text {
+  overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.report-toolbar__title:focus:not(:read-only) {
-  border-color: var(--accent);
-  outline: 0;
+.report-menu svg {
+  flex: none;
+  color: var(--text-muted);
 }
 
-.report-toolbar__tags {
+.report-menu[aria-expanded='true'],
+.report-toolbar__download[aria-expanded='true'] {
+  background: var(--accent-subtle);
+}
+
+.report-toolbar__end .btn:not(.btn--icon) {
+  min-width: 0;
+  padding-inline: var(--space-3);
+}
+
+/* Quiet, as the actions of an artifact are. Only saving is filled. */
+.report-toolbar__end .btn--ghost {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.report-toolbar__download svg:last-child {
+  width: 16px;
+  height: 16px;
+}
+
+.report-toolbar__facts {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
-  margin: var(--space-2) 0 0;
+  gap: var(--space-1) var(--space-2);
+  align-items: center;
+  margin: 0;
   padding: 0;
+  color: var(--text-secondary);
+  font: 400 13px/18px var(--font-ui);
   list-style: none;
+}
+
+.report-toolbar__facts li:not(.report-tag) + li:not(.report-tag)::before {
+  content: '·';
+  margin-inline-end: var(--space-2);
 }
 
 .report-tag {
   display: inline-flex;
   align-items: center;
-  min-height: 32px;
-  padding-inline: var(--space-3);
+  min-height: 28px;
+  padding-inline-start: var(--space-2);
+  border: 1px solid var(--stroke-hairline);
   border-radius: var(--radius-sm);
-  background: var(--accent-subtle);
-  color: var(--accent-hover);
-  font: 400 14px/20px var(--font-ui);
-}
-
-.report-tag--kind {
-  background: var(--navy-page);
-  color: var(--paper-0);
+  color: var(--text-primary);
 }
 
 .report-tag button {
   display: grid;
-  width: 32px;
-  height: 32px;
-  margin-inline-end: calc(-1 * var(--space-3));
+  width: 28px;
+  height: 28px;
   place-items: center;
   border: 0;
   background: none;
-  color: inherit;
+  color: var(--text-secondary);
 }
 
 .report-stage__body {
@@ -418,6 +559,61 @@
   opacity: 0.55;
 }
 
+/* A soft light that passes over the report while it changes. Late, so that a quick change does not flash. */
+.report-stage__working {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+  animation: report-appear var(--duration-slow) var(--ease-standard) 200ms backwards;
+}
+
+.report-stage__working::before {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 60%;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent) 16%, transparent), transparent);
+  content: '';
+  animation: report-sweep 1.8s ease-in-out infinite;
+}
+
+.report-stage__working p {
+  position: absolute;
+  inset-block-start: var(--space-4);
+  inset-inline: 0;
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  width: fit-content;
+  max-width: calc(100% - var(--space-8));
+  margin: 0 auto;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--stroke-hairline);
+  border-radius: 999px;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-popover);
+  color: var(--text-secondary);
+}
+
+@keyframes report-appear {
+  from {
+    opacity: 0;
+  }
+}
+
+/* From the right, the way the page is read. */
+@keyframes report-sweep {
+  from {
+    transform: translateX(170%);
+  }
+
+  to {
+    transform: translateX(-100%);
+  }
+}
+
 /* A page is drawn at its real size but out of sight until it is known to work. */
 .report-page {
   position: absolute;
@@ -432,6 +628,7 @@
 .report-page--shown {
   z-index: 0;
   opacity: 1;
+  animation: report-appear var(--duration-slow) var(--ease-standard);
 }
 
 .report-stage__home,
@@ -666,6 +863,7 @@
   .report-chat__hello li button:hover,
   .saved-report__open:hover,
   .report-version:hover,
+  .report-menu:hover,
   .report-records tbody tr:hover {
     background: var(--accent-subtle);
   }
@@ -738,19 +936,36 @@
     padding-inline: var(--space-4);
   }
 
-  .report-toolbar__title {
-    flex-basis: calc(100% - 60px);
+  .report-toolbar__start {
+    flex-basis: 100%;
+    justify-content: space-between;
   }
 
-  /* Four buttons in one row, by their names. */
-  .report-toolbar__row > .btn:not(.btn--icon) {
+  .report-toolbar__end {
+    flex: 1;
+  }
+
+  .report-toolbar__end > .btn:not(.btn--icon),
+  .report-toolbar__end > .overflow-menu {
     flex: 1 1 auto;
-    min-width: 0;
-    padding-inline: var(--space-2);
   }
 
-  .report-toolbar__row > .btn:not(.btn--icon) svg {
+  .report-toolbar__download {
+    width: 100%;
+  }
+
+  /* By their names, so that all of them stand in one row. */
+  .report-toolbar__end .btn:not(.btn--icon) svg:first-child {
     display: none;
+  }
+
+  .report-toolbar__facts {
+    padding-block-start: var(--space-2);
+  }
+
+  .report-menu,
+  .report-toolbar__title {
+    min-height: 44px;
   }
 
   .report-tag,
@@ -781,7 +996,17 @@
 
 @media (prefers-reduced-motion: reduce) {
   .report-working i,
-  .report-stage__skeleton i {
+  .report-stage__skeleton i,
+  .report-stage__working::before {
     animation: none;
+  }
+
+  /* What the keyboard goes to must be visible at once. */
+  .report-chat * {
+    transition: none !important;
+  }
+
+  .report-stage__working::before {
+    display: none;
   }
 }
