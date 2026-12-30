@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { documentInsertRow, overdueCount, signedCount } from './documentsDashboard'
+import {
+  documentInsertRow,
+  overdueCount,
+  requestTotals,
+  signedCount,
+  signingRequestErrors,
+  type RequestSummary,
+  type SigningRequestDraft,
+} from './documentsDashboard'
 
 const DUE_DATE = '2026-12-15'
 const NOW = new Date('2026-12-20T12:00:00+02:00')
@@ -103,5 +111,76 @@ describe('documentInsertRow', () => {
     const row = documentInsertRow({ ...FILLED_FORM, kind: 'message', dueDate: '' })
 
     expect(row?.due_date).toBeNull()
+  })
+})
+
+describe('signingRequestErrors', () => {
+  // Late evening in UTC, already 20 December in Israel.
+  const JUST_AFTER_MIDNIGHT = new Date('2026-12-19T22:30:00Z')
+
+  const VALID_MESSAGE: SigningRequestDraft = {
+    name: 'נוהל בטיחות',
+    kind: 'message',
+    bodyText: 'קראתי ואני מאשר',
+    isMandatory: true,
+    dueDate: '',
+    audienceKind: 'everyone',
+    file: null,
+    chosenUserIds: [],
+  }
+
+  const errorsFor = (change: Partial<SigningRequestDraft>) =>
+    signingRequestErrors({ ...VALID_MESSAGE, ...change }, JUST_AFTER_MIDNIGHT)
+
+  it('accepts a complete request with no due date', () => {
+    expect(errorsFor({})).toEqual({})
+  })
+
+  it.each(['', '   '])('rejects the name %j', (name) => {
+    expect(Object.keys(errorsFor({ name }))).toEqual(['name'])
+  })
+
+  it('rejects a request with no kind', () => {
+    expect(Object.keys(errorsFor({ kind: null }))).toEqual(['kind'])
+  })
+
+  it('rejects a message with no text', () => {
+    expect(Object.keys(errorsFor({ bodyText: '  ' }))).toEqual(['bodyText'])
+  })
+
+  it('rejects a document with no file', () => {
+    expect(Object.keys(errorsFor({ kind: 'document' }))).toEqual(['file'])
+  })
+
+  it('rejects a due date that has passed in Israel, though UTC is still on that day', () => {
+    expect(Object.keys(errorsFor({ dueDate: '2026-12-19' }))).toEqual(['dueDate'])
+  })
+
+  it.each(['2026-12-20', '2026-12-21'])('accepts the due date %s', (dueDate) => {
+    expect(errorsFor({ dueDate })).toEqual({})
+  })
+})
+
+describe('requestTotals', () => {
+  const PUBLISHED: RequestSummary = {
+    document_id: 'published',
+    name: 'נוהל בטיחות',
+    kind: 'message',
+    is_mandatory: true,
+    is_published: true,
+    due_date: DUE_DATE,
+    audience_size: 10,
+    signed_count: 4,
+    overdue_count: 6,
+  }
+  const DRAFT: RequestSummary = { ...PUBLISHED, document_id: 'draft', is_published: false }
+
+  it('leaves a draft out of every tile', () => {
+    expect(requestTotals([PUBLISHED, DRAFT])).toEqual({
+      requests: 1,
+      signed: 4,
+      unsigned: 6,
+      overdue: 6,
+    })
   })
 })

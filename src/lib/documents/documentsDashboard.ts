@@ -105,7 +105,7 @@ export type SigningRequestDraft = SigningRequestForm & {
 }
 
 export type SigningRequestErrors = Partial<
-  Record<'name' | 'kind' | 'bodyText' | 'file' | 'audience', string>
+  Record<'name' | 'kind' | 'bodyText' | 'file' | 'dueDate' | 'audience', string>
 >
 
 /** Some systems report no type at all for a picked PDF; then the name decides. */
@@ -121,7 +121,10 @@ function documentFileError(file: File | null): string | undefined {
   return undefined
 }
 
-export function signingRequestErrors(draft: SigningRequestDraft): SigningRequestErrors {
+export function signingRequestErrors(
+  draft: SigningRequestDraft,
+  now = new Date(),
+): SigningRequestErrors {
   const errors: SigningRequestErrors = {}
   if (!hasVisibleText(draft.name)) errors.name = 'כתבו שם לבקשה.'
   if (!draft.kind) errors.kind = 'בחרו מסמך או הודעה.'
@@ -130,6 +133,10 @@ export function signingRequestErrors(draft: SigningRequestDraft): SigningRequest
   }
   const fileError = draft.kind === 'document' ? documentFileError(draft.file) : undefined
   if (fileError) errors.file = fileError
+  // The due date is optional. One that is set must be today or later in Israel.
+  if (draft.dueDate && isOverdue(draft.dueDate, now)) {
+    errors.dueDate = 'התאריך האחרון לחתימה כבר עבר. בחרו את היום או תאריך מאוחר יותר.'
+  }
   if (draft.audienceKind === 'chosen' && draft.chosenUserIds.length === 0) {
     errors.audience = 'בחרו לפחות אדם אחד.'
   }
@@ -146,6 +153,7 @@ export function errorsAfterDraftChange(
   if ('kind' in change) delete remaining.kind
   if ('bodyText' in change) delete remaining.bodyText
   if ('file' in change) delete remaining.file
+  if ('dueDate' in change) delete remaining.dueDate
   if ('audienceKind' in change || 'chosenUserIds' in change) delete remaining.audience
   return remaining
 }

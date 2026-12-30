@@ -10,6 +10,7 @@ import { TextAreaField } from '../components/ui/TextAreaField'
 import { TextField } from '../components/ui/TextField'
 import { Toggle } from '../components/ui/Toggle'
 import { useToast } from '../components/ui/Toast'
+import { israelToday } from '../lib/availability'
 import { fetchAssignableUsers, type AssignableUser } from '../lib/eventForm'
 import { formatDate, formatDateTime, formatNumber, monoClass } from '../lib/format'
 import {
@@ -64,7 +65,7 @@ export function AdminDocumentsPage() {
       </div>
       <SigningRequestsOverview summary={summary} onOpen={setOpenedId} />
       <h2 className="t-section">בקשה חדשה</h2>
-      <SigningRequestCreateForm onPublished={summary.reload} />
+      <SigningRequestCreateForm onRequestsChanged={summary.reload} />
     </div>
   )
 }
@@ -353,11 +354,12 @@ function SigningSignerList({
   )
 }
 
-function SigningRequestCreateForm({ onPublished }: { onPublished: () => void }) {
+function SigningRequestCreateForm({ onRequestsChanged }: { onRequestsChanged: () => void }) {
   const { show } = useToast()
   const [draft, setDraft] = useState(EMPTY_SIGNING_REQUEST)
   const [errors, setErrors] = useState<SigningRequestErrors>({})
   const [saving, setSaving] = useState(false)
+  const [dueDateInvalid, setDueDateInvalid] = useState(false)
 
   function changeDraft(change: Partial<SigningRequestDraft>) {
     setDraft((current) => ({ ...current, ...change }))
@@ -365,6 +367,7 @@ function SigningRequestCreateForm({ onPublished }: { onPublished: () => void }) 
   }
 
   async function submitSigningRequest() {
+    if (dueDateInvalid) return
     const nextErrors = signingRequestErrors(draft)
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length > 0) return
@@ -377,11 +380,13 @@ function SigningRequestCreateForm({ onPublished }: { onPublished: () => void }) 
       .finally(() => setSaving(false))
     if (!result.ok) {
       show(result.error, 'alert')
+      // It may have gone live anyway; showing it prevents a duplicate on retry.
+      onRequestsChanged()
       return
     }
     setDraft(EMPTY_SIGNING_REQUEST)
     show('הבקשה פורסמה', 'done')
-    onPublished()
+    onRequestsChanged()
   }
 
   return (
@@ -405,6 +410,10 @@ function SigningRequestCreateForm({ onPublished }: { onPublished: () => void }) 
         label="תאריך אחרון לחתימה"
         value={draft.dueDate}
         onChange={(dueDate) => changeDraft({ dueDate })}
+        min={israelToday()}
+        error={errors.dueDate}
+        invalidMessage="תאריך לא תקין"
+        onValidityChange={setDueDateInvalid}
       />
       <SigningAudienceFields draft={draft} error={errors.audience} onChange={changeDraft} />
       <p className="t-caption text-muted">
@@ -413,6 +422,7 @@ function SigningRequestCreateForm({ onPublished }: { onPublished: () => void }) 
       <Button
         loading={saving}
         loadingLabel="מפרסם…"
+        disabled={dueDateInvalid}
         onClick={() => void submitSigningRequest()}
       >
         פרסום הבקשה
