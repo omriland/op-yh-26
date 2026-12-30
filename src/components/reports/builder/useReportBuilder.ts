@@ -114,8 +114,6 @@ export function useReportBuilder({ myId, isReportCovered, onProblem, onNotice }:
   const [mapsOf, setMapsOf] = useState<ReadonlyMap<PageParts, MapCoverage[]>>(new Map())
   const shownPage = useRef<OpenedPage | null>(null)
   const work = useRef<AbortController | null>(null)
-  /** Changes when another report takes the screen. */
-  const conversation = useRef(0)
   const { savedAs, setSavedAs, belongTo, isSaving, store } = useSavedAs(onProblem)
 
   useEffect(
@@ -343,14 +341,18 @@ export function useReportBuilder({ myId, isReportCovered, onProblem, onNotice }:
     return version ? store(version.report, savedAs, sharing) : false
   }
 
-  /** The manager's own copy of a report, saved at once. Until it is saved, the report on the screen stays the original. */
+  /** The manager's own copy of a report, saved at once. Until it is saved, the report on the screen stays the original, and nothing else changes it. */
   async function copy(): Promise<boolean> {
-    if (!version) return false
+    if (!version || work.current) return false
+    const turn = new AbortController()
+    work.current = turn
+    setIsSwitching(true)
     const title = copyTitle(version.report.data.title)
-    const startedAt = conversation.current
-    if (!(await store(retitled(version.report, title), null))) return false
-    if (conversation.current === startedAt) rename(title)
-    return true
+    const isStored = await store(retitled(version.report, title), null)
+    if (isStored && !turn.signal.aborted) rename(title)
+    if (work.current === turn) work.current = null
+    setIsSwitching(false)
+    return isStored
   }
 
   // A link to a report opens it once. Read before the address starts to follow the report on screen.
@@ -365,7 +367,6 @@ export function useReportBuilder({ myId, isReportCovered, onProblem, onNotice }:
   useEffect(() => showInAddress(savedId), [savedId])
 
   function startOver() {
-    conversation.current += 1
     belongTo(null)
     work.current?.abort()
     work.current = null

@@ -6,7 +6,8 @@ import type { OverflowMenuItem } from '../../ui/OverflowMenu'
 
 const MAX_TITLE_CHARS = 70
 
-type TitleFieldProps = { title: string; onDone: (title: string) => void }
+/** `byKey`: Enter or Escape ended the writing, and not a click elsewhere. */
+type TitleFieldProps = { title: string; onDone: (title: string, byKey: boolean) => void }
 /** Written on Enter or on leaving the field, and Escape leaves the name as it was. */
 function TitleField({ title, onDone }: TitleFieldProps) {
   const [written, setWritten] = useState(title)
@@ -18,18 +19,18 @@ function TitleField({ title, onDone }: TitleFieldProps) {
     fieldRef.current?.select()
   }, [])
 
-  function finish(chosen: string) {
+  function finish(chosen: string, byKey: boolean) {
     if (isDone.current) return
     isDone.current = true
-    onDone(chosen)
+    onDone(chosen, byKey)
   }
   function onKey(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === 'Enter') {
       // The keyboard goes back to the name, and the same press would open its menu.
       event.preventDefault()
-      finish(written)
+      finish(written, true)
     }
-    if (event.key === 'Escape') finish(title)
+    if (event.key === 'Escape') finish(title, true)
   }
   return (
     <input
@@ -39,7 +40,7 @@ function TitleField({ title, onDone }: TitleFieldProps) {
       maxLength={MAX_TITLE_CHARS}
       value={written}
       onChange={(event) => setWritten(event.target.value)}
-      onBlur={() => finish(written)}
+      onBlur={() => finish(written, false)}
       onKeyDown={onKey}
     />
   )
@@ -60,15 +61,16 @@ export function TitleMenu({ title, isSomeoneElses, isSaved, isBusy, onRename, on
   const [isOpen, setIsOpen] = useState(false)
   const [isRenaming, setIsRenaming] = useState(false)
   const placeRef = useRef<HTMLDivElement>(null)
-  const wasRenaming = useRef(false)
+  const isKeyboardOwed = useRef(false)
 
-  // The field that had the keyboard is gone, so it goes back to the name, unless the manager already went elsewhere.
+  // The field that had the keyboard is gone, so it goes back to the name.
   useEffect(() => {
-    if (wasRenaming.current && !isRenaming && document.activeElement === document.body) placeRef.current?.querySelector('button')?.focus()
-    wasRenaming.current = isRenaming
+    if (isKeyboardOwed.current) placeRef.current?.querySelector('button')?.focus()
+    isKeyboardOwed.current = false
   }, [isRenaming])
 
-  function finishRenaming(written: string) {
+  function finishRenaming(written: string, byKey: boolean) {
+    isKeyboardOwed.current = byKey
     setIsRenaming(false)
     const next = written.trim()
     if (next && next !== title && !isBusy) onRename(next)
