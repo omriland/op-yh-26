@@ -283,6 +283,8 @@ function startReportPage(data, knownNumbers, run) {
     return sortable(first).localeCompare(sortable(second), 'he')
   }
 
+  /** In letters: a full name, or a date and an hour, stays in one line. */
+  const ONE_LINE_CELL = 24
   function table(id, query, options) {
     const isList = query.kind === 'list'
     const headings = isList ? query.names : [query.by, ...(query.series.length ? query.series : query.names)]
@@ -299,16 +301,17 @@ function startReportPage(data, knownNumbers, run) {
       rows.sort((a, b) => compare(a, b) * (sort.isUp ? 1 : -1))
     }
     const shown = sort ? rows.slice(0, options.limit ?? TABLE_ROWS) : limited(rows, options.limit ?? TABLE_ROWS)
-    const isNumeric = headings.map((_, place) => rows.length > 0 && rows.every((row) => typeof row.cells[place] === 'number'))
-    const numberClass = (place) => (isNumeric[place] ? 'class="n"' : '')
     const cell = (row, value, place) => {
-      if (isList || place === 0) return `<td ${numberClass(place)}>${typeof value === 'number' ? num(value) : esc(value || '—')}</td>`
+      if (isList || place === 0) {
+        const text = typeof value === 'number' ? num(value) : String(value || '—')
+        return `<td ${text.length > ONE_LINE_CELL ? 'class="r-long"' : ''}>${esc(text)}</td>`
+      }
       const spoken = `${row.cells[0]}, ${headings[place]}: ${num(value)}`
-      return `<td class="n">${button(`${id}.${row.place}.${place - 1}`, spoken, num(value))}</td>`
+      return `<td>${button(`${id}.${row.place}.${place - 1}`, spoken, num(value))}</td>`
     }
     const arrow = (place) => (sort?.column === place ? (sort.isUp ? ' ↑' : ' ↓') : '')
     const heads = headings.map(
-      (heading, place) => `<th ${numberClass(place)}><button type="button" data-sort="${place}">${esc(heading)}${arrow(place)}</button></th>`,
+      (heading, place) => `<th><button type="button" data-sort="${place}">${esc(heading)}${arrow(place)}</button></th>`,
     )
     const lines = shown.map((row) => `<tr>${row.cells.map((value, place) => cell(row, value, place)).join('')}</tr>`)
     const note = query.total > shown.length ? `<p class="r-note">מוצגות ${num(shown.length)} שורות מתוך ${num(query.total)}</p>` : ''

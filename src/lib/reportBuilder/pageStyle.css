@@ -118,10 +118,12 @@ button {
   font-size: 13px;
   line-height: 18px;
 }
+/* The same table as in the list that opens from a number or a map (ReportBuilder.css, .report-records). */
 table {
   width: 100%;
   border-collapse: collapse;
   font-size: 15px;
+  line-height: 20px;
 }
 th {
   font-size: 13px;
@@ -130,17 +132,25 @@ th {
   background: var(--sunken);
   text-align: start;
   height: 36px;
-  padding-inline: 10px;
+  padding-inline: 12px;
   white-space: nowrap;
 }
 td {
   border-block-start: 1px solid var(--hair);
-  height: 42px;
-  padding-inline: 10px;
+  height: 44px;
+  padding: 4px 12px;
   white-space: nowrap;
 }
-.n,.n button {
-  text-align: end;
+@media (hover: hover) {
+  /* On white this is --subtle. It is see-through, and weaker than any style of the page, so a report with another look stays readable. */
+  :where(tbody tr:hover) {
+    background: rgb(30 117 205 / 8%);
+  }
+}
+/* A name, a date or a number stays in one line. Only long words go down to another. */
+td:where(.r-long) {
+  min-width: 200px;
+  white-space: normal;
 }
 .r-scroll {
   overflow-x: auto;
@@ -150,6 +160,7 @@ td {
   text-underline-offset: 4px;
 }
 .r-table td button {
+  text-align: inherit;
   min-width: 32px;
   min-height: 32px;
 }
@@ -548,6 +559,7 @@ td {
   }
   /* Headings and names go down a line, so a usual table fits without scrolling sideways. */
   th,td {
+    min-width: 0;
     white-space: normal;
     padding-inline: 6px;
   }
