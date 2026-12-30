@@ -122,7 +122,6 @@ button {
 table {
   width: 100%;
   border-collapse: collapse;
-  background: var(--card);
   font-size: 15px;
   line-height: 20px;
 }
@@ -141,15 +140,17 @@ td {
   height: 44px;
   padding: 4px 12px;
   text-align: start;
+  white-space: nowrap;
 }
 @media (hover: hover) {
-  tbody tr:hover {
-    background: var(--subtle);
+  /* Made of the page's own accent, and weaker than any style of the page, so a report with another look stays readable. */
+  :where(tbody tr:hover) {
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
   }
 }
 /* A name, a date or a number stays in one line. Only long words go down to another. */
-.r-short {
-  white-space: nowrap;
+.r-long {
+  white-space: normal;
 }
 .r-scroll {
   overflow-x: auto;
@@ -559,9 +560,6 @@ td {
   th,td {
     white-space: normal;
     padding-inline: 6px;
-  }
-  .r-short {
-    white-space: normal;
   }
   th {
     padding-block: 6px;

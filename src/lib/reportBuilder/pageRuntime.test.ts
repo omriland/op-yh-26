@@ -99,12 +99,12 @@ describe('a table on the page', () => {
     drawPage([box])
     const cells = [...box.innerHTML.matchAll(/<td ?(.*?)>(.*?)<\/td>/g)].map(([, how, text]) => [text, how])
     expect(cells).toEqual([
-      ['1,041', 'class="r-short"'],
-      ['תאונה', 'class="r-short"'],
-      ['כביש 6 צפון, אחרי מחלף &lt;קסם&gt; לכיוון ירושלים', ''],
-      ['987', 'class="r-short"'],
-      ['—', 'class="r-short"'],
-      ['כביש 2', 'class="r-short"'],
+      ['1,041', ''],
+      ['תאונה', ''],
+      ['כביש 6 צפון, אחרי מחלף &lt;קסם&gt; לכיוון ירושלים', 'class="r-long"'],
+      ['987', ''],
+      ['—', ''],
+      ['כביש 2', ''],
     ])
   })
 })

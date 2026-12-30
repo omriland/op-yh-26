@@ -284,7 +284,7 @@ function startReportPage(data, knownNumbers, run) {
   }
 
   /** In letters: a full name, or a date and an hour, stays in one line. */
-  const SHORT_CELL = 24
+  const ONE_LINE_CELL = 24
   function table(id, query, options) {
     const isList = query.kind === 'list'
     const headings = isList ? query.names : [query.by, ...(query.series.length ? query.series : query.names)]
@@ -304,10 +304,10 @@ function startReportPage(data, knownNumbers, run) {
     const cell = (row, value, place) => {
       if (isList || place === 0) {
         const text = typeof value === 'number' ? num(value) : String(value || '—')
-        return `<td ${text.length <= SHORT_CELL ? 'class="r-short"' : ''}>${esc(text)}</td>`
+        return `<td ${text.length > ONE_LINE_CELL ? 'class="r-long"' : ''}>${esc(text)}</td>`
       }
       const spoken = `${row.cells[0]}, ${headings[place]}: ${num(value)}`
-      return `<td class="r-short">${button(`${id}.${row.place}.${place - 1}`, spoken, num(value))}</td>`
+      return `<td>${button(`${id}.${row.place}.${place - 1}`, spoken, num(value))}</td>`
     }
     const arrow = (place) => (sort?.column === place ? (sort.isUp ? ' ↑' : ' ↓') : '')
     const heads = headings.map(
