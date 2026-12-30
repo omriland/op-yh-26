@@ -143,9 +143,9 @@ td {
   white-space: nowrap;
 }
 @media (hover: hover) {
-  /* Made of the page's own accent, and weaker than any style of the page, so a report with another look stays readable. */
+  /* On white this is --subtle. It is see-through, and weaker than any style of the page, so a report with another look stays readable. */
   :where(tbody tr:hover) {
-    background: color-mix(in srgb, var(--accent) 8%, transparent);
+    background: rgb(30 117 205 / 8%);
   }
 }
 /* A name, a date or a number stays in one line. Only long words go down to another. */
