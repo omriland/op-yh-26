@@ -12,8 +12,11 @@ export function signatureStoragePath(signatureId: string): string {
   return `${signatureId}.png`
 }
 
+/** Spaces and zero-width characters, the same ones the database treats as blank. */
+const INVISIBLE_CHARACTERS = /\s|\u180E|\u200B|\u200C|\u200D|\u2060/g
+
 export function isValidTypedSignature(typedName: string): boolean {
-  return typedName.trim().length > 0
+  return typedName.replace(INVISIBLE_CHARACTERS, '').length > 0
 }
 
 /** `alreadySigned` means an earlier signature stands and this drawing was not kept. */

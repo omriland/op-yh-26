@@ -50,15 +50,17 @@ create function pg_temp.act_as(p_user uuid, p_session uuid) returns void languag
 $$;
 
 -- ---------------------------------------------------------------------------
--- Fixtures, written as postgres: M member · A admin
+-- Fixtures, written as postgres: M member · A admin · N member not chosen
 -- ---------------------------------------------------------------------------
 
 insert into auth.users (id, email, raw_user_meta_data) values
   ('d0000000-0000-4000-8000-000000000001', 'm@sign.local', '{"full_name":"מתנדב חותם","callsign":"S-M"}'),
-  ('d0000000-0000-4000-8000-000000000002', 'a@sign.local', '{"full_name":"מנהל","callsign":"S-A"}');
+  ('d0000000-0000-4000-8000-000000000002', 'a@sign.local', '{"full_name":"מנהל","callsign":"S-A"}'),
+  ('d0000000-0000-4000-8000-000000000003', 'n@sign.local', '{"full_name":"לא נבחר","callsign":"S-N"}');
 insert into public.user_roles (user_id, role) values
   ('d0000000-0000-4000-8000-000000000001', 'responder'),
-  ('d0000000-0000-4000-8000-000000000002', 'admin');
+  ('d0000000-0000-4000-8000-000000000002', 'admin'),
+  ('d0000000-0000-4000-8000-000000000003', 'responder');
 insert into public.impersonation_audit (actor_user_id, target_user_id, action, session_id) values
   ('d0000000-0000-4000-8000-000000000002', 'd0000000-0000-4000-8000-000000000001', 'started',
    '5e000000-0000-4000-8000-00000000000f');
@@ -118,6 +120,58 @@ insert into public.document_signatures (document_id, user_id, signature_kind, si
 values ('dd000000-0000-4000-8000-000000000002', 'd0000000-0000-4000-8000-000000000001', 'typed',
   'מתנדב חותם');
 select pg_temp.ok(count(*) = 1, 'a member signs a message') from public.document_signatures;
+
+-- ---------------------------------------------------------------------------
+-- A chosen audience: set before publishing, frozen after, and only it signs
+-- ---------------------------------------------------------------------------
+
+select pg_temp.act_as('d0000000-0000-4000-8000-000000000002', '5e000000-0000-4000-8000-000000000002');
+insert into public.documents (id, name, kind, body_text, audience_kind) values
+  ('dd000000-0000-4000-8000-000000000003', 'לנבחרים', 'message', 'טקסט', 'chosen');
+select pg_temp.throws(
+  $$update public.documents set is_published = true where id = 'dd000000-0000-4000-8000-000000000003'$$,
+  '23514', 'a chosen document with no audience cannot be published');
+insert into public.document_audience (document_id, user_id) values
+  ('dd000000-0000-4000-8000-000000000003', 'd0000000-0000-4000-8000-000000000001');
+update public.documents set is_published = true where id = 'dd000000-0000-4000-8000-000000000003';
+select pg_temp.ok(published_at is not null, 'a chosen document with an audience is published')
+from public.documents where id = 'dd000000-0000-4000-8000-000000000003';
+select pg_temp.throws(
+  $$insert into public.document_audience (document_id, user_id)
+    values ('dd000000-0000-4000-8000-000000000003', 'd0000000-0000-4000-8000-000000000003')$$,
+  '42501', 'nobody is added after publishing');
+select pg_temp.throws(
+  $$delete from public.document_audience
+    where document_id = 'dd000000-0000-4000-8000-000000000003'$$,
+  '42501', 'nobody is removed after publishing');
+
+select pg_temp.act_as('d0000000-0000-4000-8000-000000000003', '5e000000-0000-4000-8000-000000000003');
+select pg_temp.ok(count(*) = 0, 'a member who was not chosen does not see it')
+from public.documents where id = 'dd000000-0000-4000-8000-000000000003';
+select pg_temp.throws(
+  $$insert into public.document_signatures (document_id, user_id, signature_kind, signature_text)
+    values ('dd000000-0000-4000-8000-000000000003', 'd0000000-0000-4000-8000-000000000003', 'typed', 'שם')$$,
+  '42501', 'a member who was not chosen cannot sign');
+
+select pg_temp.act_as('d0000000-0000-4000-8000-000000000001', '5e000000-0000-4000-8000-000000000001');
+select pg_temp.throws(
+  $$insert into public.document_signatures (document_id, user_id, signature_kind, signature_text)
+    values ('dd000000-0000-4000-8000-000000000003', 'd0000000-0000-4000-8000-000000000001', 'typed',
+      E'\u200B\u200C\u200D\u2060\u180E')$$,
+  '23514', 'a signature of zero-width characters is refused');
+insert into public.document_signatures (document_id, user_id, signature_kind, signature_text)
+values ('dd000000-0000-4000-8000-000000000003', 'd0000000-0000-4000-8000-000000000001', 'typed',
+  'מתנדב חותם');
+select pg_temp.ok(count(*) = 1, 'a chosen member signs')
+from public.document_signatures where document_id = 'dd000000-0000-4000-8000-000000000003';
+
+select pg_temp.act_as('d0000000-0000-4000-8000-000000000002', '5e000000-0000-4000-8000-000000000002');
+select pg_temp.throws(
+  $$insert into public.documents (name, kind, body_text) values (E'\u00A0\u3000', 'message', 'טקסט')$$,
+  '23514', 'a name of invisible characters is refused');
+select pg_temp.throws(
+  $$insert into public.documents (name, kind, body_text) values ('x', 'message', E'\u00A0\u200B')$$,
+  '23514', 'a message of invisible characters is refused');
 
 reset role;
 select set_config('request.jwt.claims', '', true);

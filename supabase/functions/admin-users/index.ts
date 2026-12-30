@@ -213,7 +213,10 @@ Deno.serve(async (req: Request) => {
   }
 
   if (body.action === "impersonate") {
-    return handleImpersonate(adminClient, user.id, body);
+    const sessionClient = createClient(supabaseUrl, serviceKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    return handleImpersonate(adminClient, sessionClient, user.id, body);
   }
 
   if (body.action === "stop_impersonation") {
@@ -478,6 +481,7 @@ async function writeImpersonationAudit(
 
 async function handleImpersonate(
   adminClient: ReturnType<typeof createClient>,
+  sessionClient: ReturnType<typeof createClient>,
   actorId: string,
   body: ImpersonateBody,
 ) {
@@ -587,7 +591,9 @@ async function handleImpersonate(
     return json(500, { error: "פתיחת הצפייה נכשלה. נסו שוב." });
   }
 
-  const { data: otpData, error: otpError } = await adminClient.auth.verifyOtp({
+  // verifyOtp keeps the new session on its client, so it gets a client of its own:
+  // adminClient must go on writing with the service key, not as the member.
+  const { data: otpData, error: otpError } = await sessionClient.auth.verifyOtp({
     type: "magiclink",
     token_hash: hashedToken,
   });

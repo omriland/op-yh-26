@@ -16,13 +16,35 @@
 begin;
 
 -- ---------------------------------------------------------------------------
+-- What counts as blank in a name, a message and a typed signature: every space
+-- JavaScript's trim() removes, and the invisible zero-width characters.
+-- ---------------------------------------------------------------------------
+
+create or replace function public.is_document_signing_blank_text(p_text text)
+returns boolean
+language sql
+immutable
+set search_path = public
+as $$
+  select length(btrim(
+    coalesce(p_text, ''),
+    E' \t\n\r\f\u000B\u00A0\u1680\u180E\u2000\u2001\u2002\u2003\u2004\u2005\u2006'
+    '\u2007\u2008\u2009\u200A\u200B\u200C\u200D\u2028\u2029\u202F\u205F\u2060\u3000\uFEFF'
+  )) = 0;
+$$;
+
+-- The check constraints below run it as the person writing the row.
+revoke all on function public.is_document_signing_blank_text(text) from public, anon;
+grant execute on function public.is_document_signing_blank_text(text) to authenticated;
+
+-- ---------------------------------------------------------------------------
 -- Tables
 -- ---------------------------------------------------------------------------
 
 create table if not exists public.documents (
   id uuid primary key default gen_random_uuid(),
   name text not null
-    check (length(btrim(name, E' \t\r\n')) > 0 and char_length(name) <= 200),
+    check (not public.is_document_signing_blank_text(name) and char_length(name) <= 200),
   kind text not null check (kind in ('document', 'message')),
   storage_path text unique,
   body_text text check (char_length(body_text) <= 5000),
@@ -45,7 +67,7 @@ create table if not exists public.documents (
     or (
       kind = 'message'
       and storage_path is null
-      and length(btrim(coalesce(body_text, ''), E' \t\r\n')) > 0
+      and not public.is_document_signing_blank_text(body_text)
     )
   )
 );
@@ -83,12 +105,7 @@ create table if not exists public.document_signatures (
     or (
       signature_kind = 'typed'
       and signature_storage_path is null
-      -- Every space JavaScript's trim() removes, so a signature is never blank.
-      and length(btrim(
-        coalesce(signature_text, ''),
-        E' \t\n\r\f\u000B\u00A0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006'
-        '\u2007\u2008\u2009\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF'
-      )) > 0
+      and not public.is_document_signing_blank_text(signature_text)
     )
   )
 );
@@ -219,6 +236,35 @@ begin
 end;
 $$;
 
+-- The audience cannot be added after publishing, so publishing with nobody chosen
+-- would ask no one. A document is therefore created as a draft, given its
+-- audience, and only then published.
+create or replace function public.documents_require_audience_on_first_publish()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.audience_kind <> 'chosen' or not new.is_published then
+    return new;
+  end if;
+  if tg_op = 'UPDATE' then
+    if old.published_at is not null then
+      return new;
+    end if;
+  end if;
+  if not exists (
+    select 1
+    from public.document_audience a
+    where a.document_id = new.id
+  ) then
+    raise exception 'document_audience_missing' using errcode = '23514';
+  end if;
+  return new;
+end;
+$$;
+
 create or replace function public.documents_stamp_published_at()
 returns trigger
 language plpgsql
@@ -298,6 +344,8 @@ revoke all on function public.documents_stamp_created_by() from public, anon, au
 revoke all on function public.documents_require_file_on_first_publish()
   from public, anon, authenticated;
 revoke all on function public.document_signatures_copy_signer() from public, anon, authenticated;
+revoke all on function public.documents_require_audience_on_first_publish()
+  from public, anon, authenticated;
 
 drop trigger if exists documents_lock_identity on public.documents;
 create trigger documents_lock_identity
@@ -318,6 +366,11 @@ drop trigger if exists documents_require_file_on_first_publish on public.documen
 create trigger documents_require_file_on_first_publish
   before insert or update on public.documents
   for each row execute function public.documents_require_file_on_first_publish();
+
+drop trigger if exists documents_require_audience_on_first_publish on public.documents;
+create trigger documents_require_audience_on_first_publish
+  before insert or update on public.documents
+  for each row execute function public.documents_require_audience_on_first_publish();
 
 drop trigger if exists documents_set_updated_at on public.documents;
 create trigger documents_set_updated_at
