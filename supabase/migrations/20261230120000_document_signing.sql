@@ -5,9 +5,11 @@
 -- pending_mandatory_documents, report_document_signatures and
 -- report_document_status_summary. Safe to run more than once.
 --
--- A signature is lasting proof. Clients cannot change or delete it, a signed
--- document cannot be deleted or have its content replaced, and account deletion
--- (which keeps the profiles row) keeps the record and the drawn image.
+-- A signature is lasting proof. Clients cannot change or delete it, and it keeps
+-- the signer's name and callsign as they were. Content is frozen once published
+-- (a replacement is a new document), a signed document cannot be deleted, and
+-- account deletion keeps the record and the drawn image. A "view as" session
+-- cannot sign.
 --
 -- App Review demo accounts get nothing from these tables, buckets and RPCs.
 
@@ -19,14 +21,17 @@ begin;
 
 create table if not exists public.documents (
   id uuid primary key default gen_random_uuid(),
-  name text not null check (length(btrim(name, E' \t\r\n')) > 0),
+  name text not null
+    check (length(btrim(name, E' \t\r\n')) > 0 and char_length(name) <= 200),
   kind text not null check (kind in ('document', 'message')),
   storage_path text unique,
-  body_text text,
+  body_text text check (char_length(body_text) <= 5000),
   is_mandatory boolean not null default false,
   due_date date,
   audience_kind text not null default 'everyone' check (audience_kind in ('everyone', 'chosen')),
   is_published boolean not null default false,
+  -- Set by the server on first publish and never cleared.
+  published_at timestamptz,
   created_by uuid default auth.uid() references public.profiles (id) on delete set null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
@@ -53,9 +58,12 @@ create index if not exists document_audience_user_idx
 create table if not exists public.document_signatures (
   id uuid primary key default gen_random_uuid(),
   document_id uuid not null references public.documents (id) on delete restrict,
-  user_id uuid not null references public.profiles (id) on delete cascade,
+  user_id uuid not null references public.profiles (id) on delete restrict,
+  -- Copied from the profile by the server at signing time.
+  signer_full_name text not null,
+  signer_callsign text not null,
   signature_kind text not null check (signature_kind in ('drawn', 'typed')),
-  signature_text text,
+  signature_text text check (char_length(signature_text) <= 200),
   signature_storage_path text,
   signed_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
@@ -96,7 +104,6 @@ $$;
 create or replace function public.documents_lock_identity()
 returns trigger
 language plpgsql
-security definer
 set search_path = public
 as $$
 begin
@@ -106,12 +113,32 @@ begin
     raise exception 'document_identity_locked' using errcode = '42501';
   end if;
 
-  if (new.storage_path is distinct from old.storage_path
-      or new.body_text is distinct from old.body_text)
-     and exists (select 1 from public.document_signatures s where s.document_id = old.id) then
-    raise exception 'signed_document_locked' using errcode = '42501';
+  -- Members may already have it open, so what they sign must not move.
+  if old.published_at is not null
+     and (new.name is distinct from old.name
+       or new.storage_path is distinct from old.storage_path
+       or new.body_text is distinct from old.body_text) then
+    raise exception 'published_document_locked' using errcode = '42501';
   end if;
 
+  return new;
+end;
+$$;
+
+create or replace function public.documents_stamp_published_at()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if tg_op = 'UPDATE' then
+    new.published_at := old.published_at;
+  else
+    new.published_at := null;
+  end if;
+  if new.is_published then
+    new.published_at := coalesce(new.published_at, now());
+  end if;
   return new;
 end;
 $$;
@@ -125,6 +152,8 @@ begin
   if new.id is distinct from old.id
      or new.document_id is distinct from old.document_id
      or new.user_id is distinct from old.user_id
+     or new.signer_full_name is distinct from old.signer_full_name
+     or new.signer_callsign is distinct from old.signer_callsign
      or new.signature_kind is distinct from old.signature_kind
      or new.signature_text is distinct from old.signature_text
      or new.signature_storage_path is distinct from old.signature_storage_path
@@ -148,10 +177,28 @@ begin
 end;
 $$;
 
+-- Whatever name the client sends is ignored.
+create or replace function public.document_signatures_copy_signer()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  select p.full_name, p.callsign
+  into new.signer_full_name, new.signer_callsign
+  from public.profiles p
+  where p.id = new.user_id;
+  return new;
+end;
+$$;
+
 revoke all on function public.document_signing_set_updated_at() from public, anon, authenticated;
 revoke all on function public.documents_lock_identity() from public, anon, authenticated;
 revoke all on function public.document_signatures_lock_identity() from public, anon, authenticated;
 revoke all on function public.document_signatures_stamp_signed_at() from public, anon, authenticated;
+revoke all on function public.documents_stamp_published_at() from public, anon, authenticated;
+revoke all on function public.document_signatures_copy_signer() from public, anon, authenticated;
 
 drop trigger if exists documents_lock_identity on public.documents;
 create trigger documents_lock_identity
@@ -162,6 +209,16 @@ drop trigger if exists documents_set_updated_at on public.documents;
 create trigger documents_set_updated_at
   before update on public.documents
   for each row execute function public.document_signing_set_updated_at();
+
+drop trigger if exists documents_stamp_published_at on public.documents;
+create trigger documents_stamp_published_at
+  before insert or update on public.documents
+  for each row execute function public.documents_stamp_published_at();
+
+drop trigger if exists document_signatures_copy_signer on public.document_signatures;
+create trigger document_signatures_copy_signer
+  before insert on public.document_signatures
+  for each row execute function public.document_signatures_copy_signer();
 
 drop trigger if exists document_signatures_stamp_signed_at on public.document_signatures;
 create trigger document_signatures_stamp_signed_at
@@ -204,6 +261,29 @@ $$;
 
 revoke all on function public.is_document_addressed_to_caller(uuid, text) from public, anon;
 grant execute on function public.is_document_addressed_to_caller(uuid, text) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- A "view as" session carries the member's own uid, so it is told apart by its
+-- session id. A token without one counts as "view as", so the check fails closed.
+-- ---------------------------------------------------------------------------
+
+create or replace function public.is_document_signing_view_as_caller()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select nullif(auth.jwt() ->> 'session_id', '') is null
+    or exists (
+      select 1
+      from public.impersonation_audit a
+      where a.session_id = nullif(auth.jwt() ->> 'session_id', '')::uuid
+    );
+$$;
+
+revoke all on function public.is_document_signing_view_as_caller() from public, anon;
+grant execute on function public.is_document_signing_view_as_caller() to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- Table access
@@ -286,13 +366,15 @@ create policy document_signatures_select on public.document_signatures
     or public.has_role(auth.uid(), 'super_admin')
   );
 
--- A person signs only for themselves, only an item asked of them, in the way
--- its kind asks, and a drawn signature only with their own uploaded file.
+-- A person signs only for themselves, never from a "view as" session, only an
+-- item asked of them, in the way its kind asks, and a drawn signature only with
+-- their own uploaded file.
 drop policy if exists document_signatures_insert_self on public.document_signatures;
 create policy document_signatures_insert_self on public.document_signatures
   for insert to authenticated
   with check (
     user_id = auth.uid()
+    and not (select public.is_document_signing_view_as_caller())
     and exists (
       select 1
       from public.documents d
@@ -384,7 +466,7 @@ create policy documents_storage_select on storage.objects
     )
   );
 
--- Cleanup after a failed create. A signed PDF stays.
+-- Cleanup of drafts and failed creates. A published PDF stays.
 drop policy if exists documents_storage_delete on storage.objects;
 create policy documents_storage_delete on storage.objects
   for delete to authenticated
@@ -394,8 +476,8 @@ create policy documents_storage_delete on storage.objects
     and not exists (
       select 1
       from public.documents d
-      join public.document_signatures s on s.document_id = d.id
       where d.storage_path = objects.name
+        and d.published_at is not null
     )
   );
 
@@ -479,13 +561,18 @@ $$;
 -- Who a report counts: every active member asked to sign, and everyone who
 -- already signed, also if they have left since. Internal to the two reports.
 create or replace function public.document_signer_roster(p_document_id uuid)
-returns table (user_id uuid, signed_at timestamptz)
+returns table (
+  user_id uuid,
+  signed_at timestamptz,
+  signer_full_name text,
+  signer_callsign text
+)
 language sql
 stable
 security definer
 set search_path = public
 as $$
-  select p.id, s.signed_at
+  select p.id, s.signed_at, s.signer_full_name, s.signer_callsign
   from public.documents d
   cross join public.profiles p
   left join public.document_signatures s on s.document_id = d.id and s.user_id = p.id
@@ -529,10 +616,14 @@ begin
   end if;
 
   return query
-  select p.id, p.full_name, p.callsign, roster.signed_at
+  select
+    p.id,
+    coalesce(roster.signer_full_name, p.full_name),
+    coalesce(roster.signer_callsign, p.callsign),
+    roster.signed_at
   from public.document_signer_roster(p_document_id) roster
   join public.profiles p on p.id = roster.user_id
-  order by p.full_name, p.id;
+  order by 2, p.id;
 end;
 $$;
 

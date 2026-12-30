@@ -18,9 +18,26 @@ export function isValidTypedSignature(typedName: string): boolean {
 
 export type UploadSignatureResult = { ok: true } | { ok: false; error: string }
 
+async function findOwnSignatureId(documentId: string, userId: string): Promise<string | null> {
+  const { data, error } = await supabase
+    .from('document_signatures')
+    .select('id')
+    .eq('document_id', documentId)
+    .eq('user_id', userId)
+    .maybeSingle()
+  if (error) console.error('[document signature] lookup failed', error.message)
+  return data?.id ?? null
+}
+
+async function removeUnusedSignatureFile(storagePath: string): Promise<void> {
+  const { error } = await supabase.storage.from(DOCUMENT_SIGNATURE_BUCKET).remove([storagePath])
+  if (error) console.error('[document signature] cleanup failed', error.message)
+}
+
 /**
  * Saves a drawn signature: the PNG first, then its record.
- * A record that fails to save takes its file with it.
+ * A failed save may still have been committed, or the document may already be
+ * signed, so the record is looked up before the file is removed.
  */
 export async function uploadSignature(input: {
   documentId: string
@@ -29,12 +46,10 @@ export async function uploadSignature(input: {
 }): Promise<UploadSignatureResult> {
   const signatureId = crypto.randomUUID()
   const storagePath = signatureStoragePath(signatureId)
-  const files = supabase.storage.from(DOCUMENT_SIGNATURE_BUCKET)
 
-  const { error: uploadError } = await files.upload(storagePath, input.png, {
-    contentType: 'image/png',
-    upsert: false,
-  })
+  const { error: uploadError } = await supabase.storage
+    .from(DOCUMENT_SIGNATURE_BUCKET)
+    .upload(storagePath, input.png, { contentType: 'image/png', upsert: false })
   if (uploadError) return { ok: false, error: SIGNATURE_SAVE_FAILED }
 
   const { error: insertError } = await supabase.from('document_signatures').insert({
@@ -46,7 +61,7 @@ export async function uploadSignature(input: {
   })
   if (!insertError) return { ok: true }
 
-  const { error: cleanupError } = await files.remove([storagePath])
-  if (cleanupError) console.error('[document signature] cleanup failed', cleanupError.message)
-  return { ok: false, error: SIGNATURE_SAVE_FAILED }
+  const savedId = await findOwnSignatureId(input.documentId, input.userId)
+  if (savedId !== signatureId) await removeUnusedSignatureFile(storagePath)
+  return savedId ? { ok: true } : { ok: false, error: SIGNATURE_SAVE_FAILED }
 }
