@@ -11553,3 +11553,35 @@ textarea.enrichments__input {
   align-items: center;
   gap: var(--space-2);
 }
+
+/* Signing dialog: the message to read, and the drawn signature's paper. */
+.signing-message {
+  max-height: 40vh;
+  overflow-y: auto;
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--stroke-hairline);
+  border-radius: var(--radius-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.signing-signed-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.signature-pad {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 1;
+  border: 1px solid var(--stroke-strong);
+  border-radius: var(--radius-sm);
+  background: var(--paper-0);
+  color: var(--ink-900);
+  cursor: crosshair;
+  touch-action: none;
+}

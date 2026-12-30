@@ -481,3 +481,25 @@ describe('personal files list route', () => {
     expect(readBootRoute('/personal-files').view).toBe('personal_files')
   })
 })
+
+describe('my documents route', () => {
+  const responder = {
+    manages: false,
+    hasMineList: false,
+    isAdmin: false,
+    isSuperAdmin: false,
+    canManagePersonalFiles: false,
+  }
+
+  it('is open to every member, whatever their role', () => {
+    expect(isAllowedAppView('my_documents', responder)).toBe(true)
+  })
+
+  it('reads /my-documents and builds the same path back', () => {
+    expect(parseAppPath('/my-documents')).toEqual({
+      kind: 'app',
+      state: listState('my_documents'),
+    })
+    expect(appPath(listState('my_documents'))).toBe('/my-documents')
+  })
+})

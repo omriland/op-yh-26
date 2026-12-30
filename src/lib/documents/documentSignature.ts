@@ -1,7 +1,11 @@
 import { supabase } from '../supabase'
 
+const DOCUMENT_BUCKET = 'documents'
+const DOCUMENT_LINK_SECONDS = 60 * 60
 const DOCUMENT_SIGNATURE_BUCKET = 'document-signatures'
 export const SIGNATURE_SAVE_FAILED = 'שמירת החתימה נכשלה. נסו שוב.'
+export const TYPED_SIGNATURE_MISSING = 'כתבו את שמכם המלא.'
+export const TYPED_SIGNATURE_MAX = 200
 
 export function documentStoragePath(documentId: string): string {
   return `${documentId}.pdf`
@@ -23,7 +27,16 @@ export function isValidTypedSignature(typedName: string): boolean {
   return hasVisibleText(typedName)
 }
 
-/** `alreadySigned` means an earlier signature stands and this drawing was not kept. */
+/** A short-lived link to a signing request's PDF, or null when it cannot be made. */
+export async function createDocumentFileLink(storagePath: string): Promise<string | null> {
+  const { data, error } = await supabase.storage
+    .from(DOCUMENT_BUCKET)
+    .createSignedUrl(storagePath, DOCUMENT_LINK_SECONDS)
+  if (error) console.error('[document signature] file link failed', error.message)
+  return data?.signedUrl ?? null
+}
+
+/** `alreadySigned` means an earlier signature stands and this one was not kept. */
 export type UploadSignatureResult =
   | { ok: true; alreadySigned: boolean }
   | { ok: false; error: string }
@@ -74,5 +87,27 @@ export async function uploadSignature(input: {
   const savedId = await findOwnSignatureId(input.documentId, input.userId)
   if (savedId === signatureId) return { ok: true, alreadySigned: false }
   await removeUnusedSignatureFile(storagePath)
+  return savedId ? { ok: true, alreadySigned: true } : { ok: false, error: SIGNATURE_SAVE_FAILED }
+}
+
+/** Saves a typed-name signature of a message. A blank name saves nothing. */
+export async function saveTypedSignature(input: {
+  documentId: string
+  userId: string
+  typedName: string
+}): Promise<UploadSignatureResult> {
+  if (!isValidTypedSignature(input.typedName)) {
+    return { ok: false, error: TYPED_SIGNATURE_MISSING }
+  }
+
+  const { error } = await supabase.from('document_signatures').insert({
+    document_id: input.documentId,
+    user_id: input.userId,
+    signature_kind: 'typed',
+    signature_text: input.typedName.trim(),
+  })
+  if (!error) return { ok: true, alreadySigned: false }
+
+  const savedId = await findOwnSignatureId(input.documentId, input.userId)
   return savedId ? { ok: true, alreadySigned: true } : { ok: false, error: SIGNATURE_SAVE_FAILED }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AuthProvider, useAuth } from './lib/auth'
 import { useIsDesktop } from './lib/useMediaQuery'
 import { StandaloneShell } from './components/shell/StandaloneShell'
@@ -14,6 +14,12 @@ import { Button } from './components/ui/Button'
 import { AlertDialog } from './components/ui/AlertDialog'
 import { PersonalVehiclePrompt } from './components/profile/PersonalVehiclePrompt'
 import { OtpGate } from './components/otp/OtpGate'
+import { MandatoryDocumentGate } from './components/documents/MandatoryDocumentGate'
+import {
+  loadPendingDocuments,
+  shouldBlockForDocuments,
+  type PendingDocument,
+} from './lib/documents/pendingDocuments'
 import { ShieldAlert } from 'lucide-react'
 import {
   ADMIN_MOBILE_HUB_VIEWS,
@@ -25,6 +31,7 @@ import { defaultHomeView } from './lib/defaultHomeView'
 import { SHIFT_LEAD_NAV_SECTION, isSidebarCreateEventCurrent } from './lib/sidebarCreate'
 import { discardAbandonedEmptyEventIfAny } from './lib/eventForm'
 import { AdminDocumentsPage } from './pages/AdminDocumentsPage'
+import { MyDocumentsPage } from './pages/MyDocumentsPage'
 import { AdminListsPage } from './pages/AdminListsPage'
 import { SETTINGS_BOT_KEY, type SettingsPaneKey } from './lib/settingsPanes'
 import { AdminUsersPage } from './pages/AdminUsersPage'
@@ -128,6 +135,40 @@ function readWindowBoot() {
     }
   }
   return readBootRoute(window.location.pathname, window.location.search)
+}
+
+/**
+ * The signed-in member's unsigned mandatory items: undefined while they are being
+ * checked, null when they could not be loaded.
+ */
+function usePendingDocuments(userId: string | null) {
+  const [loaded, setLoaded] = useState<{ userId: string; items: PendingDocument[] | null }>()
+  const [attempt, setAttempt] = useState(0)
+
+  useEffect(() => {
+    if (!userId) {
+      setLoaded(undefined)
+      return
+    }
+    let active = true
+    loadPendingDocuments()
+      .catch((error: unknown) => {
+        console.error('[pending documents] load failed', error)
+        return null
+      })
+      .then((items) => {
+        if (active) setLoaded({ userId, items })
+      })
+    return () => {
+      active = false
+    }
+  }, [userId, attempt])
+
+  const reload = useCallback(() => setAttempt((value) => value + 1), [])
+  // Another person's list never counts for this one.
+  const pending = userId && loaded?.userId === userId ? loaded.items : undefined
+
+  return { pending, reload }
 }
 
 function Gate() {
@@ -339,7 +380,16 @@ function Gate() {
     setMissingKmOnly(false)
   }, [viewerId])
 
+  // Mandatory signing comes first: the other login prompts wait until it is clear.
+  const signingUserId =
+    session && loginOtp.state === 'ok' && !passwordSetupReason ? (viewerId ?? null) : null
+  const { pending: pendingDocuments, reload: reloadPendingDocuments } =
+    usePendingDocuments(signingUserId)
+  const documentsBlocking = shouldBlockForDocuments(pendingDocuments ?? null)
+  const documentsClear = pendingDocuments !== undefined && !documentsBlocking
+
   useEffect(() => {
+    if (!documentsClear) return
     if (!session || !viewerId || loginOtp.state !== 'ok' || passwordSetupReason) return
     if (!canSeeMissingKmAlert(roles) || readMissingKmPopupDismissed()) return
     let active = true
@@ -350,7 +400,7 @@ function Gate() {
     return () => {
       active = false
     }
-  }, [session, viewerId, loginOtp.state, passwordSetupReason, roles])
+  }, [documentsClear, session, viewerId, loginOtp.state, passwordSetupReason, roles])
 
   useEffect(() => {
     const sync = () =>
@@ -734,6 +784,11 @@ function Gate() {
       view: 'map',
       label: 'מפה',
       icon: NAV_ICONS.map,
+    })
+    list.push({
+      view: 'my_documents',
+      label: 'המסמכים שלי',
+      icon: NAV_ICONS.my_documents,
     })
     if (canManagePersonalFiles) {
       list.push({
@@ -1385,6 +1440,8 @@ function Gate() {
               : undefined
           }
         />
+      ) : activeView === 'my_documents' && user ? (
+        <MyDocumentsPage key={sectionReset} userId={user.id} />
       ) : activeView === 'map' ? (
         <div className="page--wide">
           <UsersMapPage key={sectionReset} />
@@ -1495,6 +1552,13 @@ function Gate() {
       ) : null}
       </>
       )}
+      {signingUserId ? (
+        <MandatoryDocumentGate
+          pending={pendingDocuments ?? null}
+          userId={signingUserId}
+          onSigned={reloadPendingDocuments}
+        />
+      ) : null}
       <AlertDialog
         open={missingKmPopup !== null}
         status="warning"
@@ -1534,9 +1598,9 @@ function Gate() {
       </AlertDialog>
       <PersonalVehiclePrompt
         userId={user?.id ?? null}
-        enabled={missingKmPopup === null && !superAdminChrome.impersonating}
+        enabled={documentsClear && missingKmPopup === null && !superAdminChrome.impersonating}
       />
-      {searchWindowOpen && isDesktop ? (
+      {searchWindowOpen && isDesktop && !documentsBlocking ? (
         <SearchWindow
           {...searchProps}
           onClose={() => setSearchWindowOpen(false)}
