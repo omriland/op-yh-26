@@ -118,9 +118,16 @@ export function OverflowMenu({
       buttons[(at + step + buttons.length) % buttons.length].focus()
     }
 
+    // A click inside a frame, such as a report, never reaches this document. The window only loses the focus to it.
+    const onWindowBlur = () => {
+      if (document.activeElement instanceof HTMLIFrameElement) onOpenChange(false)
+    }
+
+    window.addEventListener('blur', onWindowBlur)
     document.addEventListener('mousedown', onPointerDown)
     document.addEventListener('keydown', onKeyDown)
     return () => {
+      window.removeEventListener('blur', onWindowBlur)
       document.removeEventListener('mousedown', onPointerDown)
       document.removeEventListener('keydown', onKeyDown)
     }

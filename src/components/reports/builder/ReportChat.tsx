@@ -22,6 +22,9 @@ const FIRST_IDEAS = [
 ] as const
 const NEXT_IDEAS = ['עצב כמו מצגת', 'השווה לחודש הקודם', 'זה עמוס מדי, תפשט']
 
+/** In pixels: more than two lines about a map take. */
+const NEAR_THE_END = 160
+
 function KindIcon({ kind }: { kind: Report['data']['kind'] }) {
   const Icon = kind === 'table' ? Table2 : BarChart3
   return <Icon size={20} strokeWidth={1.75} aria-hidden="true" />
@@ -102,7 +105,7 @@ function AskBox({ hasReport, isBusy, isWaiting, onAsk, onStop }: AskBoxProps) {
   )
 }
 
-type MapNotesProps = { version: ReportVersion; before: ReportVersion | undefined; mapsOf: ReadonlyMap<PageParts, MapCoverage[]> }
+type MapNotesProps = { version: ReportVersion; before: ReportVersion | null | undefined; mapsOf: ReadonlyMap<PageParts, MapCoverage[]> }
 /** Written by the system and not by Claude, who is never told how many events there are. */
 function MapNotes({ version, before, mapsOf }: MapNotesProps) {
   const mapsBefore = before ? mapsOf.get(before.parts) : undefined
@@ -136,12 +139,16 @@ export function ReportChat({ messages, versions, mapsOf, progress, isSwitching, 
   const logRef = useRef<HTMLDivElement>(null)
   const wasFolded = useRef(isFolded)
   const isBusy = progress !== null
-  const answered = messages.flatMap(({ version }) => version ?? [])
 
   useEffect(() => {
     const log = logRef.current
     if (log && messages.length > 0) log.scrollTop = log.scrollHeight
-  }, [messages, mapsOf, progress])
+  }, [messages, progress])
+  // What a map lacks is known after the answer. Somebody who scrolled up to read stays where they are.
+  useEffect(() => {
+    const log = logRef.current
+    if (log && log.scrollHeight - log.scrollTop - log.clientHeight < NEAR_THE_END) log.scrollTop = log.scrollHeight
+  }, [mapsOf])
   // The button that was pressed is gone, so the keyboard goes on from what took its place.
   useEffect(() => {
     if (wasFolded.current === isFolded) return
@@ -180,7 +187,7 @@ export function ReportChat({ messages, versions, mapsOf, progress, isSwitching, 
           ) : (
             <div key={id} className="report-chat__answer">
               <p>{text}</p>
-              {version ? <MapNotes version={version} before={answered[answered.indexOf(version) - 1]} mapsOf={mapsOf} /> : null}
+              {version ? <MapNotes version={version} before={versions[versionNumber(versions, version.report) - 1]?.before} mapsOf={mapsOf} /> : null}
               {version ? (
                 <VersionCard
                   version={version}

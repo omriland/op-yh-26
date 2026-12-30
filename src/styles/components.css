@@ -6042,6 +6042,15 @@ html[data-keyboard-open] .event-form__footer {
   align-items: flex-start;
 }
 
+/* A hint may be a person's own long words. */
+.overflow-menu__text .overflow-menu__hint {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
 .overflow-menu__text {
   flex: 1;
   min-width: 0;

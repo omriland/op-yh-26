@@ -114,6 +114,8 @@ export function useReportBuilder({ myId, isReportCovered, onProblem, onNotice }:
   const [mapsOf, setMapsOf] = useState<ReadonlyMap<PageParts, MapCoverage[]>>(new Map())
   const shownPage = useRef<OpenedPage | null>(null)
   const work = useRef<AbortController | null>(null)
+  /** Changes when another report takes the screen. */
+  const conversation = useRef(0)
   const { savedAs, setSavedAs, belongTo, isSaving, store } = useSavedAs(onProblem)
 
   useEffect(
@@ -166,7 +168,7 @@ export function useReportBuilder({ myId, isReportCovered, onProblem, onNotice }:
 
   const say = (message: Omit<BuilderMessage, 'id'>) => setMessages((all) => [...all, { ...message, id: nextId() }])
 
-  const list = (made: ReportVersion, cause: string) => setVersions((all) => [...all, { version: made, cause }])
+  const list = (made: ReportVersion, cause: string, before: ReportVersion | null) => setVersions((all) => [...all, { version: made, cause, before }])
 
   /** From the first change on, a report that somebody else shared is the manager's own copy. */
   function letGoOfOthers() {
@@ -200,7 +202,7 @@ export function useReportBuilder({ myId, isReportCovered, onProblem, onNotice }:
       if (drawn) {
         if (version) setPast((all) => [...all, version])
         show(drawn)
-        list(drawn.version, request)
+        list(drawn.version, request, version)
         letGoOfOthers()
       }
       say({ from: 'claude', text: reply, version: drawn?.version })
@@ -265,8 +267,10 @@ export function useReportBuilder({ myId, isReportCovered, onProblem, onNotice }:
       return 'by-claude'
     }
     void change({ ...report, data: { ...report.data, filters } }, { mayBeBroken: version.isBroken }, (made) => {
+      const name = filterText(report.data.filters[index])
       setPast([...past, version])
-      list(made, `הסרת הסינון „${filterText(report.data.filters[index])}”`)
+      list(made, `הסרת הסינון „${name}”`, version)
+      say({ from: 'claude', text: `הסינון „${name}” הוסר.`, version: made })
     })
     return 'here'
   }
@@ -300,7 +304,7 @@ export function useReportBuilder({ myId, isReportCovered, onProblem, onNotice }:
       }
       if (!drawn) throw new ReportError(NOT_OPENED)
       show(drawn)
-      list(drawn.version, AS_OPENED)
+      list(drawn.version, AS_OPENED, null)
       const { opened: { errors }, version: { report } } = drawn
       belongTo({ id, isMine: card.isMine, ownerName: card.ownerName, sharing: card.sharing, report })
       say({
@@ -320,28 +324,33 @@ export function useReportBuilder({ myId, isReportCovered, onProblem, onNotice }:
   }
 
   /** Every version gets the new name, so going back to one takes back what Claude did and not the name. */
-  function rename(title: string): Report | null {
-    if (!version) return null
-    const renamed = new Map(versions.map(({ version: listed }) => listed).map(({ report }) => [report, retitled(report, title)]))
-    const withName = (one: ReportVersion): ReportVersion => ({ ...one, report: renamed.get(one.report) ?? one.report })
+  function rename(title: string) {
+    if (!version) return
+    const renamed = new Map<Report, Report>()
+    const withName = (one: ReportVersion): ReportVersion => {
+      const report = renamed.get(one.report) ?? retitled(one.report, title)
+      renamed.set(one.report, report)
+      return { ...one, report }
+    }
     shownPage.current?.rename(version.report.data.title, title)
-    setVersion(withName(version))
-    setPast(past.map(withName))
-    setVersions(versions.map((listed) => ({ ...listed, version: withName(listed.version) })))
-    setMessages(messages.map((message) => (message.version ? { ...message, version: withName(message.version) } : message)))
-    return renamed.get(version.report) ?? null
+    setVersion((shown) => shown && withName(shown))
+    setPast((all) => all.map(withName))
+    setVersions((all) => all.map((listed) => ({ ...listed, version: withName(listed.version), before: listed.before && withName(listed.before) })))
+    setMessages((all) => all.map((message) => (message.version ? { ...message, version: withName(message.version) } : message)))
   }
 
   async function save(sharing?: Sharing): Promise<boolean> {
     return version ? store(version.report, savedAs, sharing) : false
   }
 
-  /** The manager's own copy of a report that somebody shared, saved at once. */
+  /** The manager's own copy of a report, saved at once. Until it is saved, the report on the screen stays the original. */
   async function copy(): Promise<boolean> {
-    const report = version && rename(copyTitle(version.report.data.title))
-    if (!report) return false
-    setSavedAs(null)
-    return store(report, null)
+    if (!version) return false
+    const title = copyTitle(version.report.data.title)
+    const startedAt = conversation.current
+    if (!(await store(retitled(version.report, title), null))) return false
+    if (conversation.current === startedAt) rename(title)
+    return true
   }
 
   // A link to a report opens it once. Read before the address starts to follow the report on screen.
@@ -356,6 +365,7 @@ export function useReportBuilder({ myId, isReportCovered, onProblem, onNotice }:
   useEffect(() => showInAddress(savedId), [savedId])
 
   function startOver() {
+    conversation.current += 1
     belongTo(null)
     work.current?.abort()
     work.current = null

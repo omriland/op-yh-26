@@ -995,6 +995,11 @@
     animation: none;
   }
 
+  /* What the keyboard goes to must be visible at once. */
+  .report-chat * {
+    transition: none !important;
+  }
+
   .report-stage__working::before {
     display: none;
   }

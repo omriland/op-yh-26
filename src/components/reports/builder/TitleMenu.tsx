@@ -13,7 +13,10 @@ function TitleField({ title, onDone }: TitleFieldProps) {
   const fieldRef = useRef<HTMLInputElement>(null)
   // Leaving the field ends the writing too, and it is left once more when Enter or Escape removes it.
   const isDone = useRef(false)
-  useEffect(() => fieldRef.current?.select(), [])
+  useEffect(() => {
+    fieldRef.current?.focus()
+    fieldRef.current?.select()
+  }, [])
 
   function finish(chosen: string) {
     if (isDone.current) return
