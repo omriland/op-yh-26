@@ -139,7 +139,6 @@ td {
   border-block-start: 1px solid var(--hair);
   height: 44px;
   padding: 4px 12px;
-  text-align: start;
   white-space: nowrap;
 }
 @media (hover: hover) {
@@ -161,6 +160,7 @@ td:where(.r-long) {
   text-underline-offset: 4px;
 }
 .r-table td button {
+  text-align: inherit;
   min-width: 32px;
   min-height: 32px;
 }
