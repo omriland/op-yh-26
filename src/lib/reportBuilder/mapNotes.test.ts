@@ -13,6 +13,7 @@ describe('what is said about the events of a map', () => {
     [0, 1, 'אי אפשר להציג מפה, כי לאירוע שביקשת אין נ.צ.'],
     [45, 45, 'כל 45 האירועים על המפה.'],
     [1, 1, 'אירוע אחד על המפה.'],
+    [0, 0, 'אין אירועים להציג על המפה.'],
   ])('%i of %i', (onMap, total, said) => {
     expect(mapNote(covers(onMap, total))).toBe(said)
   })

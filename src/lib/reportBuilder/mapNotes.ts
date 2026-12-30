@@ -7,6 +7,7 @@ export type MapCoverage = { label: string; total: number; onMap: number }
 export const isLacking = ({ total, onMap }: MapCoverage) => onMap < total
 
 export function mapNote({ total, onMap }: Omit<MapCoverage, 'label'>): string {
+  if (total === 0) return 'אין אירועים להציג על המפה.'
   const missing = total - onMap
   if (missing === 0) return total === 1 ? 'אירוע אחד על המפה.' : `כל ${formatNumber(total)} האירועים על המפה.`
   if (onMap === 0) {
