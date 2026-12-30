@@ -41,6 +41,44 @@ describe('loadMyDocuments', () => {
     expect(documents.map((document) => document.id)).toEqual(['all', 'mine'])
   })
 
+  it('gives each item the member’s own signature, and empty fields when unsigned', async () => {
+    const drawn = {
+      signed_at: '2026-12-20T10:00:00Z',
+      signature_kind: 'drawn',
+      signature_text: null,
+      signature_storage_path: 'abc.png',
+    }
+    const typed = {
+      signed_at: '2026-12-21T10:00:00Z',
+      signature_kind: 'typed',
+      signature_text: 'ישראל ישראלי',
+      signature_storage_path: null,
+    }
+    answerTables({
+      documents: ['pdf', 'message', 'open'].map((id) => ({ id, audience_kind: 'everyone' })),
+      document_audience: [],
+      document_signatures: [
+        { document_id: 'pdf', ...drawn },
+        { document_id: 'message', ...typed },
+      ],
+    })
+
+    const documents = await loadMyDocuments(MEMBER)
+
+    expect(documents).toEqual([
+      {
+        id: 'open',
+        audience_kind: 'everyone',
+        signed_at: null,
+        signature_kind: null,
+        signature_text: null,
+        signature_storage_path: null,
+      },
+      { id: 'pdf', audience_kind: 'everyone', ...drawn },
+      { id: 'message', audience_kind: 'everyone', ...typed },
+    ])
+  })
+
   it('lists unsigned items first and keeps the published order within each group', async () => {
     answerTables({
       documents: ['signed-new', 'open-new', 'signed-old', 'open-old'].map((id) => ({

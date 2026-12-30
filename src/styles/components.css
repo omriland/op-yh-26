@@ -11573,6 +11573,14 @@ textarea.enrichments__input {
   margin: 0;
 }
 
+.signature-image {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--stroke-hairline);
+  border-radius: var(--radius-sm);
+}
+
 .signature-pad {
   display: block;
   width: 100%;

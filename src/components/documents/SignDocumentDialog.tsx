@@ -12,6 +12,7 @@ import { Eraser, ExternalLink } from 'lucide-react'
 import { canvasPoint } from '../../lib/documents/canvasPoint'
 import {
   createDocumentFileLink,
+  createSignatureImageLink,
   isDocumentFileLinkStale,
   saveTypedSignature,
   SIGNATURE_SAVE_FAILED,
@@ -20,6 +21,7 @@ import {
   type UploadSignatureResult,
 } from '../../lib/documents/documentSignature'
 import type { DocumentKind } from '../../lib/documents/documentsDashboard'
+import { rememberDocumentOpened, wasDocumentOpened } from '../../lib/documents/openedDocument'
 import {
   hasScrolledToEnd,
   revealedSignatureInput,
@@ -39,6 +41,10 @@ export type SignableItem = {
   storage_path: string | null
   body_text: string | null
   due_date: string | null
+  /** The member's own signature, shown when they reopen a signed item. */
+  signature_kind?: 'drawn' | 'typed' | null
+  signature_text?: string | null
+  signature_storage_path?: string | null
 }
 
 /** The ways out of a dialog that cannot be closed. */
@@ -70,6 +76,7 @@ export function SignDocumentDialog(props: SignDocumentDialogProps) {
           <StampChip label="נחתם" tone="done" />
           <span className="t-caption text-muted">{formatDateTime(props.signedAt)}</span>
         </p>
+        <OwnSignature item={props.item} />
       </ReadOnlyItemDialog>
     )
   }
@@ -81,6 +88,42 @@ export function SignDocumentDialog(props: SignDocumentDialogProps) {
     )
   }
   return <UnsignedItemDialog key={props.item.id} {...props} />
+}
+
+function OwnSignature({ item }: { item: SignableItem }) {
+  if (item.signature_kind === 'typed') {
+    return (
+      <p className="t-body">
+        החתימה שלכם: <bdi>{item.signature_text}</bdi>
+      </p>
+    )
+  }
+  if (item.signature_kind === 'drawn' && item.signature_storage_path) {
+    return <SignatureImage storagePath={item.signature_storage_path} />
+  }
+  return null
+}
+
+/** Left out when the image cannot be fetched: the signed line above still stands. */
+function SignatureImage({ storagePath }: { storagePath: string }) {
+  const [url, setUrl] = useState<string | null>(null)
+
+  useEffect(() => {
+    let active = true
+    createSignatureImageLink(storagePath)
+      .catch(() => null)
+      .then((link) => {
+        if (active) setUrl(link)
+      })
+    return () => {
+      active = false
+    }
+  }, [storagePath])
+
+  if (!url) return null
+  return (
+    <img className="signature-image" src={url} alt="החתימה שלכם" onError={() => setUrl(null)} />
+  )
 }
 
 /** The item's content under a line saying why there is nothing to sign here. */
@@ -113,7 +156,7 @@ function UnsignedItemDialog({
   blockingExits,
 }: SignDocumentDialogProps) {
   const [hasFileFailed, setHasFileFailed] = useState(false)
-  const [hasOpenedDocument, setHasOpenedDocument] = useState(false)
+  const [hasOpenedDocument, setHasOpenedDocument] = useState(() => wasDocumentOpened(item.id))
   const [hasScrolledToMessageEnd, setHasScrolledToMessageEnd] = useState(false)
   const [typedName, setTypedName] = useState('')
   const [hasInk, setHasInk] = useState(false)
@@ -127,6 +170,11 @@ function UnsignedItemDialog({
   const reportFileFailure = useCallback(() => setHasFileFailed(true), [])
   const reachMessageEnd = useCallback(() => setHasScrolledToMessageEnd(true), [])
   const target = { documentId: item.id, userId }
+
+  function markDocumentOpened() {
+    rememberDocumentOpened(item.id)
+    setHasOpenedDocument(true)
+  }
 
   function confirmSignature() {
     if (signatureInput === 'typed') void save(() => saveTypedSignature({ ...target, typedName }))
@@ -171,7 +219,7 @@ function UnsignedItemDialog({
         {item.kind === 'document' ? (
           <DocumentFileLink
             storagePath={item.storage_path}
-            onOpen={() => setHasOpenedDocument(true)}
+            onOpen={markDocumentOpened}
             onFailed={reportFileFailure}
           />
         ) : (

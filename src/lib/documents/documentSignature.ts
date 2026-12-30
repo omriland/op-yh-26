@@ -38,6 +38,15 @@ export async function createDocumentFileLink(storagePath: string): Promise<strin
   return data?.signedUrl ?? null
 }
 
+/** A short-lived link to a drawn signature's image, or null when it cannot be made. */
+export async function createSignatureImageLink(storagePath: string): Promise<string | null> {
+  const { data, error } = await supabase.storage
+    .from(DOCUMENT_SIGNATURE_BUCKET)
+    .createSignedUrl(storagePath, DOCUMENT_LINK_SECONDS)
+  if (error) console.error('[document signature] image link failed', error.message)
+  return data?.signedUrl ?? null
+}
+
 /** Times are in milliseconds, as Date.now() gives them. */
 export function isDocumentFileLinkStale(createdAt: number, now: number): boolean {
   return now - createdAt >= (DOCUMENT_LINK_SECONDS - DOCUMENT_LINK_MARGIN_SECONDS) * 1000

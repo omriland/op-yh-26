@@ -228,6 +228,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 | Remove a volunteer's vehicle | admin | ✅ | ✅ | ✅ | Android: "הסרת רכב" button in AdminUsersScreen.kt |
 | Bulk invite script, SMS provider, locations queue, junction aliases | admin | ✅ | — | — | Web-only |
 | Personal file (תיקים אישיים) | people on the access list | ✅ | ❌ | ❌ | Web. Each note has eight checkboxes, then free text. Phones have no page and read none of the tables. |
+| Mandatory document signing (admin publishes a PDF or a typed message to sign; members sign by drawing or by typing their name; dashboard of who signed and who is overdue; mandatory items block the app on login until signed) | admin publishes, all sign | ✅ | ❌ | ❌ | Web and database 2026-12-30. New tables, private storage and reporting queries, all additive. Phones have no signing or admin screens and do not read these tables; a mandatory item blocks the web only until the phone teams build their own. |
 
 ## Notifications
 
@@ -238,6 +239,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 
 ## Change log
 
+- 2026-12-30: web and database: admins can publish items that volunteers must read and sign — a PDF (signed by drawing) or a typed message (signed by typing your name after reading to the end). Mandatory items block the app on login until signed, and an admin dashboard shows who has signed and who is overdue. New tables, private storage and three reporting queries, all additive; merging applies the database change automatically through the deploy workflow. Signatures are kept after account deletion as proof of signing. Android and iPhone have no such screens and do not read these tables.
 - 2026-12-29: web and edge function: a report built in the chat can hold a map of its events and a gallery of its photos. The map can be zoomed and dragged, a click lists the events behind a mark, and a line under it says how many events have no point and are missing from it. The gallery opens photos twelve at a time, and a click enlarges one. Both keep to the report's dates and filters and are part of the PDF. Android and iPhone have no such screen.
 - 2026-12-28: web: a report made in chat can be saved, renamed, deleted, shared with chosen managers or with all of them, and opened again by a link, always with the numbers of now. Someone it is shared with can look and make a copy; only its creator changes the original. A flexible report can be saved as a PDF through the browser's print window. The database tables were already there. Android and iPhone have no such screen.
 - 2026-12-28: web, database and edge function: on the reports page a manager writes what they want to see, and Claude builds a report beside the chat: numbers, charts and tables over events, shifts, photos and people. Any change is asked for in words, the last change can be undone, a click on a number lists what it counts, and every table can be saved as CSV. The system computes the numbers, not Claude. The other roles keep the fixed reports only. Android and iPhone have no such screen.

@@ -29,6 +29,34 @@ describe('splitMobileNav', () => {
     expect(more).toEqual([])
   })
 
+  it('keeps the responder’s four tabs, מפה included, and puts המסמכים שלי behind עוד', () => {
+    const { tabs, more } = splitMobileNav([
+      { view: 'mine' },
+      { view: 'my_shifts' },
+      { view: 'contacts' },
+      { view: 'map' },
+      { view: 'my_documents' },
+    ])
+
+    expect(views(tabs)).toEqual(['mine', 'my_shifts', 'contacts', 'map'])
+    expect(views(more)).toEqual(['my_documents'])
+  })
+
+  it('leaves the tabs unchanged when המסמכים שלי joins a list that already overflows', () => {
+    const { tabs, more } = splitMobileNav([
+      { view: 'mine' },
+      { view: 'my_shifts' },
+      { view: 'contacts' },
+      { view: 'map' },
+      { view: 'my_documents' },
+      { view: 'events' },
+      { menuId: 'super_admin', children: [{ view: 'feedback' }] },
+    ])
+
+    expect(views(tabs)).toEqual(['events', 'mine', 'my_shifts'])
+    expect(views(more)).toEqual(['contacts', 'map', 'my_documents', undefined])
+  })
+
   it('fits exactly four destinations in the bar', () => {
     const { tabs, more } = splitMobileNav([
       { view: 'mine' },
