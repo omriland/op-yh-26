@@ -149,7 +149,8 @@ td {
   }
 }
 /* A name, a date or a number stays in one line. Only long words go down to another. */
-.r-long {
+td:where(.r-long) {
+  min-width: 200px;
   white-space: normal;
 }
 .r-scroll {
@@ -558,6 +559,7 @@ td {
   }
   /* Headings and names go down a line, so a usual table fits without scrolling sideways. */
   th,td {
+    min-width: 0;
     white-space: normal;
     padding-inline: 6px;
   }
