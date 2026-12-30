@@ -495,6 +495,12 @@
   padding-inline: var(--space-3);
 }
 
+/* Quiet, as the actions of an artifact are. Only saving is filled. */
+.report-toolbar__end .btn--ghost {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
 .report-toolbar__download svg:last-child {
   width: 16px;
   height: 16px;

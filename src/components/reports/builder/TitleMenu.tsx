@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import { ChevronDown, Copy, Link, Pencil } from 'lucide-react'
+import { Copy, Ellipsis, Link, Pencil } from 'lucide-react'
 import { OverflowMenu } from '../../ui/OverflowMenu'
 import type { OverflowMenuItem } from '../../ui/OverflowMenu'
 
@@ -99,7 +99,7 @@ export function TitleMenu({ title, isSomeoneElses, isSaved, isBusy, onRename, on
           trigger={
             <>
               <span className="report-menu__text">{title}</span>
-              <ChevronDown size={16} strokeWidth={2} aria-hidden="true" />
+              <Ellipsis size={18} strokeWidth={2} aria-hidden="true" />
             </>
           }
           items={items}

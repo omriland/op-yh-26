@@ -101,7 +101,7 @@ export function DownloadMenu({ version, basis, onProblem }: DownloadMenuProps) {
         onOpenChange={setIsOpen}
         label="הורדה"
         disabled={isPrinting}
-        triggerClassName="btn btn--secondary report-toolbar__download"
+        triggerClassName="btn btn--ghost report-toolbar__download"
         width={260}
         trigger={
           <>

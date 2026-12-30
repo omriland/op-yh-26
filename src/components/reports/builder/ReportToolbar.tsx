@@ -81,7 +81,7 @@ export function ReportToolbar({
             </Button>
           ) : (
             <>
-              <Button variant="secondary" icon={<Share2 size={20} strokeWidth={1.75} aria-hidden="true" />} disabled={isBusy} onClick={onShare}>
+              <Button variant="ghost" icon={<Share2 size={20} strokeWidth={1.75} aria-hidden="true" />} disabled={isBusy} onClick={onShare}>
                 שיתוף
               </Button>
               <Button
