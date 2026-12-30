@@ -3,6 +3,7 @@ import type { ChatTurn } from '../../../../supabase/functions/_shared/reportComp
 import { israelToday } from '../../../lib/availability'
 import { composeReport } from '../../../lib/reportBuilder/composeReport'
 import type { ComposeProgress, Trial } from '../../../lib/reportBuilder/composeReport'
+import type { MapCoverage } from '../../../lib/reportBuilder/mapNotes'
 import { filterText, recordsBehind, withMissing } from '../../../lib/reportBuilder/pageData'
 import type { RecordsRequest } from '../../../lib/reportBuilder/pageData'
 import { createPageParts } from '../../../lib/reportBuilder/pageParts'
@@ -20,6 +21,7 @@ import { readSavedReport, readSavedReports, reportFromSaved, withoutName } from 
 import type { Sharing } from '../../../lib/reportBuilder/savedReports'
 import { copyTitle, isSaved, savedAfterChange } from '../../../lib/reportBuilder/savedState'
 import { knownNumbers, writtenNumbers } from '../../../lib/reportBuilder/strangeNumbers'
+import type { ListedVersion } from '../../../lib/reportBuilder/versionList'
 import { useSavedAs } from './saved/useSavedAs'
 
 const FAILED = 'הבקשה לא הצליחה. הדוח לא השתנה, ואפשר לנסות שוב.'
@@ -28,6 +30,7 @@ const FIRST_STAGE = 'קורא את הבקשה'
 const PAGE_BROKE = 'השינוי לא הצליח. הדוח נשאר כמו שהיה.'
 const OPENING = 'פותח את הדוח'
 const NOT_OPENED = 'הדוח לא נפתח. נסו שוב בעוד רגע.'
+const AS_OPENED = 'הדוח כמו שנפתח'
 const NOT_THERE = 'הדוח נמחק, או שהוא כבר לא משותף איתך.'
 const MAX_QUERY_CHARS = 300
 const BECAME_A_COPY = 'השינוי נעשה בעותק שלך, והדוח המקורי לא השתנה. כדי לשמור את העותק, לחצו על שמירה.'
@@ -101,10 +104,14 @@ export function useReportBuilder({ myId, isReportCovered, onProblem, onNotice }:
   const [messages, setMessages] = useState<BuilderMessage[]>([])
   const [version, setVersion] = useState<ReportVersion | null>(null)
   const [past, setPast] = useState<ReportVersion[]>([])
+  /** Every version that was made here, in order. */
+  const [versions, setVersions] = useState<ListedVersion<ReportVersion>[]>([])
   const [progress, setProgress] = useState<ComposeProgress | null>(null)
   /** Another version is being drawn. A request written meanwhile waits in its box. */
   const [isSwitching, setIsSwitching] = useState(false)
   const [records, setRecords] = useState<RecordsRequest | ChosenRecords | null>(null)
+  /** The maps of each version. A map is read after its page is drawn, and may be behind a tab. */
+  const [mapsOf, setMapsOf] = useState<ReadonlyMap<PageParts, MapCoverage[]>>(new Map())
   const shownPage = useRef<OpenedPage | null>(null)
   const work = useRef<AbortController | null>(null)
   const { savedAs, setSavedAs, belongTo, isSaving, store } = useSavedAs(onProblem)
@@ -130,7 +137,7 @@ export function useReportBuilder({ myId, isReportCovered, onProblem, onNotice }:
     if (!pagesRef.current) throw new ReportError(FAILED)
     const dates = [today, ...numbers.queries.flatMap(({ from, to, previous }) => [from, to, previous?.from ?? '', previous?.to ?? ''])]
     const known = knownNumbers(report, numbers.data, dates)
-    const parts = ready?.parts ?? createPageParts(numbers.queries, partReaders)
+    const parts: PageParts = ready?.parts ?? createPageParts(numbers.queries, partReaders, (maps) => setMapsOf((all) => new Map(all).set(parts, maps)))
     const opened = await openReportPage({
       box: pagesRef.current,
       page: report.page,
@@ -158,6 +165,8 @@ export function useReportBuilder({ myId, isReportCovered, onProblem, onNotice }:
   useEffect(() => shownPage.current?.setReachable(!isReportCovered), [version, isReportCovered])
 
   const say = (message: Omit<BuilderMessage, 'id'>) => setMessages((all) => [...all, { ...message, id: nextId() }])
+
+  const list = (made: ReportVersion, cause: string) => setVersions((all) => [...all, { version: made, cause }])
 
   /** From the first change on, a report that somebody else shared is the manager's own copy. */
   function letGoOfOthers() {
@@ -191,6 +200,7 @@ export function useReportBuilder({ myId, isReportCovered, onProblem, onNotice }:
       if (drawn) {
         if (version) setPast((all) => [...all, version])
         show(drawn)
+        list(drawn.version, request)
         letGoOfOthers()
       }
       say({ from: 'claude', text: reply, version: drawn?.version })
@@ -254,7 +264,10 @@ export function useReportBuilder({ myId, isReportCovered, onProblem, onNotice }:
       void ask(`להסיר את הסינון „${filterText(report.data.filters[index])}”, גם מהכותרות`)
       return 'by-claude'
     }
-    void change({ ...report, data: { ...report.data, filters } }, { mayBeBroken: version.isBroken }, () => setPast([...past, version]))
+    void change({ ...report, data: { ...report.data, filters } }, { mayBeBroken: version.isBroken }, (made) => {
+      setPast([...past, version])
+      list(made, `הסרת הסינון „${filterText(report.data.filters[index])}”`)
+    })
     return 'here'
   }
 
@@ -287,6 +300,7 @@ export function useReportBuilder({ myId, isReportCovered, onProblem, onNotice }:
       }
       if (!drawn) throw new ReportError(NOT_OPENED)
       show(drawn)
+      list(drawn.version, AS_OPENED)
       const { opened: { errors }, version: { report } } = drawn
       belongTo({ id, isMine: card.isMine, ownerName: card.ownerName, sharing: card.sharing, report })
       say({
@@ -308,12 +322,12 @@ export function useReportBuilder({ myId, isReportCovered, onProblem, onNotice }:
   /** Every version gets the new name, so going back to one takes back what Claude did and not the name. */
   function rename(title: string): Report | null {
     if (!version) return null
-    const versions = [version, ...past, ...messages.flatMap((message) => message.version ?? [])]
-    const renamed = new Map(versions.map(({ report }) => [report, retitled(report, title)]))
+    const renamed = new Map(versions.map(({ version: listed }) => listed).map(({ report }) => [report, retitled(report, title)]))
     const withName = (one: ReportVersion): ReportVersion => ({ ...one, report: renamed.get(one.report) ?? one.report })
     shownPage.current?.rename(version.report.data.title, title)
     setVersion(withName(version))
     setPast(past.map(withName))
+    setVersions(versions.map((listed) => ({ ...listed, version: withName(listed.version) })))
     setMessages(messages.map((message) => (message.version ? { ...message, version: withName(message.version) } : message)))
     return renamed.get(version.report) ?? null
   }
@@ -350,17 +364,21 @@ export function useReportBuilder({ myId, isReportCovered, onProblem, onNotice }:
     setMessages([])
     setVersion(null)
     setPast([])
+    setVersions([])
     setProgress(null)
     setRecords(null)
+    setMapsOf(new Map())
   }
 
   return {
     pagesRef,
     messages,
     version,
+    versions,
     progress,
     isSwitching,
     records,
+    mapsOf,
     canUndo: past.length > 0,
     savedAs,
     isSaving,

@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { MoreVertical } from 'lucide-react'
+import { Check, MoreVertical } from 'lucide-react'
 import {
   OVERFLOW_MENU_MIN_HEIGHT,
   OVERFLOW_MENU_MIN_WIDTH,
@@ -14,6 +14,9 @@ export type OverflowMenuItem = {
   disabled?: boolean
   /** Small line under the label, such as why the item is disabled. */
   hint?: string
+  icon?: ReactNode
+  /** For a menu that chooses one of its items: whether this is the chosen one. */
+  checked?: boolean
 }
 
 /** scrollHeight leaves out the 1px border above and below. */
@@ -26,6 +29,10 @@ type OverflowMenuProps = {
   label?: string
   /** Optional custom trigger; default is the 3-dot icon button. */
   trigger?: ReactNode
+  triggerClassName?: string
+  /** Fixed width of the panel. Without it, the panel is as wide as its items. */
+  width?: number
+  disabled?: boolean
 }
 
 export function OverflowMenu({
@@ -34,6 +41,9 @@ export function OverflowMenu({
   items,
   label = 'פעולות נוספות',
   trigger,
+  triggerClassName = 'icon-btn',
+  width,
+  disabled,
 }: OverflowMenuProps) {
   const triggerRef = useRef<HTMLButtonElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
@@ -63,7 +73,7 @@ export function OverflowMenu({
           trigger: { top: rect.top, bottom: rect.bottom, right: rect.right },
           viewport: { width: window.innerWidth, height: window.innerHeight },
           panelHeight: unconstrained,
-          minWidth: OVERFLOW_MENU_MIN_WIDTH,
+          minWidth: width ?? OVERFLOW_MENU_MIN_WIDTH,
         }),
       )
     }
@@ -76,7 +86,7 @@ export function OverflowMenu({
       window.removeEventListener('scroll', place, true)
     }
     // `placed`: the first pass guesses the height, the second measures the drawn panel.
-  }, [open, items.length, placed])
+  }, [open, items.length, placed, width])
 
   // The panel is portaled to the end of <body>, so Tab from the trigger never reaches it.
   useEffect(() => {
@@ -121,7 +131,8 @@ export function OverflowMenu({
       <button
         ref={triggerRef}
         type="button"
-        className="icon-btn"
+        className={triggerClassName}
+        disabled={disabled}
         aria-label={label}
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
@@ -140,13 +151,14 @@ export function OverflowMenu({
               id={menuId}
               className="overflow-menu__panel overflow-menu__panel--portal"
               role="menu"
-              style={{ top: coords.top, left: coords.left, maxHeight: coords.maxHeight }}
+              style={{ top: coords.top, left: coords.left, maxHeight: coords.maxHeight, width }}
             >
               {items.map((item) => (
                 <button
                   key={item.label}
                   type="button"
-                  role="menuitem"
+                  role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+                  aria-checked={item.checked}
                   className={item.danger ? 'is-danger' : undefined}
                   aria-disabled={item.disabled || undefined}
                   onClick={(event) => {
@@ -158,10 +170,12 @@ export function OverflowMenu({
                     item.onSelect()
                   }}
                 >
-                  {item.label}
-                  {item.hint ? (
-                    <span className="overflow-menu__hint t-caption text-muted">{item.hint}</span>
-                  ) : null}
+                  {item.icon ? <span className="overflow-menu__icon">{item.icon}</span> : null}
+                  <span className="overflow-menu__text">
+                    {item.label}
+                    {item.hint ? <span className="overflow-menu__hint t-caption text-muted">{item.hint}</span> : null}
+                  </span>
+                  {item.checked ? <Check className="overflow-menu__check" size={18} strokeWidth={2} aria-hidden="true" /> : null}
                 </button>
               ))}
             </div>,

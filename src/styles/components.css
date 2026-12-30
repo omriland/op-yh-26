@@ -6036,6 +6036,31 @@ html[data-keyboard-open] .event-form__footer {
   max-width: 260px;
 }
 
+.overflow-menu__panel button:has(> .overflow-menu__icon, > .overflow-menu__check) {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+}
+
+.overflow-menu__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.overflow-menu__icon,
+.overflow-menu__check {
+  flex: none;
+  margin-block-start: 3px;
+}
+
+.overflow-menu__icon {
+  color: var(--text-secondary);
+}
+
+.overflow-menu__check {
+  color: var(--accent);
+}
+
 .contact-card {
   display: flex;
   flex-direction: column;

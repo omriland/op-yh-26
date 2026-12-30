@@ -1,12 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent } from 'react'
-import { ArrowUp, BarChart3, MessageSquare, PanelRightClose, Plus, Square, Table2 } from 'lucide-react'
+import { ArrowUp, BarChart3, MapPinOff, MessageSquare, PanelRightClose, Plus, Square, Table2 } from 'lucide-react'
 import { MAX_REQUEST_CHARS } from '../../../../supabase/functions/_shared/reportCompose'
 import type { ComposeProgress } from '../../../lib/reportBuilder/composeReport'
+import { newMapNotes } from '../../../lib/reportBuilder/mapNotes'
+import type { MapCoverage } from '../../../lib/reportBuilder/mapNotes'
+import type { PageParts } from '../../../lib/reportBuilder/pageParts'
 import { REPORT_KIND_LABELS } from '../../../lib/reportBuilder/report'
 import type { Report } from '../../../lib/reportBuilder/report'
+import { versionNumber } from '../../../lib/reportBuilder/versionList'
+import type { ListedVersion } from '../../../lib/reportBuilder/versionList'
 import { Button, IconButton } from '../../ui/Button'
 import type { BuilderMessage, ReportVersion } from './useReportBuilder'
+import { Working } from './Working'
 
 const FIRST_IDEAS = [
   { kind: 'flexible', text: 'סיכום החודש להנהלה' },
@@ -21,26 +27,18 @@ function KindIcon({ kind }: { kind: Report['data']['kind'] }) {
   return <Icon size={20} strokeWidth={1.75} aria-hidden="true" />
 }
 
-function Working() {
-  return (
-    <span className="report-working" aria-hidden="true">
-      <i />
-      <i />
-      <i />
-    </span>
-  )
-}
-
 type VersionCardProps = { version: ReportVersion; number: number; isShown: boolean; isBusy: boolean; onOpen: () => void }
 function VersionCard({ version, number, isShown, isBusy, onOpen }: VersionCardProps) {
   const { kind, title } = version.report.data
   return (
     <button type="button" className="report-version" aria-pressed={isShown} disabled={isBusy} onClick={onOpen}>
-      <KindIcon kind={kind} />
+      <i className="report-version__tile">
+        <KindIcon kind={kind} />
+      </i>
       <span>
         <span className="t-body-strong">{title}</span>
         <span className="t-caption">
-          {REPORT_KIND_LABELS[kind]}, גרסה {number}
+          {REPORT_KIND_LABELS[kind]} · גרסה {number}
         </span>
       </span>
     </button>
@@ -104,8 +102,22 @@ function AskBox({ hasReport, isBusy, isWaiting, onAsk, onStop }: AskBoxProps) {
   )
 }
 
+type MapNotesProps = { version: ReportVersion; before: ReportVersion | undefined; mapsOf: ReadonlyMap<PageParts, MapCoverage[]> }
+/** Written by the system and not by Claude, who is never told how many events there are. */
+function MapNotes({ version, before, mapsOf }: MapNotesProps) {
+  const mapsBefore = before ? mapsOf.get(before.parts) : undefined
+  return newMapNotes(mapsOf.get(version.parts) ?? [], mapsBefore ?? []).map((note) => (
+    <p key={note} className="report-chat__map-note">
+      <MapPinOff size={18} strokeWidth={1.75} aria-hidden="true" />
+      <span>{note}</span>
+    </p>
+  ))
+}
+
 type ReportChatProps = {
   messages: BuilderMessage[]
+  versions: ListedVersion<ReportVersion>[]
+  mapsOf: ReadonlyMap<PageParts, MapCoverage[]>
   progress: ComposeProgress | null
   isSwitching: boolean
   shown: ReportVersion | null
@@ -119,17 +131,17 @@ type ReportChatProps = {
   onUnfold: () => void
 }
 
-export function ReportChat({ messages, progress, isSwitching, shown, onAsk, onStop, onOpenVersion, onStartOver, isFolded, onFold, onUnfold }: ReportChatProps) {
+export function ReportChat({ messages, versions, mapsOf, progress, isSwitching, shown, onAsk, onStop, onOpenVersion, onStartOver, isFolded, onFold, onUnfold }: ReportChatProps) {
   const chatRef = useRef<HTMLElement>(null)
   const logRef = useRef<HTMLDivElement>(null)
   const wasFolded = useRef(isFolded)
   const isBusy = progress !== null
-  const versions = messages.flatMap(({ version }) => version ?? [])
+  const answered = messages.flatMap(({ version }) => version ?? [])
 
   useEffect(() => {
     const log = logRef.current
     if (log && messages.length > 0) log.scrollTop = log.scrollHeight
-  }, [messages, progress, isFolded])
+  }, [messages, mapsOf, progress])
   // The button that was pressed is gone, so the keyboard goes on from what took its place.
   useEffect(() => {
     if (wasFolded.current === isFolded) return
@@ -168,10 +180,11 @@ export function ReportChat({ messages, progress, isSwitching, shown, onAsk, onSt
           ) : (
             <div key={id} className="report-chat__answer">
               <p>{text}</p>
+              {version ? <MapNotes version={version} before={answered[answered.indexOf(version) - 1]} mapsOf={mapsOf} /> : null}
               {version ? (
                 <VersionCard
                   version={version}
-                  number={versions.indexOf(version) + 1}
+                  number={versionNumber(versions, version.report)}
                   isShown={version.report === shown?.report}
                   isBusy={isBusy || isSwitching}
                   onOpen={() => onOpenVersion(version)}

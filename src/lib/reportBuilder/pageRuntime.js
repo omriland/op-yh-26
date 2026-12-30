@@ -389,12 +389,6 @@ function startReportPage(data, knownNumbers, run) {
     return `<button type="button" class="r-pin" data-places="${esc(JSON.stringify(places))}" style="${place}" aria-label="${esc(label)}" title="${esc(label)}"><i>${count === 1 ? '' : num(count)}</i></button>`
   }
 
-  function mapNote({ total, onMap, image }) {
-    if (onMap === 0) return `לאף אחד מ-${num(total)} האירועים אין מיקום על המפה.`
-    const missing = total > onMap ? ` ל-${num(total - onMap)} אין מיקום רשום, והם לא על המפה.` : ''
-    return `על המפה ${num(onMap)} מתוך ${num(total)} אירועים.${missing}${image ? '' : ' תמונת המפה לא נטענה, והנקודות במקומן.'}`
-  }
-
   function map(box, id, options) {
     box.innerHTML = MAP_FRAME
     const [plot, layer, note, whole] = ['.r-plane', '.r-layer', '.r-note', '[data-whole]'].map((name) => box.querySelector(name))
@@ -420,7 +414,11 @@ function startReportPage(data, knownNumbers, run) {
       whole.hidden = !answer.isMoved
       box.querySelector('[data-zoom="1"]').disabled = !answer.canZoomIn
       box.querySelector('[data-zoom="-1"]').disabled = !answer.canZoomOut
-      note.textContent = mapNote(answer)
+      note.textContent = answer.note
+      // What is missing is said before the map, where it is seen.
+      const isLacking = answer.onMap < answer.total
+      note.classList.toggle('r-lacking', isLacking)
+      if (isLacking && note.previousSibling) box.prepend(note)
     })
     const askWith = (change) => ask({ width, height: height(), change })
     // The picture moves at once. A new one is asked for only when the hand rests, because a held key moves thirty times a second.

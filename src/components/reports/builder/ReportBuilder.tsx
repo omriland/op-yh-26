@@ -9,12 +9,14 @@ import { useMediaQuery } from '../../../lib/useMediaQuery'
 import { AlertDialog } from '../../ui/AlertDialog'
 import { Button } from '../../ui/Button'
 import { useToast } from '../../ui/Toast'
+import { copyReportLink } from './saved/copyReportLink'
 import { ReportShareDialog } from './saved/ReportShareDialog'
 import { SavedReports } from './saved/SavedReports'
 import { ReportChat } from './ReportChat'
 import { ReportPhotoDialog } from './ReportPhotoDialog'
 import { ReportRecordsDialog } from './ReportRecordsDialog'
 import { ReportToolbar } from './ReportToolbar'
+import { Working } from './Working'
 import { useReportBuilder } from './useReportBuilder'
 import './ReportBuilder.css'
 
@@ -28,6 +30,19 @@ function basisText({ basis, queries }: ReportNumbers): string {
   const notes = skippedFilters(queries).map((note) => `${note}. `)
   const counted = counts.length > 0 ? `מבוסס על ${counts.join(', ')}. ` : ''
   return `${counted}${notes.join('')}`.trim()
+}
+
+const SWITCHING = 'מעדכן את הדוח'
+/** Over the report while it changes. The chat says the same to screen readers. */
+function ReportWorking({ stage }: { stage: string }) {
+  return (
+    <div className="report-stage__working" aria-hidden="true">
+      <p>
+        <Working />
+        {stage}
+      </p>
+    </div>
+  )
 }
 
 type ReportBuilderProps = {
@@ -54,6 +69,7 @@ export function ReportBuilder({ myId, children, onOpenEvent }: ReportBuilderProp
     onOpenEvent(eventId)
   }
   const isBusy = progress !== null
+  const isChanging = isBusy || builder.isSwitching
   const isFirstReport = isBusy && !version
   // An answer without a new report is only in the chat: a question, or why the request failed.
   const lastMessage = builder.messages.at(-1)
@@ -91,6 +107,8 @@ export function ReportBuilder({ myId, children, onOpenEvent }: ReportBuilderProp
       </div>
       <ReportChat
         messages={builder.messages}
+        versions={builder.versions}
+        mapsOf={builder.mapsOf}
         progress={progress}
         isSwitching={builder.isSwitching}
         shown={version}
@@ -105,20 +123,25 @@ export function ReportBuilder({ myId, children, onOpenEvent }: ReportBuilderProp
         onFold={() => setIsChatFolded(true)}
         onUnfold={() => setIsChatFolded(false)}
       />
-      <section className="report-stage" aria-label="תוצאות" aria-busy={isBusy}>
+      <section className="report-stage" aria-label="תוצאות" aria-busy={isChanging}>
         {version ? (
           <ReportToolbar
             version={version}
+            versions={builder.versions}
             basis={basisText(version.numbers)}
             savedAs={builder.savedAs}
             isUnsaved={builder.isUnsaved}
             isSaving={builder.isSaving}
+            onOpenVersion={builder.goTo}
             onRename={builder.rename}
             onSave={() => void save()}
             onShare={() => setIsSharing(true)}
             onCopy={() => void copy()}
+            onCopyLink={() => {
+              if (builder.savedAs) void copyReportLink(builder.savedAs.id, showToast, onProblem)
+            }}
             canUndo={builder.canUndo}
-            isBusy={isBusy || builder.isSwitching}
+            isBusy={isChanging}
             onUndo={builder.undo}
             onRemoveFilter={(index) => {
               if (builder.removeFilter(index) !== 'by-claude') return
@@ -131,6 +154,7 @@ export function ReportBuilder({ myId, children, onOpenEvent }: ReportBuilderProp
         ) : null}
         <div className="report-stage__body">
           <div className="report-stage__pages" ref={builder.pagesRef} />
+          {version && isChanging ? <ReportWorking stage={progress?.stage ?? SWITCHING} /> : null}
           {isFirstReport ? (
             <div className="report-stage__skeleton" aria-hidden="true">
               {Array.from({ length: 8 }, (_, place) => (
