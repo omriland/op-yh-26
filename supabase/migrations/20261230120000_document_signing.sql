@@ -6,13 +6,10 @@
 -- report_document_status_summary. Safe to run more than once.
 --
 -- A signature is lasting proof. Clients cannot change or delete it, and it keeps
--- the signer's name and callsign as they were. Content is frozen once published
--- (a replacement is a new document), a signed document cannot be deleted, and
--- account deletion keeps the record and the drawn image. A "view as" session
+-- the signer's name and callsign as they were. A published request is frozen, its
+-- content, terms and audience (a change is a new document), a signed document
+-- cannot be deleted, and account deletion keeps the record and the drawn image. A "view as" session
 -- cannot sign. A PDF cannot be published before its file is uploaded.
---
--- Publishing freezes the content only. An admin may still change who is asked,
--- whether it is mandatory and the due date.
 --
 -- App Review demo accounts get nothing from these tables, buckets and RPCs.
 
@@ -130,14 +127,54 @@ begin
     raise exception 'document_identity_locked' using errcode = '42501';
   end if;
 
-  -- Members may already have it open, so what they sign must not move.
+  -- Members may already have it open, so what they sign and on what terms must not move.
   if old.published_at is not null
      and (new.name is distinct from old.name
        or new.storage_path is distinct from old.storage_path
-       or new.body_text is distinct from old.body_text) then
+       or new.body_text is distinct from old.body_text
+       or new.is_mandatory is distinct from old.is_mandatory
+       or new.due_date is distinct from old.due_date
+       or new.audience_kind is distinct from old.audience_kind) then
     raise exception 'published_document_locked' using errcode = '42501';
   end if;
 
+  return new;
+end;
+$$;
+
+-- Who is asked is settled at publishing. Security definer, to lock the document
+-- row, so a change cannot slip in while it is being published.
+create or replace function public.document_audience_lock_published()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  -- Removing a profile cascades here and must not be stopped. Removing a document
+  -- does too, and passes below because the document is already gone.
+  if tg_op = 'DELETE' then
+    if not exists (select 1 from public.profiles p where p.id = old.user_id) then
+      return old;
+    end if;
+  end if;
+
+  if exists (
+    select 1
+    from (
+      select d.published_at
+      from public.documents d
+      where d.id in (old.document_id, new.document_id)
+      for share
+    ) parent
+    where parent.published_at is not null
+  ) then
+    raise exception 'published_document_locked' using errcode = '42501';
+  end if;
+
+  if tg_op = 'DELETE' then
+    return old;
+  end if;
   return new;
 end;
 $$;
@@ -252,6 +289,8 @@ $$;
 
 revoke all on function public.document_signing_set_updated_at() from public, anon, authenticated;
 revoke all on function public.documents_lock_identity() from public, anon, authenticated;
+revoke all on function public.document_audience_lock_published()
+  from public, anon, authenticated;
 revoke all on function public.document_signatures_lock_identity() from public, anon, authenticated;
 revoke all on function public.document_signatures_stamp_signed_at() from public, anon, authenticated;
 revoke all on function public.documents_stamp_published_at() from public, anon, authenticated;
@@ -264,6 +303,11 @@ drop trigger if exists documents_lock_identity on public.documents;
 create trigger documents_lock_identity
   before update on public.documents
   for each row execute function public.documents_lock_identity();
+
+drop trigger if exists document_audience_lock_published on public.document_audience;
+create trigger document_audience_lock_published
+  before insert or update or delete on public.document_audience
+  for each row execute function public.document_audience_lock_published();
 
 drop trigger if exists documents_stamp_created_by on public.documents;
 create trigger documents_stamp_created_by
