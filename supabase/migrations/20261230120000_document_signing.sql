@@ -9,7 +9,10 @@
 -- the signer's name and callsign as they were. Content is frozen once published
 -- (a replacement is a new document), a signed document cannot be deleted, and
 -- account deletion keeps the record and the drawn image. A "view as" session
--- cannot sign.
+-- cannot sign. A PDF cannot be published before its file is uploaded.
+--
+-- Publishing freezes the content only. An admin may still change who is asked,
+-- whether it is mandatory and the due date.
 --
 -- App Review demo accounts get nothing from these tables, buckets and RPCs.
 
@@ -36,7 +39,12 @@ create table if not exists public.documents (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint documents_content_matches_kind check (
-    (kind = 'document' and storage_path is not null and body_text is null)
+    (
+      kind = 'document'
+      and storage_path is not null
+      and storage_path = id::text || '.pdf'
+      and body_text is null
+    )
     or (
       kind = 'message'
       and storage_path is null
@@ -78,7 +86,12 @@ create table if not exists public.document_signatures (
     or (
       signature_kind = 'typed'
       and signature_storage_path is null
-      and length(btrim(coalesce(signature_text, ''), E' \t\r\n')) > 0
+      -- Every space JavaScript's trim() removes, so a signature is never blank.
+      and length(btrim(
+        coalesce(signature_text, ''),
+        E' \t\n\r\f\u000B\u00A0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006'
+        '\u2007\u2008\u2009\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF'
+      )) > 0
     )
   )
 );
@@ -109,6 +122,10 @@ as $$
 begin
   if new.id is distinct from old.id
      or new.kind is distinct from old.kind
+     -- The author can only be cleared, and only once that profile is gone.
+     or (new.created_by is distinct from old.created_by
+       and (new.created_by is not null
+         or exists (select 1 from public.profiles p where p.id = old.created_by)))
      or new.created_at is distinct from old.created_at then
     raise exception 'document_identity_locked' using errcode = '42501';
   end if;
@@ -121,6 +138,46 @@ begin
     raise exception 'published_document_locked' using errcode = '42501';
   end if;
 
+  return new;
+end;
+$$;
+
+-- Whatever author the client sends is ignored.
+create or replace function public.documents_stamp_created_by()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  new.created_by := auth.uid();
+  return new;
+end;
+$$;
+
+-- Nobody may be asked to sign a PDF that is not there yet.
+create or replace function public.documents_require_file_on_first_publish()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.kind <> 'document' or not new.is_published then
+    return new;
+  end if;
+  if tg_op = 'UPDATE' then
+    if old.published_at is not null then
+      return new;
+    end if;
+  end if;
+  if not exists (
+    select 1
+    from storage.objects o
+    where o.bucket_id = 'documents'
+      and o.name = new.storage_path
+  ) then
+    raise exception 'document_file_missing' using errcode = '23514';
+  end if;
   return new;
 end;
 $$;
@@ -198,12 +255,25 @@ revoke all on function public.documents_lock_identity() from public, anon, authe
 revoke all on function public.document_signatures_lock_identity() from public, anon, authenticated;
 revoke all on function public.document_signatures_stamp_signed_at() from public, anon, authenticated;
 revoke all on function public.documents_stamp_published_at() from public, anon, authenticated;
+revoke all on function public.documents_stamp_created_by() from public, anon, authenticated;
+revoke all on function public.documents_require_file_on_first_publish()
+  from public, anon, authenticated;
 revoke all on function public.document_signatures_copy_signer() from public, anon, authenticated;
 
 drop trigger if exists documents_lock_identity on public.documents;
 create trigger documents_lock_identity
   before update on public.documents
   for each row execute function public.documents_lock_identity();
+
+drop trigger if exists documents_stamp_created_by on public.documents;
+create trigger documents_stamp_created_by
+  before insert on public.documents
+  for each row execute function public.documents_stamp_created_by();
+
+drop trigger if exists documents_require_file_on_first_publish on public.documents;
+create trigger documents_require_file_on_first_publish
+  before insert or update on public.documents
+  for each row execute function public.documents_require_file_on_first_publish();
 
 drop trigger if exists documents_set_updated_at on public.documents;
 create trigger documents_set_updated_at
@@ -446,6 +516,12 @@ create policy documents_storage_insert on storage.objects
     bucket_id = 'documents'
     and name ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.pdf$'
     and (public.has_role(auth.uid(), 'admin') or public.has_role(auth.uid(), 'super_admin'))
+    and not exists (
+      select 1
+      from public.documents d
+      where d.storage_path = objects.name
+        and d.published_at is not null
+    )
   );
 
 drop policy if exists documents_storage_select on storage.objects;
@@ -504,6 +580,8 @@ create policy document_signatures_storage_select on storage.objects
 
 -- Only the person's own upload that no signature uses: a failed signing can
 -- clean up, and a signed image can never be deleted.
+-- Known gap: a signer who deletes their image from a second connection while
+-- their own signature is still being saved leaves a signature with no image.
 drop policy if exists document_signatures_storage_delete on storage.objects;
 create policy document_signatures_storage_delete on storage.objects
   for delete to authenticated

@@ -16,7 +16,10 @@ export function isValidTypedSignature(typedName: string): boolean {
   return typedName.trim().length > 0
 }
 
-export type UploadSignatureResult = { ok: true } | { ok: false; error: string }
+/** `alreadySigned` means an earlier signature stands and this drawing was not kept. */
+export type UploadSignatureResult =
+  | { ok: true; alreadySigned: boolean }
+  | { ok: false; error: string }
 
 async function findOwnSignatureId(documentId: string, userId: string): Promise<string | null> {
   const { data, error } = await supabase
@@ -59,9 +62,10 @@ export async function uploadSignature(input: {
     signature_kind: 'drawn',
     signature_storage_path: storagePath,
   })
-  if (!insertError) return { ok: true }
+  if (!insertError) return { ok: true, alreadySigned: false }
 
   const savedId = await findOwnSignatureId(input.documentId, input.userId)
-  if (savedId !== signatureId) await removeUnusedSignatureFile(storagePath)
-  return savedId ? { ok: true } : { ok: false, error: SIGNATURE_SAVE_FAILED }
+  if (savedId === signatureId) return { ok: true, alreadySigned: false }
+  await removeUnusedSignatureFile(storagePath)
+  return savedId ? { ok: true, alreadySigned: true } : { ok: false, error: SIGNATURE_SAVE_FAILED }
 }

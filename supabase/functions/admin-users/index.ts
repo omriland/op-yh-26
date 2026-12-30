@@ -462,7 +462,7 @@ async function writeImpersonationAudit(
     reason?: string | null;
     session_id?: string | null;
   },
-) {
+): Promise<boolean> {
   const { error } = await adminClient.from("impersonation_audit").insert({
     actor_user_id: row.actor_user_id,
     target_user_id: row.target_user_id,
@@ -473,6 +473,7 @@ async function writeImpersonationAudit(
   if (error) {
     console.error("impersonation_audit", error.message);
   }
+  return !error;
 }
 
 async function handleImpersonate(
@@ -604,14 +605,19 @@ async function handleImpersonate(
     return json(500, { error: "פתיחת הצפייה נכשלה. נסו שוב." });
   }
 
-  // The session id lets delete-account refuse to delete an account from a
-  // "view as" session.
-  await writeImpersonationAudit(adminClient, {
-    actor_user_id: actorId,
-    target_user_id: targetId,
-    action: "started",
-    session_id: jwtSessionId(`Bearer ${accessToken}`),
-  });
+  // The session id is how delete-account and document signing refuse a "view as"
+  // session, so no tokens are handed out unless it was recorded.
+  const sessionId = jwtSessionId(`Bearer ${accessToken}`);
+  const isSessionRecorded = sessionId !== null &&
+    (await writeImpersonationAudit(adminClient, {
+      actor_user_id: actorId,
+      target_user_id: targetId,
+      action: "started",
+      session_id: sessionId,
+    }));
+  if (!isSessionRecorded) {
+    return json(500, { error: "פתיחת הצפייה נכשלה. נסו שוב." });
+  }
 
   return json(200, {
     ok: true,
