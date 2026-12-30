@@ -10,7 +10,7 @@ export const DOCUMENT_NAME_MAX = 200
 export const DOCUMENT_BODY_MAX = 5000
 const DOCUMENT_FILE_MAX_BYTES = 20 * 1024 * 1024
 const DOCUMENT_BUCKET = 'documents'
-const PUBLISH_FAILED = 'פרסום הבקשה נכשל. בדקו את החיבור ונסו שוב.'
+export const PUBLISH_FAILED = 'פרסום הבקשה נכשל. בדקו את החיבור ונסו שוב.'
 
 type SignerRow = { signed_at: string | null; due_date: string | null }
 
@@ -108,9 +108,15 @@ export type SigningRequestErrors = Partial<
   Record<'name' | 'kind' | 'bodyText' | 'file' | 'audience', string>
 >
 
+/** Some systems report no type at all for a picked PDF; then the name decides. */
+function isPdfFile(file: File): boolean {
+  if (file.type) return file.type === 'application/pdf'
+  return file.name.toLowerCase().endsWith('.pdf')
+}
+
 function documentFileError(file: File | null): string | undefined {
   if (!file) return 'בחרו קובץ PDF.'
-  if (file.type !== 'application/pdf') return 'אפשר להעלות רק קובץ PDF.'
+  if (!isPdfFile(file)) return 'אפשר להעלות רק קובץ PDF.'
   if (file.size > DOCUMENT_FILE_MAX_BYTES) return 'הקובץ גדול מדי. אפשר להעלות עד 20MB.'
   return undefined
 }
@@ -130,6 +136,20 @@ export function signingRequestErrors(draft: SigningRequestDraft): SigningRequest
   return errors
 }
 
+/** Editing a field clears its own error; the other fields keep theirs. */
+export function errorsAfterDraftChange(
+  errors: SigningRequestErrors,
+  change: Partial<SigningRequestDraft>,
+): SigningRequestErrors {
+  const remaining = { ...errors }
+  if ('name' in change) delete remaining.name
+  if ('kind' in change) delete remaining.kind
+  if ('bodyText' in change) delete remaining.bodyText
+  if ('file' in change) delete remaining.file
+  if ('audienceKind' in change || 'chosenUserIds' in change) delete remaining.audience
+  return remaining
+}
+
 /** The people who can still be added to a chosen audience. */
 export function audiencePickerOptions<T extends { id: string; full_name: string; callsign: string }>(
   roster: readonly T[],
@@ -147,9 +167,11 @@ export function audiencePickerOptions<T extends { id: string; full_name: string;
 }
 
 async function uploadDocumentFile(storagePath: string, file: File): Promise<boolean> {
+  // Storage takes the type from the blob itself, and the bucket accepts only PDF.
+  const pdf = file.slice(0, file.size, 'application/pdf')
   const { error } = await supabase.storage
     .from(DOCUMENT_BUCKET)
-    .upload(storagePath, file, { contentType: 'application/pdf', upsert: false })
+    .upload(storagePath, pdf, { upsert: false })
   if (error) console.error('[signing request] file upload failed', error.message)
   return !error
 }

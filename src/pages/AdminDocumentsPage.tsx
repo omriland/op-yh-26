@@ -19,6 +19,8 @@ import {
   loadAllRequestsSummary,
   loadDocumentSignatures,
   overdueCount,
+  errorsAfterDraftChange,
+  PUBLISH_FAILED,
   publishSigningRequest,
   requestTotals,
   signedCount,
@@ -359,7 +361,7 @@ function SigningRequestCreateForm({ onPublished }: { onPublished: () => void }) 
 
   function changeDraft(change: Partial<SigningRequestDraft>) {
     setDraft((current) => ({ ...current, ...change }))
-    setErrors({})
+    setErrors((current) => errorsAfterDraftChange(current, change))
   }
 
   async function submitSigningRequest() {
@@ -368,7 +370,11 @@ function SigningRequestCreateForm({ onPublished }: { onPublished: () => void }) 
     if (Object.keys(nextErrors).length > 0) return
     setSaving(true)
     const result = await publishSigningRequest(draft)
-    setSaving(false)
+      .catch((error: unknown) => {
+        console.error('[signing request] publish threw', error)
+        return { ok: false as const, error: PUBLISH_FAILED }
+      })
+      .finally(() => setSaving(false))
     if (!result.ok) {
       show(result.error, 'alert')
       return
@@ -480,7 +486,7 @@ function SigningPdfPicker({
       <input
         ref={inputRef}
         type="file"
-        accept="application/pdf"
+        accept="application/pdf,.pdf"
         hidden
         onChange={(event) => onChange({ file: event.target.files?.[0] ?? null })}
       />
