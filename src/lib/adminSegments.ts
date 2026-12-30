@@ -1,9 +1,10 @@
-export type AdminSegment = 'users' | 'reports' | 'fuel_quarter' | 'lists'
+export type AdminSegment = 'users' | 'reports' | 'fuel_quarter' | 'documents' | 'lists'
 
 export const ADMIN_SEGMENTS: { id: AdminSegment; label: string }[] = [
   { id: 'users', label: 'משתמשים' },
   { id: 'reports', label: 'דוחות וסטטיסטיקות' },
   { id: 'fuel_quarter', label: 'ניהול דלק' },
+  { id: 'documents', label: 'מסמכים' },
   { id: 'lists', label: 'הגדרות' },
 ]
 

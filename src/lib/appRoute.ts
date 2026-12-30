@@ -18,6 +18,7 @@ export type AppRouteView =
   | 'map'
   | 'reports'
   | 'fuel_quarter'
+  | 'documents'
   | 'lists'
   | 'profile'
   | 'feedback'
@@ -79,6 +80,7 @@ const VIEW_TO_SLUG: Record<AppRouteView, string> = {
   map: 'map',
   reports: 'reports',
   fuel_quarter: 'fuel-quarter',
+  documents: 'documents',
   lists: 'lists',
   profile: 'profile',
   feedback: 'feedback',
@@ -389,6 +391,7 @@ export function isAllowedAppView(view: AppRouteView, access: AppRouteAccess): bo
       return access.manages
     case 'users':
     case 'fuel_quarter':
+    case 'documents':
     case 'lists':
       return access.isAdmin
     case 'personal_file':
