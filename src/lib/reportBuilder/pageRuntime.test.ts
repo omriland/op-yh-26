@@ -5,6 +5,10 @@ import { reportDocument } from './reportFrame'
 const data: FrameData = {
   sum: { kind: 'total', label: 'סיכום', names: { events: 'אירועים' }, values: { events: 12 }, previous: { events: null }, previousText: '' },
   fuel: { kind: 'missing', label: 'צריכת דלק' },
+  list: {
+    kind: 'list', source: 'events', label: 'אירועים', names: ['מספר', 'סוג', 'מיקום'], total: 2,
+    rows: [{ values: [1041, 'תאונה', 'כביש 6 צפון, אחרי מחלף <קסם> לכיוון ירושלים'] }, { values: [987, '', 'כביש 2'] }],
+  },
 }
 
 function fakeElement(dataset: Record<string, string>) {
@@ -86,6 +90,22 @@ describe('a query that no longer exists, on the page', () => {
   })
   it('still reports a query that was never in the report', () => {
     expect(drawPage([fakeElement({ n: 'other.km' })])).toContainEqual({ run: 7, error: expect.stringContaining('other') })
+  })
+})
+
+describe('a table on the page', () => {
+  it('keeps a number, a name and an empty cell in one line, and lets only long words go down to another', () => {
+    const box = fakeElement({ chart: 'table', q: 'list' })
+    drawPage([box])
+    const cells = [...box.innerHTML.matchAll(/<td ?(.*?)>(.*?)<\/td>/g)].map(([, how, text]) => [text, how])
+    expect(cells).toEqual([
+      ['1,041', 'class="r-short"'],
+      ['תאונה', 'class="r-short"'],
+      ['כביש 6 צפון, אחרי מחלף &lt;קסם&gt; לכיוון ירושלים', ''],
+      ['987', 'class="r-short"'],
+      ['—', 'class="r-short"'],
+      ['כביש 2', 'class="r-short"'],
+    ])
   })
 })
 

@@ -118,10 +118,13 @@ button {
   font-size: 13px;
   line-height: 18px;
 }
+/* The same table as in the list that opens from a number or a map (ReportBuilder.css, .report-records). */
 table {
   width: 100%;
   border-collapse: collapse;
+  background: var(--card);
   font-size: 15px;
+  line-height: 20px;
 }
 th {
   font-size: 13px;
@@ -130,17 +133,23 @@ th {
   background: var(--sunken);
   text-align: start;
   height: 36px;
-  padding-inline: 10px;
+  padding-inline: 12px;
   white-space: nowrap;
 }
 td {
   border-block-start: 1px solid var(--hair);
-  height: 42px;
-  padding-inline: 10px;
-  white-space: nowrap;
+  height: 44px;
+  padding: 4px 12px;
+  text-align: start;
 }
-.n,.n button {
-  text-align: end;
+@media (hover: hover) {
+  tbody tr:hover {
+    background: var(--subtle);
+  }
+}
+/* A name, a date or a number stays in one line. Only long words go down to another. */
+.r-short {
+  white-space: nowrap;
 }
 .r-scroll {
   overflow-x: auto;
@@ -550,6 +559,9 @@ td {
   th,td {
     white-space: normal;
     padding-inline: 6px;
+  }
+  .r-short {
+    white-space: normal;
   }
   th {
     padding-block: 6px;
