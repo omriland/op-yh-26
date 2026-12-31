@@ -9,7 +9,7 @@ export function AndroidAppOffer({ onOpenAndroid }: { onOpenAndroid: () => void }
 
   return (
     <div className="android-offer" role="region" aria-label="הורדת אפליקציה">
-      <p className="t-body-strong">יש אפליקציה לאנדרואיד</p>
+      <p className="t-body-strong">יש אפליקציה חדשה לאנדרואיד</p>
       <p className="t-caption text-secondary">
         מומלץ להתקין את אבן דרך ולהשתמש באפליקציה במקום בדפדפן.
       </p>
