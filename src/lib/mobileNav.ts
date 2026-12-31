@@ -9,6 +9,9 @@ export const MOBILE_TAB_MAX = 4
 
 export const MOBILE_MORE_LABEL = 'עוד'
 
+/** Always behind עוד, and never counted when choosing the tabs, so it displaces none. */
+const MOBILE_MORE_ONLY = new Set<string>(['my_documents'])
+
 const PRIMARY_RANK = new Map<string, number>(
   MOBILE_TAB_PRIMARY.map((view, index) => [view, index]),
 )
@@ -32,24 +35,25 @@ export function splitMobileNav<T extends { view?: string; children?: readonly un
   entries: readonly T[],
 ): { tabs: T[]; more: T[] } {
   const menus = entries.filter(isMenu)
-  const rest = entries.filter((entry) => !isMenu(entry))
+  const moreOnly = entries.filter((entry) => MOBILE_MORE_ONLY.has(entry.view ?? ''))
+  const rest = entries.filter((entry) => !isMenu(entry) && !moreOnly.includes(entry))
   const ordered = [...rest].sort((a, b) => rank(a.view ?? '') - rank(b.view ?? ''))
 
   if (menus.length === 0) {
     if (ordered.length <= MOBILE_TAB_MAX) {
-      return { tabs: ordered, more: [] }
+      return { tabs: ordered, more: moreOnly }
     }
     return {
       tabs: ordered.slice(0, MOBILE_TAB_MAX - 1),
-      more: ordered.slice(MOBILE_TAB_MAX - 1),
+      more: [...ordered.slice(MOBILE_TAB_MAX - 1), ...moreOnly],
     }
   }
 
   if (ordered.length <= MOBILE_TAB_MAX - 1) {
-    return { tabs: ordered, more: menus }
+    return { tabs: ordered, more: [...moreOnly, ...menus] }
   }
   return {
     tabs: ordered.slice(0, MOBILE_TAB_MAX - 1),
-    more: [...ordered.slice(MOBILE_TAB_MAX - 1), ...menus],
+    more: [...ordered.slice(MOBILE_TAB_MAX - 1), ...moreOnly, ...menus],
   }
 }

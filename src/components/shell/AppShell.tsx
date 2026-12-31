@@ -19,6 +19,7 @@ import {
   Ellipsis,
   Eye,
   FilePenLine,
+  FileSignature,
   Fuel,
   History,
   ListChecks,
@@ -92,6 +93,7 @@ export type AppView =
   | 'reports'
   | 'fuel_quarter'
   | 'documents'
+  | 'my_documents'
   | 'lists'
   | 'profile'
   | 'feedback'
@@ -226,6 +228,7 @@ export const NAV_ICONS: Record<AppView, ReactNode> = {
   reports: <BarChart3 size={24} strokeWidth={1.75} aria-hidden="true" />,
   fuel_quarter: <Fuel size={24} strokeWidth={1.75} aria-hidden="true" />,
   documents: <FilePenLine size={24} strokeWidth={1.75} aria-hidden="true" />,
+  my_documents: <FileSignature size={24} strokeWidth={1.75} aria-hidden="true" />,
   lists: <Settings size={24} strokeWidth={1.75} aria-hidden="true" />,
   profile: <UserRound size={24} strokeWidth={1.75} aria-hidden="true" />,
   feedback: <MessageSquarePlus size={24} strokeWidth={1.75} aria-hidden="true" />,
