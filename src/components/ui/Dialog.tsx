@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { sheetAboveKeyboard, shouldScrollFocusedField } from '../../lib/appViewport'
 import { escapeBelongsToPopup, shouldDismissDialogBackdrop } from '../../lib/dialogDismiss'
+import { dialogStack } from '../../lib/dialogStack'
 import { useIsDesktop } from '../../lib/useMediaQuery'
 
 type DialogProps = {
@@ -110,7 +111,11 @@ export function Dialog({
     const first = node?.querySelector<HTMLElement>(FOCUSABLE)
     ;(first ?? node)?.focus()
 
+    const stackEntry = {}
+    const removeFromStack = dialogStack.add(stackEntry)
+
     function onKeyDown(event: KeyboardEvent) {
+      if (!dialogStack.isTop(stackEntry)) return
       if (event.key === 'Escape') {
         if (escapeBelongsToPopup(event.target)) return
         event.stopPropagation()
@@ -143,6 +148,7 @@ export function Dialog({
     document.addEventListener('keydown', onKeyDown, true)
     return () => {
       document.removeEventListener('keydown', onKeyDown, true)
+      removeFromStack()
       restoreTo.current?.focus?.()
     }
   }, [open])

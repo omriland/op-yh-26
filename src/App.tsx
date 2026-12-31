@@ -1408,6 +1408,7 @@ function Gate() {
           key={sectionReset}
           userId={user.id}
           viewOnly={superAdminChrome.impersonating}
+          pendingCount={pendingDocuments?.length ?? 0}
         />
       ) : activeView === 'map' ? (
         <div className="page--wide">

@@ -20,10 +20,12 @@ type MyDocumentsPageProps = {
   userId: string
   /** A "view as" session cannot sign for the member. */
   viewOnly: boolean
+  /** Changes when an item is signed in the login gate, over this page. */
+  pendingCount: number
 }
 
-export function MyDocumentsPage({ userId, viewOnly }: MyDocumentsPageProps) {
-  const { documents, failed, reload } = useMyDocuments(userId)
+export function MyDocumentsPage({ userId, viewOnly, pendingCount }: MyDocumentsPageProps) {
+  const { documents, failed, reload } = useMyDocuments(userId, pendingCount)
   const [openedId, setOpenedId] = useState<string | null>(null)
   const openedDocument = documents?.find((document) => document.id === openedId)
 
@@ -53,7 +55,7 @@ export function MyDocumentsPage({ userId, viewOnly }: MyDocumentsPageProps) {
 }
 
 /** A reload keeps the rows on screen until the new ones arrive. */
-function useMyDocuments(userId: string) {
+function useMyDocuments(userId: string, pendingCount: number) {
   const [documents, setDocuments] = useState<MyDocument[] | null>(null)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -72,7 +74,7 @@ function useMyDocuments(userId: string) {
     return () => {
       active = false
     }
-  }, [userId, attempt])
+  }, [userId, attempt, pendingCount])
 
   const reload = useCallback(() => setAttempt((value) => value + 1), [])
 
