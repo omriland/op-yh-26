@@ -45,6 +45,12 @@ describe('PRIVACY_POLICY', () => {
     expect(text).toMatch(/מי נדרש עדכון/)
   })
 
+  it('says that signatures are collected and kept after the account is deleted', () => {
+    const text = privacyPolicyPlainText()
+    expect(text).toMatch(/חתימות על מסמכים והודעות: .* ומועד החתימה/)
+    expect(text).toMatch(/רשומות החתימה .* נשמרות גם אחרי מחיקת החשבון/)
+  })
+
   it('says that address coordinates go to an outside routing server, without names', () => {
     const text = privacyPolicyPlainText()
     expect(text).toMatch(/נקודות הציון של הכתובות .* נשלחות לשרת ניווט ציבורי/)

@@ -54,6 +54,9 @@ create function auth.role() returns text language sql stable as $$
     (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role')
   )::text
 $$;
+create function auth.jwt() returns jsonb language sql stable as $$
+  select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb
+$$;
 grant execute on all functions in schema auth to anon, authenticated, service_role;
 
 -- storage -------------------------------------------------------------------
@@ -75,6 +78,7 @@ create table storage.objects (
   bucket_id text references storage.buckets (id),
   name text,
   owner uuid,
+  owner_id text,
   metadata jsonb,
   created_at timestamptz default now(),
   updated_at timestamptz default now()

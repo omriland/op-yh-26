@@ -14,6 +14,9 @@ import { Button } from './components/ui/Button'
 import { AlertDialog } from './components/ui/AlertDialog'
 import { PersonalVehiclePrompt } from './components/profile/PersonalVehiclePrompt'
 import { OtpGate } from './components/otp/OtpGate'
+import { MandatoryDocumentGate } from './components/documents/MandatoryDocumentGate'
+import { usePendingDocuments } from './components/documents/usePendingDocuments'
+import { shouldBlockForDocuments } from './lib/documents/pendingDocuments'
 import { ShieldAlert } from 'lucide-react'
 import {
   ADMIN_MOBILE_HUB_VIEWS,
@@ -24,6 +27,8 @@ import { reportsNavPlacement } from './lib/reports/access'
 import { defaultHomeView } from './lib/defaultHomeView'
 import { SHIFT_LEAD_NAV_SECTION, isSidebarCreateEventCurrent } from './lib/sidebarCreate'
 import { discardAbandonedEmptyEventIfAny } from './lib/eventForm'
+import { AdminDocumentsPage } from './pages/AdminDocumentsPage'
+import { MyDocumentsPage } from './pages/MyDocumentsPage'
 import { AdminListsPage } from './pages/AdminListsPage'
 import { SETTINGS_BOT_KEY, type SettingsPaneKey } from './lib/settingsPanes'
 import { AdminUsersPage } from './pages/AdminUsersPage'
@@ -338,7 +343,16 @@ function Gate() {
     setMissingKmOnly(false)
   }, [viewerId])
 
+  // Mandatory signing comes first: the other login prompts wait until it is clear.
+  const signingUserId =
+    session && loginOtp.state === 'ok' && !passwordSetupReason ? (viewerId ?? null) : null
+  const { pending: pendingDocuments, dismiss: dismissPendingDocument } =
+    usePendingDocuments(signingUserId)
+  const documentsBlocking = shouldBlockForDocuments(pendingDocuments ?? null)
+  const documentsClear = pendingDocuments !== undefined && !documentsBlocking
+
   useEffect(() => {
+    if (!documentsClear) return
     if (!session || !viewerId || loginOtp.state !== 'ok' || passwordSetupReason) return
     if (!canSeeMissingKmAlert(roles) || readMissingKmPopupDismissed()) return
     let active = true
@@ -349,7 +363,7 @@ function Gate() {
     return () => {
       active = false
     }
-  }, [session, viewerId, loginOtp.state, passwordSetupReason, roles])
+  }, [documentsClear, session, viewerId, loginOtp.state, passwordSetupReason, roles])
 
   useEffect(() => {
     const sync = () =>
@@ -733,6 +747,11 @@ function Gate() {
       view: 'map',
       label: 'מפה',
       icon: NAV_ICONS.map,
+    })
+    list.push({
+      view: 'my_documents',
+      label: 'המסמכים שלי',
+      icon: NAV_ICONS.my_documents,
     })
     if (canManagePersonalFiles) {
       list.push({
@@ -1384,6 +1403,12 @@ function Gate() {
               : undefined
           }
         />
+      ) : activeView === 'my_documents' && user ? (
+        <MyDocumentsPage
+          key={sectionReset}
+          userId={user.id}
+          viewOnly={superAdminChrome.impersonating}
+        />
       ) : activeView === 'map' ? (
         <div className="page--wide">
           <UsersMapPage key={sectionReset} />
@@ -1436,6 +1461,8 @@ function Gate() {
               <AdminListsPage key={sectionReset} initialPane={listsPane} />
             ) : activeView === 'fuel_quarter' ? (
               <FuelQuarterPage key={sectionReset} />
+            ) : activeView === 'documents' ? (
+              <AdminDocumentsPage key={sectionReset} />
             ) : (
               <AdminUsersPage
                 key={sectionReset}
@@ -1492,6 +1519,13 @@ function Gate() {
       ) : null}
       </>
       )}
+      {signingUserId ? (
+        <MandatoryDocumentGate
+          pending={pendingDocuments ?? null}
+          userId={signingUserId}
+          onDismiss={dismissPendingDocument}
+        />
+      ) : null}
       <AlertDialog
         open={missingKmPopup !== null}
         status="warning"
@@ -1531,9 +1565,9 @@ function Gate() {
       </AlertDialog>
       <PersonalVehiclePrompt
         userId={user?.id ?? null}
-        enabled={missingKmPopup === null && !superAdminChrome.impersonating}
+        enabled={documentsClear && missingKmPopup === null && !superAdminChrome.impersonating}
       />
-      {searchWindowOpen && isDesktop ? (
+      {searchWindowOpen && isDesktop && !documentsBlocking ? (
         <SearchWindow
           {...searchProps}
           onClose={() => setSearchWindowOpen(false)}

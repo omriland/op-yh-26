@@ -8,7 +8,8 @@ import { useIsDesktop } from '../../lib/useMediaQuery'
 type DialogProps = {
   open: boolean
   title: string
-  onClose: () => void
+  /** Left out for a blocking dialog: no close button, Escape or backdrop dismissal. */
+  onClose?: () => void
   children: ReactNode
   footer?: ReactNode
   /** Wider form dialog (640 on desktop). */
@@ -90,7 +91,7 @@ export function Dialog({
     ) {
       return
     }
-    onCloseRef.current()
+    onCloseRef.current?.()
   }
 
   /**
@@ -113,7 +114,7 @@ export function Dialog({
       if (event.key === 'Escape') {
         if (escapeBelongsToPopup(event.target)) return
         event.stopPropagation()
-        onCloseRef.current()
+        onCloseRef.current?.()
         return
       }
       if (event.key !== 'Tab') return
@@ -227,9 +228,11 @@ export function Dialog({
           <h2 id={titleId} className="t-section">
             {title}
           </h2>
-          <button type="button" className="icon-btn" aria-label={closeLabel} onClick={onClose}>
-            <X size={20} strokeWidth={1.75} />
-          </button>
+          {onClose ? (
+            <button type="button" className="icon-btn" aria-label={closeLabel} onClick={onClose}>
+              <X size={20} strokeWidth={1.75} />
+            </button>
+          ) : null}
         </header>
         <div className="dialog__body">{children}</div>
         {footer ? <footer className="dialog__footer">{footer}</footer> : null}
