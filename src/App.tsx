@@ -89,7 +89,7 @@ import { loadFillByToken } from './lib/responderFillToken'
 import { captureAppPageview } from './lib/posthog'
 import { startDatadogView } from './lib/datadog'
 import { appAnalyticsPath } from './lib/posthogAppPath'
-import { isAndroidDownloadPath } from './lib/androidDownload'
+import { ANDROID_DOWNLOAD_PATH, isAndroidDownloadPath } from './lib/androidDownload'
 import { isIosDownloadPath } from './lib/iosDownload'
 import { takePostLoginPath } from './lib/postLoginPath'
 import {
@@ -519,6 +519,10 @@ function Gate() {
   }, [])
 
   function openAndroidDownload() {
+    // The URL sync skips "/", so without its own entry the phone's Back leaves the site from sign-in.
+    if (!isAndroidDownloadPath(window.location.pathname)) {
+      window.history.pushState(window.history.state, '', ANDROID_DOWNLOAD_PATH)
+    }
     setLegalPage('android')
   }
 
