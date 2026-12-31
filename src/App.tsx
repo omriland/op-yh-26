@@ -24,6 +24,7 @@ import { reportsNavPlacement } from './lib/reports/access'
 import { defaultHomeView } from './lib/defaultHomeView'
 import { SHIFT_LEAD_NAV_SECTION, isSidebarCreateEventCurrent } from './lib/sidebarCreate'
 import { discardAbandonedEmptyEventIfAny } from './lib/eventForm'
+import { AdminDocumentsPage } from './pages/AdminDocumentsPage'
 import { AdminListsPage } from './pages/AdminListsPage'
 import { SETTINGS_BOT_KEY, type SettingsPaneKey } from './lib/settingsPanes'
 import { AdminUsersPage } from './pages/AdminUsersPage'
@@ -1436,6 +1437,8 @@ function Gate() {
               <AdminListsPage key={sectionReset} initialPane={listsPane} />
             ) : activeView === 'fuel_quarter' ? (
               <FuelQuarterPage key={sectionReset} />
+            ) : activeView === 'documents' ? (
+              <AdminDocumentsPage key={sectionReset} />
             ) : (
               <AdminUsersPage
                 key={sectionReset}

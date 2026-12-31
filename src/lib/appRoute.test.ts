@@ -299,6 +299,21 @@ describe('isAllowedAppView', () => {
   })
 })
 
+describe('documents route', () => {
+  const access = { manages: true, hasMineList: true, isSuperAdmin: false, canManagePersonalFiles: false }
+
+  it('is allowed to admins, not to shift leads or volunteers', () => {
+    expect(isAllowedAppView('documents', { ...access, isAdmin: true })).toBe(true)
+    expect(isAllowedAppView('documents', { ...access, isAdmin: false })).toBe(false)
+    expect(isAllowedAppView('documents', { ...access, manages: false, isAdmin: false })).toBe(false)
+  })
+
+  it('reads /documents and builds the same path back', () => {
+    expect(parseAppPath('/documents')).toEqual({ kind: 'app', state: listState('documents') })
+    expect(appPath(listState('documents'))).toBe('/documents')
+  })
+})
+
 describe('search route', () => {
   const admin = { manages: true, hasMineList: true, isAdmin: true, isSuperAdmin: false, canManagePersonalFiles: false }
   const lead = { manages: true, hasMineList: true, isAdmin: false, isSuperAdmin: false, canManagePersonalFiles: false }

@@ -11568,3 +11568,22 @@ textarea.enrichments__input {
   background: transparent;
   color: inherit;
 }
+
+/* Signing dashboard: the overview counts, and a request name with its kind. */
+.signing-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.signing-tiles dd {
+  margin: 0;
+}
+
+.signing-request-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
