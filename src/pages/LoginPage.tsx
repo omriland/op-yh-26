@@ -10,6 +10,7 @@ import {
   writeRememberLogin,
 } from '../lib/rememberLogin'
 import { timingSafeEqual } from '../lib/timingSafeEqual'
+import { AndroidAppOffer } from '../components/android/AndroidAppOffer'
 import { Avatar } from '../components/ui/Avatar'
 import { Button } from '../components/ui/Button'
 import { Checkbox } from '../components/ui/Checkbox'
@@ -22,6 +23,7 @@ type Mode = 'signin' | 'reset' | 'reset-sent' | 'set-password' | 'password-set'
 type LoginPageProps = {
   /** Force set-password UI (invite / recovery redirect). */
   forceSetPassword?: boolean
+  onOpenAndroid: () => void
 }
 
 export const PLATFORM_NAME = 'אבן דרך'
@@ -30,6 +32,7 @@ export const UNIT_LINE_2 = 'לפינוי צירים'
 
 export function LoginPage({
   forceSetPassword = false,
+  onOpenAndroid,
 }: LoginPageProps) {
   const {
     signIn,
@@ -258,6 +261,9 @@ export function LoginPage({
               </div>
             </form>
           ) : null}
+
+          {/* After the form: signing in leads; the app offer stays on the first screen. */}
+          {mode === 'signin' ? <AndroidAppOffer onOpenAndroid={onOpenAndroid} /> : null}
 
           {mode === 'reset' ? (
             <form

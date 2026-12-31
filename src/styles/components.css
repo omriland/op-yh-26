@@ -2988,6 +2988,25 @@ div.app-footer__brand {
   text-decoration: none;
 }
 
+.android-offer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--surface-sunken, var(--surface-raised));
+  border: 1px solid var(--stroke-hairline);
+  border-radius: var(--radius-md, 8px);
+}
+
+.android-offer .btn {
+  margin-block-start: var(--space-1);
+}
+
+/* Follows the sign-in form: the app offer stays visible without leading. */
+.login__card .android-offer {
+  margin-block-start: var(--space-6);
+}
+
 .login__portal {
   position: relative;
   z-index: 1;
