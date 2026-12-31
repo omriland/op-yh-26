@@ -21,6 +21,7 @@ import {
   profileVehicleLabel,
 } from '../lib/vehicles'
 import { odometerUnitOf, type OdometerUnit } from '../lib/odometerUnit'
+import { AndroidAppOffer } from '../components/android/AndroidAppOffer'
 import { Avatar } from '../components/ui/Avatar'
 import { LicensePlate } from '../components/ui/LicensePlate'
 import { Button } from '../components/ui/Button'
@@ -84,7 +85,12 @@ function toDraft(vehicle: {
   }
 }
 
-export function ProfilePage({ onOpenBotSettings }: { onOpenBotSettings?: () => void }) {
+type ProfilePageProps = {
+  onOpenAndroid: () => void
+  onOpenBotSettings?: () => void
+}
+
+export function ProfilePage({ onOpenAndroid, onOpenBotSettings }: ProfilePageProps) {
   const { profile, roles, signOut } = useAuth()
   const { show } = useToast()
   const isAdmin = roles.includes('admin')
@@ -247,6 +253,8 @@ export function ProfilePage({ onOpenBotSettings }: { onOpenBotSettings?: () => v
             </div>
           </div>
         </section>
+
+        <AndroidAppOffer onOpenAndroid={onOpenAndroid} />
 
         <section className="card">
           <h2 className="t-section">חיבורים</h2>

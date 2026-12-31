@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import {
   ANDROID_DOWNLOAD_PATH,
@@ -7,6 +8,7 @@ import {
   isAndroidDownloadPath,
   isAndroidMobile,
   showLoginAndroidDownload,
+  type AndroidVersionManifest,
 } from './androidDownload'
 
 describe('isAndroidMobile', () => {
@@ -129,6 +131,19 @@ describe('apkHrefFromManifest', () => {
   it('rejects empty or non-apk urls', () => {
     expect(apkHrefFromManifest({ apkUrl: '' })).toBeNull()
     expect(apkHrefFromManifest({ apkUrl: 'https://yahpz.com/android/version.json' })).toBeNull()
+  })
+})
+
+describe('published version.json', () => {
+  const manifest = JSON.parse(readFileSync('public/android/version.json', 'utf8')) as AndroidVersionManifest
+
+  it('points at an installer that is in the site', () => {
+    expect(existsSync(`public${apkHrefFromManifest(manifest)}`)).toBe(true)
+  })
+
+  it('names the installer after the version it offers', () => {
+    expect(manifest.apkUrl).toContain(`yahpaz-${manifest.latestVersionName}.apk`)
+    expect(manifest.minVersionCode).toBeLessThanOrEqual(manifest.latestVersionCode ?? 0)
   })
 })
 
