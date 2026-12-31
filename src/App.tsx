@@ -489,8 +489,8 @@ function Gate() {
         setLegalPage('privacy')
         return
       }
-      if (parsed.kind === 'oauth') return
       setLegalPage(null)
+      if (parsed.kind === 'oauth') return
       if (parsed.kind === 'app') {
         if (parsed.state.view !== 'users') clearOpenAdminUserForm()
         setView(parsed.state.view)
