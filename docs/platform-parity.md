@@ -239,6 +239,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 
 ## Change log
 
+- 2027-01-01: web and database: the on-shift bar no longer shows for 48 hours after every shift. Once the shift has ended, it leaves as soon as everything is logged (the shift is נסגרה, or, in a private car, all its events are done, because a manager enters the kilometres there). A shift with no events and no kilometres keeps its bar. Android's bar reads the same database function, `my_current_shift`, so the installed version follows the rule when the app opens or returns to the foreground. iPhone not checked.
 - 2027-01-01: web: changing the hours of a shift no longer replaces the whole page with an error message. It broke on 2026-12-24.
 - 2027-01-01: Android 0.4.1 (89): in the profile, only a מנהל sees the controls that add, edit, remove or restore a vehicle, as on the web. Everyone else sees their vehicles and picks the רכב ראשי. Older versions must update to it.
 - 2026-12-31: web: people on an Android phone see the app download on the sign-in screen again, and also in their profile. Android 0.4.0 (88) is the version on yahpz.com/android, and older versions must update to it.

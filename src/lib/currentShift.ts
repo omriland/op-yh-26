@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { CREW_GRACE_HOURS, type ShiftPhase } from './shiftWindow'
 import { SHIFT_KIND_LABELS, type ShiftKind } from './shifts'
 import { supabase } from './supabase'
@@ -94,16 +94,28 @@ async function fetchCurrentShift(): Promise<CurrentShift | null> {
 /**
  * Loads the signed-in caller's live shift, then again each time the window regains
  * focus. Signing out clears it, so the next account never sees this one's shift.
+ * lastKnownShift keeps the shift after the server leaves it out as fully logged: an event
+ * of it can still be reopened, and then its bar has to come back.
  */
 export function useCurrentShift(signedIn: boolean): {
   currentShift: CurrentShift | null
+  lastKnownShift: CurrentShift | null
   reloadCurrentShift: () => void
 } {
   const [currentShift, setCurrentShift] = useState<CurrentShift | null>(null)
+  const [lastKnownShift, setLastKnownShift] = useState<CurrentShift | null>(null)
+  const latestRequest = useRef(0)
 
   const reloadCurrentShift = useCallback(() => {
+    latestRequest.current += 1
+    const request = latestRequest.current
     fetchCurrentShift()
-      .then(setCurrentShift)
+      .then((shift) => {
+        // A slow older reply must not bring back a bar that a newer one took down.
+        if (request !== latestRequest.current) return
+        setCurrentShift(shift)
+        if (shift) setLastKnownShift(shift)
+      })
       .catch(() => {
         // Keep the last known shift: a failed refresh must not hide the bar.
       })
@@ -111,7 +123,9 @@ export function useCurrentShift(signedIn: boolean): {
 
   useEffect(() => {
     if (!signedIn) {
+      latestRequest.current += 1
       setCurrentShift(null)
+      setLastKnownShift(null)
       return
     }
     reloadCurrentShift()
@@ -119,7 +133,7 @@ export function useCurrentShift(signedIn: boolean): {
     return () => window.removeEventListener('focus', reloadCurrentShift)
   }, [signedIn, reloadCurrentShift])
 
-  return { currentShift, reloadCurrentShift }
+  return { currentShift, lastKnownShift, reloadCurrentShift }
 }
 
 /** The current time, refreshed every minute so the bar and its phase stay true. */
