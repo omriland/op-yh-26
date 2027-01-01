@@ -3,6 +3,7 @@ import { supabase } from './supabase'
 
 const LIVE_SITE_HOSTS = new Set(['yahpz.com', 'www.yahpz.com'])
 const SIGN_IN_WAIT_MS = 1_000
+const MAX_MESSAGE_CHARS = 1_000
 const MAX_STACK_CHARS = 4_000
 
 export type CrashReportBody = {
@@ -30,9 +31,18 @@ export function buildCrashReport(
   const isError = error instanceof Error
   return {
     errorName: isError ? error.name : 'Error',
-    message: isError ? error.message : String(error),
+    message: (isError ? error.message : String(error)).slice(0, MAX_MESSAGE_CHARS),
     stack: isError ? (error.stack ?? '').slice(0, MAX_STACK_CHARS) : '',
     ...context,
+  }
+}
+
+/** Throws when the browser blocks site storage, which can also be why the page crashed. */
+function readViewingAs(): boolean {
+  try {
+    return isImpersonating()
+  } catch {
+    return false
   }
 }
 
@@ -58,7 +68,7 @@ export async function reportCrash(error: unknown): Promise<void> {
       page: currentPage ?? window.location.pathname,
       version: String(import.meta.env.VITE_APP_VERSION ?? ''),
       browser: navigator.userAgent,
-      viewingAs: isImpersonating(),
+      viewingAs: readViewingAs(),
     })
     const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string
     const accessToken = await readAccessToken()

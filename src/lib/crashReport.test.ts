@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const getSession = vi.fn()
 vi.mock('./supabase', () => ({ supabase: { auth: { getSession } } }))
-vi.mock('./impersonationStash', () => ({ isImpersonating: () => false }))
+const isImpersonating = vi.fn()
+vi.mock('./impersonationStash', () => ({ isImpersonating }))
 
 let rememberCrashPage: typeof import('./crashReport').rememberCrashPage
 let reportCrash: typeof import('./crashReport').reportCrash
@@ -25,6 +26,7 @@ beforeEach(async () => {
   vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'anon-key')
   vi.stubGlobal('fetch', fetchMock.mockReset().mockResolvedValue(new Response()))
   getSession.mockReset().mockResolvedValue({ data: { session: { access_token: 'user-token' } } })
+  isImpersonating.mockReset().mockReturnValue(false)
   openPage('yahpz.com')
 })
 
@@ -50,6 +52,30 @@ describe('reportCrash', () => {
     await reportCrash(new Error('second'))
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(sentReport().body.message).toBe('first')
+  })
+
+  it('says when a manager is viewing as the user', async () => {
+    isImpersonating.mockReturnValue(true)
+    await reportCrash(new Error('x'))
+    expect(sentReport().body.viewingAs).toBe(true)
+  })
+
+  it('still reports when the browser blocks site storage', async () => {
+    isImpersonating.mockImplementation(() => {
+      throw new Error('SecurityError')
+    })
+    await reportCrash(new Error('x'))
+    expect(sentReport().body.viewingAs).toBe(false)
+  })
+
+  it('cuts a huge message, which the server would refuse', async () => {
+    await reportCrash(new Error('x'.repeat(50_000)))
+    expect(sentReport().options.body.length).toBeLessThan(10_000)
+  })
+
+  it('uses the address when no screen was opened yet', async () => {
+    await reportCrash(new Error('x'))
+    expect(sentReport().body.page).toBe('/')
   })
 
   it('reports things thrown that are not errors', async () => {

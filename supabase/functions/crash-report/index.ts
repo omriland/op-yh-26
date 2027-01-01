@@ -26,13 +26,14 @@ function connectDeps(
 ): CrashReportDeps {
   const adminClient = createClient(supabaseUrl, serviceKey);
   return {
-    async claimEmail(fingerprint, report) {
+    async claimEmail(fingerprint, report, signedIn) {
       const { data, error } = await adminClient
         .rpc("claim_crash_email", {
           p_fingerprint: fingerprint,
           p_error: `${report.errorName}: ${report.message}`,
           p_page: report.page,
           p_version: report.version,
+          p_signed_in: signedIn,
         })
         .single<{ should_email: boolean; times_seen: number }>();
       if (error) throw new Error(`claim_crash_email: ${error.message}`);
@@ -44,15 +45,15 @@ function connectDeps(
       });
       if (error) console.error("crash-report: release", error.message);
     },
-    async findCallsign() {
+    async findReporter() {
       const { data } = await adminClient.auth.getUser(userToken);
-      if (!data.user) return null;
+      if (!data.user) return { signedIn: false, callsign: null };
       const { data: profile } = await adminClient
         .from("profiles")
         .select("callsign")
         .eq("id", data.user.id)
         .maybeSingle<{ callsign: string | null }>();
-      return profile?.callsign ?? null;
+      return { signedIn: true, callsign: profile?.callsign ?? null };
     },
     async sendEmail(email) {
       const result = await sendTransactionalEmail({ to: alertEmail, ...email });

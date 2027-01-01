@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   buildCrashEmail,
   crashFingerprint,
@@ -46,7 +46,7 @@ function fakeDeps(changes: Partial<CrashReportDeps> = {}) {
     releaseEmail: async (fingerprint) => {
       emailed.delete(fingerprint)
     },
-    findCallsign: async () => '570',
+    findReporter: async () => ({ signedIn: true, callsign: '570' }),
     sendEmail: async (email) => {
       sent.push(email)
       return true
@@ -97,12 +97,33 @@ describe('handleCrashReport', () => {
 
   it('still emails when the call sign lookup fails', async () => {
     const { deps, sent } = fakeDeps({
-      findCallsign: async () => {
+      findReporter: async () => {
         throw new Error('database')
       },
     })
     expect(await handleCrashReport(DATE_CRASH, deps)).toBe('emailed')
     expect(sent[0].htmlInner).toContain('לא ידוע')
+  })
+
+  it('gives the turn back when the email service does not answer', async () => {
+    vi.useFakeTimers()
+    const released: string[] = []
+    const { deps } = fakeDeps({
+      sendEmail: () => new Promise(() => {}),
+      releaseEmail: async (fingerprint) => void released.push(fingerprint),
+    })
+    const result = expect(handleCrashReport(DATE_CRASH, deps)).rejects.toThrow('timeout')
+    await vi.advanceTimersByTimeAsync(10_000)
+    await result
+    vi.useRealTimers()
+    expect(released).toHaveLength(1)
+  })
+
+  it.each([true, false])('tells the database whether the person is signed in: %s', async (signedIn) => {
+    const claimEmail = vi.fn(async () => ({ shouldEmail: false, timesSeen: 1 }))
+    const { deps } = fakeDeps({ claimEmail, findReporter: async () => ({ signedIn, callsign: null }) })
+    await handleCrashReport(DATE_CRASH, deps)
+    expect(claimEmail).toHaveBeenCalledWith(expect.any(String), expect.any(Object), signedIn)
   })
 
   it.each([null, 'text', [], {}, { message: 5 }])('refuses %j without an email', async (body) => {
@@ -120,6 +141,31 @@ describe('parseCrashReport', () => {
       expect(text).not.toMatch(/[\u0590-\u05FF]|dana@|1234567/)
     }
     expect(report.message).toContain('bad value')
+  })
+
+  it.each(['03-5551234', '050 123 45 67', '12-345-67', '123456782'])('hides the number %s', (number) => {
+    expect(parse({ message: `bad value ${number} here` }).message).toBe('bad value [number] here')
+  })
+
+  it('hides the data that a JSON error quotes', () => {
+    const message = `Unexpected token 'D', "Dana Cohen, Herzl 5" is not valid JSON`
+    expect(parse({ message }).message).toBe(`Unexpected token 'D', "[text]" is not valid JSON`)
+  })
+
+  it('hides a phone that sits on the cut', () => {
+    expect(parse({ message: `${'x '.repeat(146)}0521234567` }).message).not.toContain('052')
+  })
+
+  it('removes what the database refuses to save', () => {
+    expect(parse({ message: `a\u0000b ${'😀'.repeat(300)}` }).message).toMatch(/^ab (😀)+$/u)
+  })
+
+  it('accepts an error without a message when it has a stack', () => {
+    expect(parse({ errorName: 'Error', message: '' }).stack).toContain('RangeError')
+  })
+
+  it('keeps the page on one line, since it goes in the subject', () => {
+    expect(parse({ page: '/events\nBcc: x' }).page).toBe('/events Bcc: x')
   })
 
   it('drops the query, where links keep private tokens', () => {
@@ -149,6 +195,12 @@ describe('crashFingerprint', () => {
       stack: 'other',
     })
     expect(crashFingerprint(second)).toBe(crashFingerprint(first))
+  })
+
+  it('tells React errors apart by their number', () => {
+    const reactError = (code: number) =>
+      crashFingerprint(parse({ message: `Minified React error #${code}; visit https://react.dev/errors/${code} for` }))
+    expect(reactError(310)).not.toBe(reactError(185))
   })
 
   it('differs by page, by error kind and by message', () => {
