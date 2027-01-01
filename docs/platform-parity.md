@@ -239,6 +239,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 
 ## Change log
 
+- 2027-01-01: web: changing the hours of a shift no longer replaces the whole page with an error message. It broke on 2026-12-24.
 - 2026-12-31: web: people on an Android phone see the app download on the sign-in screen again, and also in their profile. Android 0.4.0 (88) is the version on yahpz.com/android, and older versions must update to it.
 - 2026-12-30: web and edge function: tables inside the managers' chat reports look like the table in the list that opens from a number or a map: the same rows, spacing and heading strip, every column aligned at its start, and a light mark on the row under the mouse. A manager can still ask for another look. Reports whose table was styled on request keep that style. Android and iPhone have no such screen.
 - 2026-12-30: web and edge function: the managers' chat reports got a bar like that of an artifact in Claude: a menu on the report's name (rename, copy link, make a copy), a menu of all its versions with what was asked for each, and one download menu for PDF and CSV. Folding and opening the chat is animated, and while a report changes a light passes over it with the current step. When events asked for on a map have no point, the page and the chat say how many are shown and how many are missing, or that there is no map to show. Android and iPhone have no such screen.

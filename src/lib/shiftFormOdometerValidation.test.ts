@@ -73,4 +73,9 @@ describe('shiftStatusFromDraft without kilometres', () => {
     expect(shiftStatusFromDraft({ ...nightShift, shift_date: '' }, [doneEvent])).toBe('closed')
     expect(shiftStatusFromDraft({ ...nightShift, start_time: '', end_time: '' }, [doneEvent])).toBe('closed')
   })
+
+  it.each(['2', '23', '23:6', '99:99'])('treats the half-typed hour %s as no hours yet', (typed) => {
+    expect(shiftStatusFromDraft({ ...nightShift, start_time: typed }, [doneEvent])).toBe('closed')
+    expect(shiftStatusFromDraft({ ...nightShift, end_time: typed }, [doneEvent])).toBe('closed')
+  })
 })

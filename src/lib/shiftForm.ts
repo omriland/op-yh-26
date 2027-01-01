@@ -1,3 +1,4 @@
+import { isCompleteTimeInput } from './format'
 import { COUNT_DECREASE_BLOCKED, STALE_SAVE_MESSAGE } from './shiftBornEvents'
 import { ODOMETER_ORDER_ERROR } from './odometer'
 import { tripKm, type OdometerUnit } from './odometerUnit'
@@ -129,8 +130,9 @@ export function replaceUntouchedShiftHours(
   return fillDefaultShiftHours({ start_time: '', end_time: '' }, kind)
 }
 
+/** Both hours are complete; an hour still being typed (`2`, `23`) has no timestamp yet. */
 export function shiftHasHours(draft: Pick<ShiftFormDraft, 'start_time' | 'end_time'>): boolean {
-  return Boolean(draft.start_time && draft.end_time)
+  return isCompleteTimeInput(draft.start_time) && isCompleteTimeInput(draft.end_time)
 }
 
 export type CrewLiveShift = {
@@ -411,9 +413,13 @@ export type ShiftSaveError = {
 function validateShiftHours(draft: ShiftFormDraft): ShiftSaveError[] {
   if (draft.is_legacy) return []
   const errors: ShiftSaveError[] = []
-  if (!draft.start_time) errors.push({ field: 'start_time', message: SHIFT_HOURS_REQUIRED_ERROR })
-  if (!draft.end_time) errors.push({ field: 'end_time', message: SHIFT_HOURS_REQUIRED_ERROR })
-  if (draft.start_time && draft.start_time === draft.end_time) {
+  if (!isCompleteTimeInput(draft.start_time)) {
+    errors.push({ field: 'start_time', message: SHIFT_HOURS_REQUIRED_ERROR })
+  }
+  if (!isCompleteTimeInput(draft.end_time)) {
+    errors.push({ field: 'end_time', message: SHIFT_HOURS_REQUIRED_ERROR })
+  }
+  if (shiftHasHours(draft) && draft.start_time === draft.end_time) {
     errors.push({ field: 'end_time', message: SHIFT_HOURS_EQUAL_ERROR })
   }
   return errors
