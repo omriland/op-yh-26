@@ -240,6 +240,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 
 ## Change log
 
+- 2027-01-01: Android 0.4.3 (92): the download bar of an app update moves with what has really arrived, instead of staying at 0%. It shows when updating from 0.4.3. Optional: 0.4.2 keeps working, older versions must update.
 - 2027-01-01: Android 0.4.2 (91): members read and sign documents in the app, mandatory ones hold the app until signed (each can be put off once, for two hours), and managers see who signed. Leads fill in מיקום הנת״צ. The shift bar leaves as soon as everything is logged. The reports list only what still waits for a manager, as on the web. Requests sent on return to the app wait for the sign-in. Older versions must update to it.
 - 2027-01-01: web: the search finds every active contact by name or או״ק, for every role, and each person in the results has call and WhatsApp buttons. The call, WhatsApp and save buttons of אנשי קשר work again: a press only opened their tooltip. Android and iPhone not checked.
 - 2027-01-01: web and edge function: on the feedback board, a right click on a card (or its menu) marks it טופל, moves it or assigns it. Before an SMS goes out, the manager reads its text, can edit it, and approves it. Claude writes in a few words what was asked, from the text or the voice recording; when it cannot, the regular wording is shown. Cards slide to their new place, the internal note saves by itself, and the board refreshes quietly on return to the tab. Android and iPhone have no such screen.
