@@ -402,6 +402,12 @@ describe('mark_treated', () => {
     expect(d.claimSms).not.toHaveBeenCalled()
   })
 
+  it('sends exactly the text the manager approved', async () => {
+    const d = deps()
+    await markFeedbackTreated(feedback, d, 'היי דני, המפה נטענת עכשיו.')
+    expect(d.sendSms).toHaveBeenCalledWith('972501234567', 'היי דני, המפה נטענת עכשיו.')
+  })
+
   it('reports a failed status update without texting', async () => {
     const d = deps()
     d.setFixed.mockResolvedValueOnce(false)

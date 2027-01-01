@@ -9997,7 +9997,8 @@ fieldset.field {
 .board {
   display: flex;
   min-width: 0;
-  align-items: flex-start;
+  /* Every tray is as tall as the tallest one, so a card can be dropped anywhere down a column. */
+  align-items: stretch;
   gap: var(--space-3);
   overflow-x: auto;
   scroll-snap-type: x proximity;
@@ -10037,6 +10038,7 @@ fieldset.field {
   flex-direction: column;
   align-items: center;
   gap: var(--space-3);
+  flex: 1;
   width: 100%;
   min-height: 240px;
   padding: var(--space-3) 0;
@@ -10107,6 +10109,30 @@ fieldset.field {
   outline-offset: -2px;
 }
 
+/* The column's stamp colour, so a column and the stamps inside it read as one. */
+.board-col__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.board-col__dot--pending {
+  background: var(--status-pending);
+}
+
+.board-col__dot--partial {
+  background: var(--status-partial);
+}
+
+.board-col__dot--done {
+  background: var(--status-done);
+}
+
+.board-col__dot--draft {
+  background: var(--status-draft);
+}
+
 .board-col__count {
   color: var(--text-secondary);
   font: 500 14px/20px var(--font-mono);
@@ -10114,6 +10140,7 @@ fieldset.field {
 
 .board-col__list {
   display: flex;
+  flex: 1 0 auto;
   flex-direction: column;
   gap: var(--space-2);
   min-height: 88px;
@@ -10152,7 +10179,9 @@ fieldset.field {
   border: 1px solid var(--stroke-hairline);
   border-radius: var(--radius-md);
   background: var(--surface-raised);
-  transition: border-color var(--duration-fast) var(--ease-standard);
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    opacity var(--duration-fast) var(--ease-standard);
 }
 
 @media (hover: hover) {
@@ -10173,6 +10202,10 @@ fieldset.field {
 
 .board-card.is-dragging {
   opacity: 0.4;
+}
+
+.board-card__mark--sms {
+  color: var(--status-done-on-tint);
 }
 
 .board-card__top {
@@ -10261,8 +10294,8 @@ fieldset.field {
   gap: var(--space-2);
 }
 
-/* Card ⋮ menu (BoardCardMenu): rows that carry an icon at inline-end, and מחיקה
-   set apart below a hairline. */
+/* Card menu (BoardCardMenu): rows that carry an icon at inline-end, and hairlines
+   between the status rows, the place and assignment rows, and מחיקה. */
 .board-menu {
   width: 220px;
 }
@@ -10285,7 +10318,7 @@ fieldset.field {
   color: var(--accent);
 }
 
-.board-menu .board-menu__danger {
+.board-menu .board-menu__group {
   margin-block-start: var(--space-1);
   border-block-start: 1px solid var(--stroke-hairline);
   border-radius: 0 0 var(--radius-sm) var(--radius-sm);
@@ -10313,6 +10346,17 @@ fieldset.field {
 .board-detail__body {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* The whole SMS shows without scrolling, on a phone too. */
+.treated-sms .field__input {
+  min-height: 148px;
+}
+
+/* Delete is there, but never the loudest button on the card. */
+.board-detail__delete {
+  margin-inline-end: auto;
+  color: var(--status-alert);
 }
 
 .board-detail__fields {

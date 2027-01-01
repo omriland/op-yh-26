@@ -56,7 +56,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 | Role-based tabs (sidebar on web, bottom bar on phones) | all | ✅ | ✅ | ✅ | |
 | Admin "view as" a user / a role | admin | ✅ | ✅ | ✅ | Web: super admin |
 | Feedback form (text, voice, files) | all | ✅ | ✅ | ✅ | |
-| Feedback inbox and task board | super admin | ✅ | — | — | Web-only |
+| Feedback inbox and task board | super admin | ✅ | — | — | Web-only; the SMS text is approved before it is sent, since 2027-01-01 |
 | Form drafts kept on device | all | ✅ | ✅ | ✅ | |
 | Ctrl/Cmd+K search shortcut, sidebar resize, footer | all | ✅ | — | — | Desktop only |
 | Session heartbeat (last seen) | all | — | ✅ | ✅ | |
@@ -241,6 +241,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 ## Change log
 
 - 2027-01-01: web: the search finds every active contact by name or או״ק, for every role, and each person in the results has call and WhatsApp buttons. The call, WhatsApp and save buttons of אנשי קשר work again: a press only opened their tooltip. Android and iPhone not checked.
+- 2027-01-01: web and edge function: on the feedback board, a right click on a card (or its menu) marks it טופל, moves it or assigns it. Before an SMS goes out, the manager reads its text, can edit it, and approves it. Claude writes in a few words what was asked, from the text or the voice recording; when it cannot, the regular wording is shown. Cards slide to their new place, the internal note saves by itself, and the board refreshes quietly on return to the tab. Android and iPhone have no such screen.
 - 2027-01-01: web: typing in מיקום הנת״צ turns נת״צ on by itself, on the regular event form and in the cockpit. Clearing the text does not turn it off. Android is done in its own project.
 - 2027-01-01: web and database: the on-shift bar no longer shows for 48 hours after every shift. Once the shift has ended, it leaves as soon as everything is logged (the shift is נסגרה, or, in a private car, all its events are done, because a manager enters the kilometres there). A shift with no events and no kilometres keeps its bar. Android's bar reads the same database function, `my_current_shift`, so the installed version follows the rule when the app opens or returns to the foreground. iPhone not checked.
 - 2027-01-01: web: changing the hours of a shift no longer replaces the whole page with an error message. It broke on 2026-12-24.

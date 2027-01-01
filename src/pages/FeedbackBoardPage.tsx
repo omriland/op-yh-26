@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import {
   Bug,
+  Check,
   ChevronsLeftRight,
   ChevronsRightLeft,
   ClipboardList,
@@ -12,6 +13,8 @@ import {
   Plus,
 } from 'lucide-react'
 import { BoardCardMenu } from '../components/feedback/BoardCardMenu'
+import { BoardNoteField } from '../components/feedback/BoardNoteField'
+import { TreatedSmsDialog } from '../components/feedback/TreatedSmsDialog'
 import { AlertDialog } from '../components/ui/AlertDialog'
 import { Avatar } from '../components/ui/Avatar'
 import { Button, IconButton } from '../components/ui/Button'
@@ -35,13 +38,17 @@ import {
   boardColumns,
   boardDropIndex,
   boardEdgeIndex,
+  boardMenuStatus,
   boardMoveNeedsSmsConfirm,
   isFinishedColumn,
+  mergeRefreshedFeedback,
   planBoardMove,
   readCollapsedColumns,
   writeCollapsedColumns,
+  type BoardCardMenuKey,
 } from '../lib/feedbackBoard'
 import { formatDate, formatDateTime, monoClass } from '../lib/format'
+import { useCardGlide } from '../lib/useCardGlide'
 import { useMediaQuery } from '../lib/useMediaQuery'
 import * as userFeedbackApi from '../lib/userFeedback'
 import {
@@ -60,6 +67,7 @@ import {
   feedbackTitleError,
   isFeedbackTask,
   type FeedbackAssignee,
+  type FeedbackSmsDraft,
   type FeedbackStatus,
   type UserFeedback,
 } from '../lib/userFeedback'
@@ -69,6 +77,7 @@ export type FeedbackBoardApi = Pick<
   typeof userFeedbackApi,
   | 'listUserFeedback'
   | 'transcribeUserFeedback'
+  | 'draftFeedbackTreatedSms'
   | 'updateUserFeedbackStatus'
   | 'deleteUserFeedback'
   | 'listFeedbackAssignees'
@@ -86,9 +95,16 @@ type TaskDraft = { id: string | null; title: string; body: string; assigneeId: s
 /** A move waiting for the SMS question. */
 type PendingFixed = { item: UserFeedback; index: number }
 
+/** The open card menu. `pointer` is where a right click opened it; null for the ⋮ button. */
+type OpenMenu = { id: string; pointer: { x: number; y: number } | null }
+
 type DropTarget = { status: FeedbackStatus; index: number }
 
 const HEADING = 'heading'
+
+/** Coming back to the tab refreshes the board, at most this often. */
+const REFRESH_GAP_MS = 30_000
+const RELOAD_RETRY_MS = 500
 
 /** localStorage can throw (blocked storage, some private windows); the board then folds by default. */
 function viewerStorage(): Storage | null {
@@ -100,6 +116,8 @@ function viewerStorage(): Storage | null {
 }
 
 const STATUS_OPTIONS = BOARD_COLUMNS.map((status) => ({ value: status, label: boardColumnLabel(status) }))
+
+const CARD_BUSY = 'שינוי קודם בכרטיס עוד נשמר. נסו שוב בעוד רגע.'
 
 const COLUMN_EMPTY: Record<FeedbackStatus, string> = {
   open: 'אין משוב פתוח.',
@@ -155,12 +173,10 @@ export function FeedbackBoardPage({
   // The phone shows one column at a time from the switcher, so nothing folds there.
   const isPhone = useMediaQuery('(max-width: 640px)')
   const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(() => new Set())
-  const [menuFor, setMenuFor] = useState<string | null>(null)
+  const [menu, setMenu] = useState<OpenMenu | null>(null)
   const [dragId, setDragId] = useState<string | null>(null)
   const [drop, setDrop] = useState<DropTarget | null>(null)
   const [detailId, setDetailId] = useState<string | null>(null)
-  const [noteDraft, setNoteDraft] = useState('')
-  const [savingNote, setSavingNote] = useState(false)
   const [pendingFixed, setPendingFixed] = useState<PendingFixed | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<UserFeedback | null>(null)
   const [transcriptErrors, setTranscriptErrors] = useState<Record<string, string>>({})
@@ -173,12 +189,27 @@ export function FeedbackBoardPage({
   const [announcement, setAnnouncement] = useState('')
   const headingRef = useRef<HTMLHeadingElement>(null)
   const titleRef = useRef<HTMLInputElement>(null)
+  const boardRef = useRef<HTMLDivElement>(null)
   const busyRef = useRef(new Set<string>())
+  /** Counts local changes, so a background refresh that started before one is dropped. */
+  const changesRef = useRef(0)
+  /** For the loads, which run outside render: whether cards are on screen, and the open one. */
+  const shownRef = useRef({ hasCards: false, openId: null as string | null })
+  shownRef.current = { hasCards: items !== null, openId: detailId }
+  const transcribedRef = useRef(new Set<string>())
+  /** Notes that failed to save, kept so that reopening the card brings the words back. */
+  const unsavedNotesRef = useRef(new Map<string, string>())
+  /** SMS texts by card: a written draft, or the approved words of a send that did not go through. */
+  const smsDraftsRef = useRef(new Map<string, FeedbackSmsDraft>())
   const draftOpen = draft !== null
+
+  useCardGlide(boardRef)
 
   function setBusy(id: string, busy: boolean) {
     if (busy) busyRef.current.add(id)
     else busyRef.current.delete(id)
+    // Counted at the end too: rows read while the save ran may hold the old values.
+    changesRef.current += 1
     setBusyIds(new Set(busyRef.current))
   }
 
@@ -197,39 +228,66 @@ export function FeedbackBoardPage({
     }
   }, [api])
 
+  // The first load shows the skeleton; later ones keep the cards on screen and swap them in place.
   useEffect(() => {
     let active = true
-    setItems(null)
+    let lastRefresh = Date.now()
+    let retry: number | undefined
+
+    function transcribe(rows: readonly UserFeedback[]) {
+      for (const id of feedbackRowsNeedingTranscript(rows)) {
+        if (transcribedRef.current.has(id)) continue
+        transcribedRef.current.add(id)
+        void api.transcribeUserFeedback(id).then((result) => {
+          if (!active) return
+          if (result.ok) {
+            setItems(
+              (current) =>
+                current?.map((item) => (item.id === id ? { ...item, transcript: result.transcript } : item)) ?? null,
+            )
+            return
+          }
+          setTranscriptErrors((current) => ({ ...current, [id]: result.error }))
+        })
+      }
+    }
+
+    async function load(quiet: boolean) {
+      const changes = changesRef.current
+      try {
+        const rows = await api.listUserFeedback('all')
+        if (!active) return
+        if (shownRef.current.hasCards && (busyRef.current.size > 0 || changesRef.current !== changes)) {
+          // A card changed while this was loading, so these rows are already out of date.
+          if (!quiet) retry = window.setTimeout(() => void load(false), RELOAD_RETRY_MS)
+          return
+        }
+        setItems((current) => mergeRefreshedFeedback(current, rows, shownRef.current.openId))
+        transcribe(rows)
+      } catch {
+        if (!active || quiet) return
+        if (shownRef.current.hasCards) show('רענון הלוח נכשל. בדקו את החיבור ונסו שוב.', 'alert')
+        else setFailed(true)
+      }
+    }
+
+    function onVisible() {
+      if (document.visibilityState !== 'visible' || Date.now() - lastRefresh < REFRESH_GAP_MS) return
+      lastRefresh = Date.now()
+      void load(true)
+    }
+
     setFailed(false)
     setTranscriptErrors({})
-    api
-      .listUserFeedback('all')
-      .then((rows) => {
-        if (!active) return
-        setItems(rows)
-        for (const id of feedbackRowsNeedingTranscript(rows)) {
-          void api.transcribeUserFeedback(id).then((result) => {
-            if (!active) return
-            if (result.ok) {
-              setItems(
-                (current) =>
-                  current?.map((item) =>
-                    item.id === id ? { ...item, transcript: result.transcript } : item,
-                  ) ?? null,
-              )
-              return
-            }
-            setTranscriptErrors((current) => ({ ...current, [id]: result.error }))
-          })
-        }
-      })
-      .catch(() => {
-        if (active) setFailed(true)
-      })
+    transcribedRef.current.clear()
+    void load(false)
+    document.addEventListener('visibilitychange', onVisible)
     return () => {
       active = false
+      window.clearTimeout(retry)
+      document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [api, reloadKey])
+  }, [api, reloadKey, show])
 
   // Runs after the Dialog's own effect, which focuses its first control (the X).
   useEffect(() => {
@@ -290,6 +348,7 @@ export function FeedbackBoardPage({
   }
 
   function patchItems(patch: (row: UserFeedback) => UserFeedback) {
+    changesRef.current += 1
     setItems((current) => current?.map(patch) ?? null)
   }
 
@@ -301,9 +360,13 @@ export function FeedbackBoardPage({
     item: UserFeedback,
     status: FeedbackStatus,
     index: number,
-    options: { notifyAuthor: boolean; focus: boolean },
+    options: { notifyAuthor: boolean; focus: boolean; smsText?: string },
   ) {
-    if (!columns || busyRef.current.has(item.id)) return
+    if (!columns) return
+    if (busyRef.current.has(item.id)) {
+      show(CARD_BUSY, 'alert')
+      return
+    }
     const plan = planBoardMove(columns[status], item.id, index, status)
     const statusChanged = status !== item.status
     const previous = items
@@ -320,9 +383,11 @@ export function FeedbackBoardPage({
       const texted = Boolean(item.sms_sent_at)
       const result = await api.updateUserFeedbackStatus(item.id, status, {
         notifyAuthor: options.notifyAuthor && !isFeedbackTask(item) && !texted,
+        smsText: options.smsText,
       })
       if (!result.ok) {
         setBusy(item.id, false)
+        changesRef.current += 1
         setItems(previous)
         show(result.error, 'alert')
         return
@@ -353,6 +418,10 @@ export function FeedbackBoardPage({
   }
 
   function requestMove(item: UserFeedback, status: FeedbackStatus, index: number, focus: boolean) {
+    if (busyRef.current.has(item.id)) {
+      show(CARD_BUSY, 'alert')
+      return
+    }
     if (boardMoveNeedsSmsConfirm(item, status)) {
       setPendingFixed({ item, index })
       return
@@ -392,16 +461,20 @@ export function FeedbackBoardPage({
     show('הכותרת עודכנה.', 'done')
   }
 
+  /** Shown at once; a failed save puts the previous assignee back. */
   async function assign(item: UserFeedback, assigneeId: string | null) {
     if (busyRef.current.has(item.id) || assigneeId === item.assignee_id) return
+    const setAssignee = (id: string | null) =>
+      patchItems((row) => (row.id === item.id ? { ...row, assignee_id: id } : row))
+    setAssignee(assigneeId)
     setBusy(item.id, true)
     const result = await api.setUserFeedbackAssignee(item.id, assigneeId)
     setBusy(item.id, false)
     if (!result.ok) {
+      setAssignee(item.assignee_id)
       show(result.error, 'alert')
       return
     }
-    patchItems((row) => (row.id === item.id ? { ...row, assignee_id: assigneeId } : row))
     show(assigneeId ? `הכרטיס שויך ל${assigneeName(assigneeId)}.` : 'השיוך בוטל.', 'done')
   }
 
@@ -420,28 +493,38 @@ export function FeedbackBoardPage({
       return
     }
     setDetailId(null)
+    changesRef.current += 1
     setItems((current) => current?.filter((row) => row.id !== item.id) ?? null)
     show(isFeedbackTask(item) ? 'המשימה נמחקה.' : 'המשוב נמחק.', 'done')
     setPendingFocus(HEADING)
   }
 
-  function openDetail(item: UserFeedback) {
-    setNoteDraft(item.board_note ?? '')
-    setDetailId(item.id)
+  function closeDetail() {
+    setDetailId(null)
+    if (detailId) setPendingFocus(detailId)
   }
 
-  async function saveNote() {
-    if (!detail || savingNote) return
-    setSavingNote(true)
-    const result = await api.saveFeedbackBoardNote(detail.id, noteDraft)
-    setSavingNote(false)
+  async function saveNote(id: string, note: string): Promise<boolean> {
+    const result = await api.saveFeedbackBoardNote(id, note)
     if (!result.ok) {
+      unsavedNotesRef.current.set(id, note)
       show(result.error, 'alert')
-      return
+      return false
     }
-    const note = noteDraft.trim() || null
-    patchItems((row) => (row.id === detail.id ? { ...row, board_note: note } : row))
-    show('ההערה נשמרה.', 'done')
+    unsavedNotesRef.current.delete(id)
+    patchItems((row) => (row.id === id ? { ...row, board_note: note || null } : row))
+    return true
+  }
+
+  /** The SMS text for a card. A voice note that has no transcript yet is transcribed first. */
+  async function loadSmsDraft(item: UserFeedback): Promise<FeedbackSmsDraft> {
+    const known = smsDraftsRef.current.get(item.id)
+    if (known) return known
+    if (item.audio_storage_path && !item.transcript) await api.transcribeUserFeedback(item.id)
+    const draft = await api.draftFeedbackTreatedSms(item)
+    // The plain wording stands in for a failure, so the next time asks again.
+    if (draft.hasPhone && draft.source === 'ai') smsDraftsRef.current.set(item.id, draft)
+    return draft
   }
 
   function openDraft(item?: UserFeedback) {
@@ -502,7 +585,7 @@ export function FeedbackBoardPage({
   function onDragStart(event: DragEvent<HTMLLIElement>, item: UserFeedback) {
     event.dataTransfer.effectAllowed = 'move'
     event.dataTransfer.setData('text/plain', item.id)
-    setMenuFor(null)
+    setMenu(null)
     setDragId(item.id)
   }
 
@@ -543,7 +626,12 @@ export function FeedbackBoardPage({
     setDrop(null)
   }
 
-  function onMenuSelect(item: UserFeedback, column: UserFeedback[], key: 'top' | 'bottom' | 'assign_me' | 'delete') {
+  function onMenuSelect(item: UserFeedback, column: UserFeedback[], key: Exclude<BoardCardMenuKey, 'assign'>) {
+    const status = boardMenuStatus(key)
+    if (status) {
+      requestMove(item, status, 0, true)
+      return
+    }
     if (key === 'top' || key === 'bottom') {
       requestMove(item, item.status, boardEdgeIndex(column, key), true)
       return
@@ -569,6 +657,12 @@ export function FeedbackBoardPage({
         aria-busy={busy}
         onDragStart={(event) => onDragStart(event, item)}
         onDragEnd={onDragEnd}
+        onContextMenu={(event) => {
+          // The title field keeps the browser's own menu (paste, spelling).
+          if (busy || editing) return
+          event.preventDefault()
+          setMenu({ id: item.id, pointer: { x: event.clientX, y: event.clientY } })
+        }}
       >
         {/* Title first in the DOM so Tab reaches it before its own menu; CSS draws the top row above it. */}
         {editing ? (
@@ -596,7 +690,7 @@ export function FeedbackBoardPage({
             type="button"
             className="board-card__open"
             data-card-open={item.id}
-            onClick={() => openDetail(item)}
+            onClick={() => setDetailId(item.id)}
           >
             {cardText(item)}
           </button>
@@ -610,7 +704,7 @@ export function FeedbackBoardPage({
                 label={`עריכת הכותרת: ${cardText(item).slice(0, 40)}`}
                 onClick={(event) => {
                   event.stopPropagation()
-                  setMenuFor(null)
+                  setMenu(null)
                   setEditingTitle({ id: item.id, value: item.title ?? '' })
                 }}
               >
@@ -618,8 +712,9 @@ export function FeedbackBoardPage({
               </IconButton>
             )}
             <BoardCardMenu
-              open={menuFor === item.id}
-              onOpenChange={(open) => setMenuFor(open ? item.id : null)}
+              open={menu?.id === item.id}
+              pointer={menu?.pointer ?? null}
+              onOpenChange={(open) => setMenu(open ? { id: item.id, pointer: null } : null)}
               label={`פעולות לכרטיס: ${cardText(item).slice(0, 40)}`}
               entries={boardCardMenu(item, column, viewerId, assignees)}
               assignChoices={boardAssignChoices(item, assignees)}
@@ -636,6 +731,13 @@ export function FeedbackBoardPage({
             {formatDate(item.created_at)}
           </time>
           <span className="board-card__marks">
+            {item.sms_sent_at && !item.sms_sent_inferred ? (
+              <span className="board-card__mark board-card__mark--sms" title={`נשלח SMS ב־${formatDateTime(item.sms_sent_at)}`}>
+                <Check size={16} strokeWidth={1.75} aria-hidden="true" />
+                <span>SMS</span>
+                <span className="visually-hidden">נשלח לשולח</span>
+              </span>
+            ) : null}
             {item.audio_storage_path ? (
               <span className="board-card__mark" title="הקלטה קולית">
                 <Mic size={16} strokeWidth={1.75} aria-hidden="true" />
@@ -658,7 +760,7 @@ export function FeedbackBoardPage({
           </span>
         </div>
         {busy ? (
-          <p className="t-caption text-muted" role="status">
+          <p className="visually-hidden" role="status">
             שומר…
           </p>
         ) : null}
@@ -727,6 +829,7 @@ export function FeedbackBoardPage({
         data-active={phoneColumn === status}
       >
         <header className="board-col__head">
+          <span className={`board-col__dot board-col__dot--${FEEDBACK_STATUS_STAMP[status].tone}`} aria-hidden="true" />
           <h2 className="t-label" id={headingId}>
             {boardColumnLabel(status)}
           </h2>
@@ -766,15 +869,18 @@ export function FeedbackBoardPage({
           {dropping && lineBefore === null && shown.length > 0 ? (
             <li className="board-col__line" aria-hidden="true" />
           ) : null}
+          {hidden > 0 ? (
+            <li className="board-col__more">
+              <Button
+                variant="ghost"
+                block
+                onClick={() => setExpanded((current) => new Set([...current, status]))}
+              >
+                הצגת עוד {hidden}
+              </Button>
+            </li>
+          ) : null}
         </ol>
-        {hidden > 0 ? (
-          <Button
-            variant="ghost"
-            onClick={() => setExpanded((current) => new Set([...current, status]))}
-          >
-            הצגת עוד {hidden}
-          </Button>
-        ) : null}
       </section>
     )
   }
@@ -863,7 +969,7 @@ export function FeedbackBoardPage({
               </Button>
             </div>
           ) : null}
-          <div className={['board', dragId ? 'is-dragging' : ''].filter(Boolean).join(' ')}>
+          <div ref={boardRef} className={['board', dragId ? 'is-dragging' : ''].filter(Boolean).join(' ')}>
             {BOARD_COLUMNS.map(renderColumn)}
           </div>
         </>
@@ -873,16 +979,13 @@ export function FeedbackBoardPage({
         open={detail !== null}
         title={detail ? (detail.title ?? (detail.kind ? FEEDBACK_KIND_LABEL[detail.kind] : 'משוב')) : ''}
         form
-        onClose={() => {
-          const id = detailId
-          setDetailId(null)
-          if (id) setPendingFocus(id)
-        }}
+        onClose={closeDetail}
         footer={
           detail ? (
             <>
               <Button
-                variant="destructive"
+                variant="ghost"
+                className="board-detail__delete"
                 aria-disabled={busyIds.has(detail.id)}
                 onClick={() => {
                   if (!busyIds.has(detail.id)) setConfirmDelete(detail)
@@ -900,6 +1003,14 @@ export function FeedbackBoardPage({
                   }}
                 >
                   עריכת המשימה
+                </Button>
+              ) : null}
+              {detail.status !== 'fixed' ? (
+                <Button
+                  aria-disabled={busyIds.has(detail.id)}
+                  onClick={() => requestMove(detail, 'fixed', 0, false)}
+                >
+                  סימון כטופל
                 </Button>
               ) : null}
             </>
@@ -1011,67 +1122,35 @@ export function FeedbackBoardPage({
               />
             </div>
 
-            <div className="stack-2">
-              <TextAreaField
-                label="הערה פנימית"
-                hint="ההערה תהיה חשופה רק למנהלי מערכת"
-                rows={3}
-                maxLength={FEEDBACK_BODY_MAX}
-                value={noteDraft}
-                onChange={(event) => setNoteDraft(event.target.value)}
-              />
-              <div>
-                <Button
-                  variant="secondary"
-                  loading={savingNote}
-                  loadingLabel="שומר…"
-                  disabled={noteDraft.trim() === (detail.board_note ?? '')}
-                  onClick={() => void saveNote()}
-                >
-                  שמירת הערה
-                </Button>
-              </div>
-            </div>
+            <BoardNoteField
+              key={detail.id}
+              note={detail.board_note}
+              unsaved={unsavedNotesRef.current.get(detail.id)}
+              onSave={(note) => saveNote(detail.id, note)}
+            />
           </div>
         ) : null}
       </Dialog>
 
-      <AlertDialog
-        open={pendingFixed !== null}
-        status="accent"
-        title="לסמן כטופל?"
-        onClose={() => setPendingFixed(null)}
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setPendingFixed(null)}>
-              ביטול
-            </Button>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                const pending = pendingFixed
-                setPendingFixed(null)
-                if (pending) void move(pending.item, 'fixed', pending.index, { notifyAuthor: false, focus: true })
-              }}
-            >
-              בלי SMS
-            </Button>
-            <Button
-              onClick={() => {
-                const pending = pendingFixed
-                setPendingFixed(null)
-                if (pending) void move(pending.item, 'fixed', pending.index, { notifyAuthor: true, focus: true })
-              }}
-            >
-              שליחת SMS
-            </Button>
-          </>
-        }
-      >
-        <p className="t-body">
-          {pendingFixed?.item.author_name ?? 'השולח'} יקבל SMS שהמשוב שלו טופל.
-        </p>
-      </AlertDialog>
+      {pendingFixed ? (
+        <TreatedSmsDialog
+          key={pendingFixed.item.id}
+          authorName={pendingFixed.item.author_name}
+          loadDraft={() => loadSmsDraft(pendingFixed.item)}
+          onCancel={() => setPendingFixed(null)}
+          onConfirm={(smsText) => {
+            const { item, index } = pendingFixed
+            setPendingFixed(null)
+            // Kept in case the send fails: the next try opens with these words.
+            if (smsText) smsDraftsRef.current.set(item.id, { hasPhone: true, message: smsText, source: 'edited' })
+            void move(item, 'fixed', index, {
+              notifyAuthor: smsText !== null,
+              smsText: smsText ?? undefined,
+              focus: detailId === null,
+            })
+          }}
+        />
+      ) : null}
 
       <AlertDialog
         open={Boolean(confirmDelete)}
