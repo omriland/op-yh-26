@@ -57,6 +57,17 @@
     Cache-Control = "public, max-age=300"
 
 [[headers]]
+  for = "/android/*.apk"
+  [headers.values]
+    Cache-Control = "public, max-age=300, no-transform"
+
+# TEST ONLY, removed before review: a second way to stop the compression.
+[[headers]]
+  for = "/android/yahpaz-0.4.1.apk"
+  [headers.values]
+    Content-Type = "application/octet-stream"
+
+[[headers]]
   for = "/ios/version.json"
   [headers.values]
     Cache-Control = "no-store"
