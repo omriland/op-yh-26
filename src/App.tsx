@@ -689,7 +689,7 @@ function Gate() {
 
   usePresenceHeartbeat(Boolean(session && !passwordSetupReason && loginOtp.state === 'ok'))
   const signedIn = Boolean(session && !passwordSetupReason && loginOtp.state === 'ok')
-  const currentShift = useCurrentShift(signedIn)
+  const { currentShift, reloadCurrentShift } = useCurrentShift(signedIn)
   const clockNow = useMinuteClock()
   const shiftScreenOpenedRef = useRef(false)
   const bootedOnRoute = useRef(boot.view !== null).current
@@ -716,6 +716,12 @@ function Gate() {
     openCurrentShiftScreen()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signedIn, currentShift, currentShiftPhase])
+
+  // An ended shift leaves the bar once it is fully logged. Logging ends with a change of
+  // screen, so each one asks the server again while the bar of an ended shift may show.
+  useEffect(() => {
+    if (signedIn && currentShiftPhase === 'finishing') reloadCurrentShift()
+  }, [signedIn, currentShiftPhase, view, eventSurface, shiftSurface, reloadCurrentShift])
 
   const prelaunch = usePrelaunchGate(
     session && !passwordSetupReason ? (user?.id ?? null) : null,

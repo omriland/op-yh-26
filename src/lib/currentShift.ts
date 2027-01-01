@@ -95,12 +95,15 @@ async function fetchCurrentShift(): Promise<CurrentShift | null> {
  * Loads the signed-in caller's live shift, then again each time the window regains
  * focus. Signing out clears it, so the next account never sees this one's shift.
  */
-export function useCurrentShift(signedIn: boolean): CurrentShift | null {
-  const [shift, setShift] = useState<CurrentShift | null>(null)
+export function useCurrentShift(signedIn: boolean): {
+  currentShift: CurrentShift | null
+  reloadCurrentShift: () => void
+} {
+  const [currentShift, setCurrentShift] = useState<CurrentShift | null>(null)
 
-  const reload = useCallback(() => {
+  const reloadCurrentShift = useCallback(() => {
     fetchCurrentShift()
-      .then(setShift)
+      .then(setCurrentShift)
       .catch(() => {
         // Keep the last known shift: a failed refresh must not hide the bar.
       })
@@ -108,15 +111,15 @@ export function useCurrentShift(signedIn: boolean): CurrentShift | null {
 
   useEffect(() => {
     if (!signedIn) {
-      setShift(null)
+      setCurrentShift(null)
       return
     }
-    reload()
-    window.addEventListener('focus', reload)
-    return () => window.removeEventListener('focus', reload)
-  }, [signedIn, reload])
+    reloadCurrentShift()
+    window.addEventListener('focus', reloadCurrentShift)
+    return () => window.removeEventListener('focus', reloadCurrentShift)
+  }, [signedIn, reloadCurrentShift])
 
-  return shift
+  return { currentShift, reloadCurrentShift }
 }
 
 /** The current time, refreshed every minute so the bar and its phase stay true. */
