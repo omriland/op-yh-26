@@ -160,16 +160,31 @@ export function writeCollapsedColumns(
   }
 }
 
-export type BoardCardMenuKey = 'top' | 'bottom' | 'assign' | 'assign_me' | 'delete'
+export type BoardStatusMenuKey = `mark_${FeedbackStatus}`
+
+export type BoardCardMenuKey = BoardStatusMenuKey | 'top' | 'bottom' | 'assign' | 'assign_me' | 'delete'
+
+/** Status rows in menu order: טופל first, the one used most. */
+const BOARD_STATUS_MENU: readonly { status: FeedbackStatus; label: string }[] = [
+  { status: 'fixed', label: 'סימון כטופל' },
+  { status: 'in_progress', label: 'סימון כבטיפול' },
+  { status: 'wont_do', label: 'סימון כלא יטופל' },
+  { status: 'open', label: 'החזרה לפתוח' },
+]
+
+/** The status a menu row sets, or null for the other rows. */
+export function boardMenuStatus(key: BoardCardMenuKey): FeedbackStatus | null {
+  return BOARD_STATUS_MENU.find((entry) => `mark_${entry.status}` === key)?.status ?? null
+}
 
 export type BoardCardMenuEntry = { key: BoardCardMenuKey; label: string; disabled?: boolean }
 
 /**
- * The card's ⋮ menu, in order. Status moves live in the card detail (and drag),
- * not here. "שיוך אליי" only when the viewer can be assigned and is not already.
+ * The card's menu, in order, for both the ⋮ button and a right click: every status
+ * but the card's own, then place, assignment and delete. "שיוך אליי" only when the viewer can be assigned and is not already.
  */
 export function boardCardMenu(
-  item: Pick<UserFeedback, 'id' | 'assignee_id'>,
+  item: Pick<UserFeedback, 'id' | 'assignee_id' | 'status'>,
   column: readonly Pick<UserFeedback, 'id'>[],
   viewerId: string | null,
   assignees: readonly FeedbackAssignee[],
@@ -177,6 +192,10 @@ export function boardCardMenu(
   const at = column.findIndex((row) => row.id === item.id)
   const viewerAssignable = assignees.some((person) => person.id === viewerId && person.assignable)
   return [
+    ...BOARD_STATUS_MENU.filter((entry) => entry.status !== item.status).map((entry) => ({
+      key: `mark_${entry.status}` as const,
+      label: entry.label,
+    })),
     { key: 'top', label: 'העברה לראש העמודה', disabled: at <= 0 },
     { key: 'bottom', label: 'העברה לתחתית העמודה', disabled: at < 0 || at >= column.length - 1 },
     { key: 'assign', label: 'שיוך' },

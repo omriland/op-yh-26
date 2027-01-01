@@ -33,6 +33,9 @@ export type SmsClaim = "claimed" | "already_sent" | "error";
  * request only. A failed send releases it so a later טופל can try again; a
  * successful send records sms_sent_at. If recording fails after Soprano
  * accepted the message, the claim stays, so nothing is sent again.
+ *
+ * `approvedMessage` is the text a manager read and approved. Without one (an
+ * older version of the board), the plain wording is sent.
  */
 export async function markFeedbackTreated(
   row: MarkTreatedRow,
@@ -44,6 +47,7 @@ export async function markFeedbackTreated(
     markSmsSent: () => Promise<void>;
     releaseSms: () => Promise<void>;
   },
+  approvedMessage: string | null = null,
 ): Promise<{ ok: true; sms: MarkTreatedSms } | { ok: false }> {
   if (row.status !== "fixed" && !(await deps.setFixed())) return { ok: false };
   if (row.kind === null) return { ok: true, sms: "skipped" };
@@ -56,7 +60,7 @@ export async function markFeedbackTreated(
   // Fail closed: without a record of the claim, texting could repeat.
   if (claim !== "claimed") return { ok: true, sms: "failed" };
 
-  const message = buildFeedbackTreatedSms({
+  const message = approvedMessage ?? buildFeedbackTreatedSms({
     fullName: row.author.full_name,
     body: row.body,
     hasAudio: Boolean(row.audio_storage_path),

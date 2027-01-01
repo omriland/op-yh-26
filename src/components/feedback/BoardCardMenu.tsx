@@ -2,10 +2,17 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import { createPortal } from 'react-dom'
 import { Check, ChevronLeft, ChevronRight, MoreVertical } from 'lucide-react'
 import type { BoardAssignChoice, BoardCardMenuEntry, BoardCardMenuKey } from '../../lib/feedbackBoard'
-import { OVERFLOW_MENU_MIN_WIDTH, placeOverflowMenuPanel } from '../../lib/overflowMenuPlacement'
+import {
+  OVERFLOW_MENU_MIN_WIDTH,
+  OVERFLOW_MENU_VIEWPORT_PAD,
+  placeContextMenuAtPointer,
+  placeOverflowMenuPanel,
+} from '../../lib/overflowMenuPlacement'
 
 type BoardCardMenuProps = {
   open: boolean
+  /** Where a right click opened the menu; null when the ⋮ button did. */
+  pointer: { x: number; y: number } | null
   onOpenChange: (open: boolean) => void
   label: string
   entries: BoardCardMenuEntry[]
@@ -16,8 +23,14 @@ type BoardCardMenuProps = {
 
 const PANEL_WIDTH = 220
 
+/** Rows that open a new group below a hairline. */
+const ENTRY_CLASS: Partial<Record<BoardCardMenuKey, string>> = {
+  top: 'board-menu__group',
+  delete: 'is-danger board-menu__group',
+}
+
 /**
- * The card's ⋮ menu with a שיוך submenu. Local to the board so the shared
+ * The card's menu with a שיוך submenu, from its ⋮ button or a right click on the card. Local to the board so the shared
  * OverflowMenu (four other pages) is untouched. The submenu replaces the panel
  * (a drill-down with a back row) instead of flying out: it stays on screen at
  * any width and needs no second placement. RTL keys: ArrowLeft opens שיוך,
@@ -25,6 +38,7 @@ const PANEL_WIDTH = 220
  */
 export function BoardCardMenu({
   open,
+  pointer,
   onOpenChange,
   label,
   entries,
@@ -50,6 +64,20 @@ export function BoardCardMenu({
       return
     }
     function place() {
+      if (pointer) {
+        const maxHeight = window.innerHeight - OVERFLOW_MENU_VIEWPORT_PAD * 2
+        const panel = panelRef.current
+        const placedAt = placeContextMenuAtPointer({
+          pointer,
+          viewport: { width: window.innerWidth, height: window.innerHeight },
+          panel: {
+            width: panel?.offsetWidth ?? PANEL_WIDTH,
+            height: Math.min(panel?.scrollHeight ?? 320, maxHeight),
+          },
+        })
+        setCoords({ ...placedAt, maxHeight })
+        return
+      }
       const rect = triggerRef.current?.getBoundingClientRect()
       if (!rect) return
       setCoords(
@@ -68,7 +96,7 @@ export function BoardCardMenu({
       window.removeEventListener('resize', place)
       window.removeEventListener('scroll', place, true)
     }
-  }, [open, level])
+  }, [open, level, pointer])
 
   const placed = coords !== null
   useEffect(() => {
@@ -183,6 +211,7 @@ export function BoardCardMenu({
                   : { visibility: 'hidden', top: 0, left: 0 }
               }
               onKeyDown={onKeyDown}
+              onContextMenu={(event) => event.preventDefault()}
             >
               {level === 'main'
                 ? entries.map((entry) =>
@@ -206,7 +235,7 @@ export function BoardCardMenu({
                         type="button"
                         role="menuitem"
                         data-menu-key={entry.key}
-                        className={entry.key === 'delete' ? 'is-danger board-menu__danger' : undefined}
+                        className={ENTRY_CLASS[entry.key]}
                         disabled={entry.disabled}
                         onClick={() => {
                           if (entry.disabled) return

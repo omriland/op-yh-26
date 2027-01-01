@@ -16,6 +16,7 @@ import {
   FEEDBACK_DELETE_ERROR,
   FEEDBACK_TASK_SAVE_ERROR,
   FEEDBACK_UPDATE_ERROR,
+  feedbackSmsDraftFrom,
   type FeedbackAssignee,
   type UserFeedback,
 } from '../lib/userFeedback'
@@ -186,6 +187,12 @@ const api: FeedbackBoardApi = {
   },
   async transcribeUserFeedback() {
     return { ok: false, error: 'אין תמלול במסך הפיתוח.' }
+  },
+  async draftFeedbackTreatedSms(item) {
+    await new Promise((resolve) => setTimeout(resolve, 1200))
+    const draft = feedbackSmsDraftFrom(null, item)
+    if (!draft.hasPhone || !item.audio_storage_path) return draft
+    return { ...draft, source: 'ai', message: draft.message.replace('ההקלטה', 'בחירת כביש מרשימת כבישים אחרונים') }
   },
   // Mirrors the edge function: at most one SMS per item, ever.
   async updateUserFeedbackStatus(id, status, options) {

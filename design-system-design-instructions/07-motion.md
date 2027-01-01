@@ -24,6 +24,7 @@ No other durations or easings exist. No springs. No bounce.
 | Bottom sheet | translateY 100%→0, `--duration-slow` |
 | Toast | translateY(−8px)→0 + opacity in; opacity out |
 | Tab/nav indicator | inline-position slide, `--duration-base` |
+| משוב board card that changes place | translate from its old place → 0, `--duration-base`, `--ease-standard` |
 | Skeleton | opacity pulse 0.6↔1, 1.2 s loop |
 
 ## The stamp press (the one choreographed moment)

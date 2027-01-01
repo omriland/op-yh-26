@@ -57,6 +57,10 @@ export const FEEDBACK_SMS_EXCERPT_MAX = 80
 export const FEEDBACK_SMS_AUDIO_EXCERPT = 'ההקלטה'
 export const FEEDBACK_SMS_FALLBACK_EXCERPT = 'המשוב'
 
+/** The longest text a manager may send. Keep in sync with the same file. */
+export const FEEDBACK_SMS_MAX = 400
+export const FEEDBACK_SMS_EMPTY_ERROR = 'יש לכתוב את נוסח ההודעה, או לסמן בלי SMS.'
+
 export type FeedbackSmsResult =
   | 'sent'
   | 'already_sent'
@@ -772,7 +776,49 @@ export type FeedbackStatusResult =
   | { ok: true; sms?: FeedbackSmsResult; smsSentAt?: string | null; smsSentInferred?: boolean }
   | { ok: false; error: string }
 
-async function markFeedbackTreatedViaEdge(id: string): Promise<FeedbackStatusResult> {
+/** The SMS text a manager reads and edits before it goes out. */
+export type FeedbackSmsDraft =
+  | { hasPhone: false }
+  | { hasPhone: true; message: string; source: 'ai' | 'template' }
+
+/**
+ * Asks the server for the SMS text. Never fails: when the server cannot answer,
+ * the plain wording is built here, and the manager still reads it before sending.
+ */
+export async function draftFeedbackTreatedSms(
+  item: Pick<UserFeedback, 'id' | 'author_name' | 'body' | 'audio_storage_path'>,
+): Promise<FeedbackSmsDraft> {
+  const { data, error } = await supabase.functions.invoke('user-feedback', {
+    body: { action: 'draft_sms', id: item.id },
+  })
+  return feedbackSmsDraftFrom(error ? null : data, item)
+}
+
+export function feedbackSmsDraftFrom(
+  payload: unknown,
+  item: Pick<UserFeedback, 'author_name' | 'body' | 'audio_storage_path'>,
+): FeedbackSmsDraft {
+  const answer = (payload ?? {}) as { has_phone?: unknown; message?: unknown; source?: unknown }
+  if (answer.has_phone === false) return { hasPhone: false }
+  if (typeof answer.message === 'string' && answer.message.trim()) {
+    return { hasPhone: true, message: answer.message, source: answer.source === 'ai' ? 'ai' : 'template' }
+  }
+  const message = buildFeedbackTreatedSms({
+    fullName: item.author_name,
+    body: item.body,
+    hasAudio: Boolean(item.audio_storage_path),
+  })
+  return { hasPhone: true, message, source: 'template' }
+}
+
+export function feedbackSmsTextError(text: string): string | undefined {
+  const length = text.trim().length
+  if (length === 0) return FEEDBACK_SMS_EMPTY_ERROR
+  if (length > FEEDBACK_SMS_MAX) return `ההודעה ארוכה מדי. קצרו ל־${FEEDBACK_SMS_MAX} תווים.`
+  return undefined
+}
+
+async function markFeedbackTreatedViaEdge(id: string, message?: string): Promise<FeedbackStatusResult> {
   const { data: sessionData, error: sessionError } = await supabase.auth.getSession()
   const token = sessionData.session?.access_token
   if (sessionError || !token) {
@@ -780,7 +826,8 @@ async function markFeedbackTreatedViaEdge(id: string): Promise<FeedbackStatusRes
   }
 
   const { data, error } = await supabase.functions.invoke('user-feedback', {
-    body: { action: 'mark_treated', id },
+    // Its own action: a server from before approved texts refuses it, rather than sending other words.
+    body: message ? { action: 'mark_treated_approved', id, message } : { action: 'mark_treated', id },
   })
 
   if (error) {
@@ -876,7 +923,7 @@ export function transcribeUserFeedback(
 export async function updateUserFeedbackStatus(
   id: string,
   status: FeedbackStatus,
-  options: { notifyAuthor?: boolean } = {},
+  options: { notifyAuthor?: boolean; smsText?: string } = {},
 ): Promise<FeedbackStatusResult> {
   if (status === 'fixed' && options.notifyAuthor !== false) {
     if (isImpersonating()) {
@@ -884,7 +931,7 @@ export async function updateUserFeedbackStatus(
       if (!result.ok) return result
       return { ok: true, sms: 'skipped' }
     }
-    return markFeedbackTreatedViaEdge(id)
+    return markFeedbackTreatedViaEdge(id, options.smsText?.trim())
   }
 
   const result = await updateFeedbackStatusRow(id, status)

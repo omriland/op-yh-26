@@ -12,6 +12,7 @@ import {
   boardColumns,
   boardDropIndex,
   boardEdgeIndex,
+  boardMenuStatus,
   boardMoveNeedsSmsConfirm,
   boardSortKey,
   isFinishedColumn,
@@ -308,10 +309,13 @@ describe('card menu', () => {
   const column = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
   const keys = (entries: ReturnType<typeof boardCardMenu>) => entries.map((entry) => entry.key)
 
-  it('has only top, bottom, שיוך, שיוך אליי and מחיקה, with no status or open items', () => {
-    const entries = boardCardMenu({ id: 'b', assignee_id: null }, column, 'omri', people)
-    expect(keys(entries)).toEqual(['top', 'bottom', 'assign', 'assign_me', 'delete'])
+  it('starts with סימון כטופל and the other statuses, then place, שיוך and מחיקה', () => {
+    const entries = boardCardMenu({ id: 'b', assignee_id: null, status: 'open' }, column, 'omri', people)
+    expect(keys(entries)).toEqual(['mark_fixed', 'mark_in_progress', 'mark_wont_do', 'top', 'bottom', 'assign', 'assign_me', 'delete'])
     expect(entries.map((entry) => entry.label)).toEqual([
+      'סימון כטופל',
+      'סימון כבטיפול',
+      'סימון כלא יטופל',
       'העברה לראש העמודה',
       'העברה לתחתית העמודה',
       'שיוך',
@@ -321,21 +325,30 @@ describe('card menu', () => {
     expect(entries.every((entry) => !entry.disabled)).toBe(true)
   })
 
+  it('never offers the status the card already has, and maps each row to its status', () => {
+    for (const status of BOARD_COLUMNS) {
+      const entries = boardCardMenu({ id: 'b', assignee_id: null, status }, column, 'omri', people)
+      const offered = entries.map((entry) => boardMenuStatus(entry.key)).filter((value) => value !== null)
+      expect([...offered].sort()).toEqual(BOARD_COLUMNS.filter((other) => other !== status).sort())
+    }
+    expect(boardMenuStatus('delete')).toBeNull()
+  })
+
   it('disables top for the first card and bottom for the last', () => {
-    const first = boardCardMenu({ id: 'a', assignee_id: null }, column, 'omri', people)
+    const first = boardCardMenu({ id: 'a', assignee_id: null, status: 'open' }, column, 'omri', people)
     expect(first.find((entry) => entry.key === 'top')?.disabled).toBe(true)
     expect(first.find((entry) => entry.key === 'bottom')?.disabled).toBe(false)
-    const last = boardCardMenu({ id: 'c', assignee_id: null }, column, 'omri', people)
+    const last = boardCardMenu({ id: 'c', assignee_id: null, status: 'open' }, column, 'omri', people)
     expect(last.find((entry) => entry.key === 'bottom')?.disabled).toBe(true)
-    const only = boardCardMenu({ id: 'a', assignee_id: null }, [{ id: 'a' }], 'omri', people)
+    const only = boardCardMenu({ id: 'a', assignee_id: null, status: 'open' }, [{ id: 'a' }], 'omri', people)
     expect(only.filter((entry) => entry.disabled).map((entry) => entry.key)).toEqual(['top', 'bottom'])
   })
 
   it('hides שיוך אליי when the card is already mine or I cannot be assigned', () => {
-    expect(keys(boardCardMenu({ id: 'b', assignee_id: 'omri' }, column, 'omri', people))).not.toContain('assign_me')
-    expect(keys(boardCardMenu({ id: 'b', assignee_id: 'saar' }, column, 'omri', people))).toContain('assign_me')
-    expect(keys(boardCardMenu({ id: 'b', assignee_id: null }, column, 'former', people))).not.toContain('assign_me')
-    expect(keys(boardCardMenu({ id: 'b', assignee_id: null }, column, null, people))).not.toContain('assign_me')
+    expect(keys(boardCardMenu({ id: 'b', assignee_id: 'omri', status: 'open' }, column, 'omri', people))).not.toContain('assign_me')
+    expect(keys(boardCardMenu({ id: 'b', assignee_id: 'saar', status: 'open' }, column, 'omri', people))).toContain('assign_me')
+    expect(keys(boardCardMenu({ id: 'b', assignee_id: null, status: 'open' }, column, 'former', people))).not.toContain('assign_me')
+    expect(keys(boardCardMenu({ id: 'b', assignee_id: null, status: 'open' }, column, null, people))).not.toContain('assign_me')
   })
 
   it('moves a card to the very top or bottom of its column', () => {

@@ -46,7 +46,7 @@ Column names reuse the existing stamp labels, so the board and the stamps say th
 
 **SMS on טופל: at most once per item, ever.**
 
-- The first move of submitted feedback to טופל asks: "שליחת SMS", "בלי SMS", "ביטול".
+- The first move of submitted feedback to טופל opens the SMS text. The manager reads it, edits it if needed, and picks "שליחת SMS וסימון" or "סימון בלי SMS". Closing the dialog changes nothing (section 6).
 - Once the submitter has been texted, a later move to טופל (after a reopen) asks nothing and sends nothing. The toast says the submitter already got an SMS. The dialog is skipped rather than shown without its send button, because a question with one real answer is noise.
 - "בלי SMS" records nothing, so a later טופל may still offer the one SMS.
 - A failed send records nothing, so a later טופל may try again.
@@ -56,7 +56,7 @@ Column names reuse the existing stamp labels, so the board and the stamps say th
 
 **Moving.** Drag between and within columns. Without a mouse (keyboard, touch, phone), status changes in the card detail: open the card, pick the status (טופל still asks about the SMS). New submissions sort to the top of פתוח by date until someone moves them.
 
-**Card menu (⋮).** העברה לראש העמודה, העברה לתחתית העמודה (each off when the card is already there), שיוך (a second panel listing the managers, the current one checked, plus ללא שיוך when assigned), שיוך אליי (hidden when the card is already yours), and מחיקה last, apart, in red. The שיוך panel replaces the menu with a חזרה row rather than flying out, so it stays on screen at every width; ArrowLeft opens it, ArrowRight or Escape goes back.
+**Card menu (⋮ or a right click on the card).** סימון כטופל first, then the other statuses except the current one, then העברה לראש העמודה, העברה לתחתית העמודה (each off when the card is already there), שיוך (a second panel listing the managers, the current one checked, plus ללא שיוך when assigned), שיוך אליי (hidden when the card is already yours), and מחיקה last, apart, in red. The שיוך panel replaces the menu with a חזרה row rather than flying out, so it stays on screen at every width; ArrowLeft opens it, ArrowRight or Escape goes back.
 
 **Assignment.** One assignee or none, chosen from active super admins. Filter chips above the board: הכול, one chip per manager, לא משויך.
 
@@ -93,3 +93,12 @@ To make the merge self-ordering instead, the migration could be added to the wor
 ## 5. Access (decided)
 
 Any `super_admin` manages the board (option A). That is three accounts today: Omri, Saar and one more, who already had this access. No allowlist.
+
+## 6. Approved SMS text and a smoother board (1 Jan 2027)
+
+Omri asked to mark feedback as treated with a right click, to read and edit the SMS before it goes out, and for voice notes to be named in the SMS instead of "ההקלטה".
+
+- **Draft.** `draft_sms` on the `user-feedback` edge function sends the note and the transcript to Claude, which returns only a short topic phrase. The fixed SMS wording goes around it. A missing key, a timeout or an unusable answer gives the plain wording, and the dialog says so. The sender's name, phone and the internal note are not sent to the model, but the note and the transcript go as they are.
+- **Send.** `mark_treated_approved` sends exactly the approved text, up to 400 characters. It is its own action so that a server from before this change refuses it instead of sending other words. `mark_treated` still works for boards left open during the deploy.
+- **The once-only rule did not change.**
+- **Board.** Cards slide to their new place, assignment shows at once, the internal note saves itself, the board refreshes when the viewer returns to the tab, and a treated card shows that an SMS was sent.
