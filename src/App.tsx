@@ -88,6 +88,7 @@ import {
 import { loadFillByToken } from './lib/responderFillToken'
 import { captureAppPageview } from './lib/posthog'
 import { startDatadogView } from './lib/datadog'
+import { rememberCrashPage } from './lib/crashReport'
 import { appAnalyticsPath } from './lib/posthogAppPath'
 import { ANDROID_DOWNLOAD_PATH, isAndroidDownloadPath } from './lib/androidDownload'
 import { isIosDownloadPath } from './lib/iosDownload'
@@ -625,6 +626,9 @@ function Gate() {
       cockpitEventId,
     ],
   )
+
+  // Not in the effect below: a page that crashes while it first opens never gets that far.
+  if (analyticsPath) rememberCrashPage(analyticsPath)
 
   useEffect(() => {
     if (analyticsPath) {
