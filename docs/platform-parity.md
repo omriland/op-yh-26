@@ -96,7 +96,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 | KM freeze at 80 | lead, admin | ✅ | ✅ | ✅ | Android: KM_EXCEPTION_THRESHOLD = 80, frozen mark |
 | Event form autosave on device | lead | ✅ | ✅ | ✅ | |
 | 7-day edit lock for non-admins | lead | ✅ | ✅ | ✅ | |
-| מיקום הנת״צ next to נת״צ | lead | ✅ | ❌ | ❌ | Optional short text on the regular event form and the event page (2026-12-02), and in the cockpit form (2026-12-26). Column `events.bus_lane_location` is already on the live database. Phones read `events` and do not show or write it. |
+| מיקום הנת״צ next to נת״צ | lead | ✅ | ❌ | ❌ | Optional short text on the regular event form and the event page (2026-12-02), and in the cockpit form (2026-12-26). Typing in it turns נת״צ on (2027-01-01). Column `events.bus_lane_location` is already on the live database. Phones read `events` and do not show or write it. |
 
 ## Event page and photos
 
@@ -239,6 +239,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 
 ## Change log
 
+- 2027-01-01: web: typing in מיקום הנת״צ turns נת״צ on by itself, on the regular event form and in the cockpit. Clearing the text does not turn it off. Android is done in its own project.
 - 2027-01-01: web and database: the on-shift bar no longer shows for 48 hours after every shift. Once the shift has ended, it leaves as soon as everything is logged (the shift is נסגרה, or, in a private car, all its events are done, because a manager enters the kilometres there). A shift with no events and no kilometres keeps its bar. Android's bar reads the same database function, `my_current_shift`, so the installed version follows the rule when the app opens or returns to the foreground. iPhone not checked.
 - 2027-01-01: web: changing the hours of a shift no longer replaces the whole page with an error message. It broke on 2026-12-24.
 - 2027-01-01: Android 0.4.1 (89): in the profile, only a מנהל sees the controls that add, edit, remove or restore a vehicle, as on the web. Everyone else sees their vehicles and picks the רכב ראשי. Older versions must update to it.

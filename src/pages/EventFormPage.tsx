@@ -42,7 +42,7 @@ import {
   PATROL_CALLSIGN_NUMBER_MAX_LENGTH,
   STATION_MAX_LENGTH,
   formatPatrolCallsign,
-  busLaneLocationForInput,
+  busLaneLocationEdit,
   leadKmForInput,
   patrolCallsignNumberForInput,
   patrolCallsignPrefixForInput,
@@ -2438,8 +2438,8 @@ export function EventFormPage({
                                 queueMicrotask(() => void persistLatest())
                               }}
                               busLaneLocation={draft.bus_lane_location ?? ''}
-                              onChangeBusLaneLocation={(bus_lane_location) =>
-                                updateDraft({ bus_lane_location })
+                              onChangeBusLaneLocation={(text) =>
+                                updateDraft(busLaneLocationEdit(text))
                               }
                               onPersist={() => void persistLatest()}
                               onBumpTreated={(kindId, delta) =>
@@ -2661,8 +2661,8 @@ export function EventFormPage({
               queueMicrotask(() => void persistLatest())
             }}
             busLaneLocation={draft.bus_lane_location ?? ''}
-            onChangeBusLaneLocation={(bus_lane_location) =>
-              updateDraft({ bus_lane_location })
+            onChangeBusLaneLocation={(text) =>
+              updateDraft(busLaneLocationEdit(text))
             }
             onPersist={() => void persistLatest()}
             onBumpTreated={(kindId, delta) => bumpTreated(sheetResponder.key, kindId, delta)}
@@ -2727,9 +2727,7 @@ function ResponderLeadFields({
             label="מיקום הנת״צ"
             value={busLaneLocation}
             maxLength={BUS_LANE_LOCATION_MAX_LENGTH}
-            onChange={(event) =>
-              onChangeBusLaneLocation(busLaneLocationForInput(event.target.value))
-            }
+            onChange={(event) => onChangeBusLaneLocation(event.target.value)}
             onBlur={onPersist}
           />
         </div>

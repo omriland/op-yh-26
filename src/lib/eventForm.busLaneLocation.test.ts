@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   BUS_LANE_LOCATION_MAX_LENGTH,
   STATION_MAX_LENGTH,
+  busLaneLocationEdit,
   busLaneLocationForInput,
   busLaneLocationForSave,
   changedPersistColumns,
@@ -23,6 +24,20 @@ describe('מיקום הנת״צ', () => {
   it('saves trimmed text and keeps an interior space', () => {
     expect(busLaneLocationForSave('  נתיב ימני  ')).toBe('נתיב ימני')
     expect(busLaneLocationForInput('  נתיב ')).toBe('  נתיב ')
+  })
+
+  it('turns נת״צ on when text is typed', () => {
+    const draft = { ...emptyEventDraft({ id: 'lead-1', full_name: 'דנה', callsign: '900' }), bus_lane: false }
+    expect({ ...draft, ...busLaneLocationEdit('נ') }).toMatchObject({
+      bus_lane: true,
+      bus_lane_location: 'נ',
+    })
+  })
+
+  it.each([true, false])('leaves נת״צ as it was (%s) when the text is cleared or only spaces', (bus_lane) => {
+    const draft = { ...emptyEventDraft({ id: 'lead-1', full_name: 'דנה', callsign: '900' }), bus_lane, bus_lane_location: 'נתיב ימני' }
+    expect({ ...draft, ...busLaneLocationEdit('') }).toMatchObject({ bus_lane, bus_lane_location: '' })
+    expect({ ...draft, ...busLaneLocationEdit('  ') }).toMatchObject({ bus_lane, bus_lane_location: '  ' })
   })
 
   it('caps the typed and stored value at the nearby short-field length', () => {

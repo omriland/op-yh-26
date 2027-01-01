@@ -125,6 +125,17 @@ export function busLaneLocationForInput(raw: string): string {
   return raw.slice(0, BUS_LANE_LOCATION_MAX_LENGTH)
 }
 
+/**
+ * Draft change for typing in מיקום הנת״צ: any real text also turns נת״צ on.
+ * Blank text leaves the toggle as it is, so clearing the field never turns it off.
+ */
+export function busLaneLocationEdit(
+  raw: string,
+): Pick<EventFormDraft, 'bus_lane_location'> & Partial<Pick<EventFormDraft, 'bus_lane'>> {
+  const bus_lane_location = busLaneLocationForInput(raw)
+  return bus_lane_location.trim() ? { bus_lane_location, bus_lane: true } : { bus_lane_location }
+}
+
 /** Optional. Blank saves as null. Longer text is cut to the short-field cap. */
 export function busLaneLocationForSave(raw: string | null | undefined): string | null {
   const trimmed = (raw ?? '').trim()
