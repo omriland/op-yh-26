@@ -72,6 +72,9 @@ Edge secrets for the `volunteer-sync` function: `VOLUNTEER_SYSTEM_API_KEY` (with
 counted as a failure) and `VOLUNTEER_SYNC_ALERT_EMAIL` (without it failures write a warning and send no email).
 Set both before the first scheduled run.
 
+Edge secret for the `crash-report` function: `CRASH_ALERT_EMAIL`, who gets an email when a page crashes on yahpz.com
+(without it every report fails and no email goes out).
+
 Privileged invite/deactivate: Supabase Edge Function `admin-users` (service role stays
 server-side). Admin UI covers `משתמשים` + `הגדרות` (districts / event types / roads /
 vehicle kinds) via RLS.
