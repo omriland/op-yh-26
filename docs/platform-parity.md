@@ -96,7 +96,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 | KM freeze at 80 | lead, admin | ✅ | ✅ | ✅ | Android: KM_EXCEPTION_THRESHOLD = 80, frozen mark |
 | Event form autosave on device | lead | ✅ | ✅ | ✅ | |
 | 7-day edit lock for non-admins | lead | ✅ | ✅ | ✅ | |
-| מיקום הנת״צ next to נת״צ | lead | ✅ | ❌ | ❌ | Optional short text on the regular event form and the event page (2026-12-02), and in the cockpit form (2026-12-26). Typing in it turns נת״צ on (2027-01-01). Column `events.bus_lane_location` is already on the live database. Phones read `events` and do not show or write it. |
+| מיקום הנת״צ next to נת״צ | lead | ✅ | ✅ | ❌ | Optional short text on the regular event form and the event page (2026-12-02), and in the cockpit form (2026-12-26). Typing in it turns נת״צ on (2027-01-01). Column `events.bus_lane_location` is already on the live database. Android since 0.4.2. iPhone does not show or write it. |
 
 ## Event page and photos
 
@@ -229,7 +229,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 | Remove a volunteer's vehicle | admin | ✅ | ✅ | ✅ | Android: "הסרת רכב" button in AdminUsersScreen.kt |
 | Bulk invite script, SMS provider, locations queue, junction aliases | admin | ✅ | — | — | Web-only |
 | Personal file (תיקים אישיים) | people on the access list | ✅ | ❌ | ❌ | Web. Each note has eight checkboxes, then free text. Phones have no page and read none of the tables. |
-| Mandatory document signing (admin publishes a PDF or a typed message to sign; members sign by drawing or by typing their name; dashboard of who signed and who is overdue; mandatory items block the app on login until signed) | admin publishes, all sign | ✅ | ❌ | ❌ | Web and database 2026-12-30. New tables, private storage and reporting queries, all additive. Phones have no signing or admin screens and do not read these tables; a mandatory item blocks the web only until the phone teams build their own. |
+| Mandatory document signing (admin publishes a PDF or a typed message to sign; members sign by drawing or by typing their name; dashboard of who signed and who is overdue; mandatory items block the app on login until signed) | admin publishes, all sign | ✅ | ✅ | ❌ | Web and database 2026-12-30. New tables, private storage and reporting queries, all additive. Android since 0.4.2: members sign and managers see who signed; publishing stays on the web. In the app a mandatory item can be put off once, for two hours. iPhone has no signing screen. |
 
 ## Notifications
 
@@ -240,6 +240,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 
 ## Change log
 
+- 2027-01-01: Android 0.4.2 (91): members read and sign documents in the app, mandatory ones hold the app until signed (each can be put off once, for two hours), and managers see who signed. Leads fill in מיקום הנת״צ. The shift bar leaves as soon as everything is logged. The reports list only what still waits for a manager, as on the web. Requests sent on return to the app wait for the sign-in. Older versions must update to it.
 - 2027-01-01: web: the search finds every active contact by name or או״ק, for every role, and each person in the results has call and WhatsApp buttons. The call, WhatsApp and save buttons of אנשי קשר work again: a press only opened their tooltip. Android and iPhone not checked.
 - 2027-01-01: web and edge function: on the feedback board, a right click on a card (or its menu) marks it טופל, moves it or assigns it. Before an SMS goes out, the manager reads its text, can edit it, and approves it. Claude writes in a few words what was asked, from the text or the voice recording; when it cannot, the regular wording is shown. Cards slide to their new place, the internal note saves by itself, and the board refreshes quietly on return to the tab. Android and iPhone have no such screen.
 - 2027-01-01: web: typing in מיקום הנת״צ turns נת״צ on by itself, on the regular event form and in the cockpit. Clearing the text does not turn it off. Android is done in its own project.
