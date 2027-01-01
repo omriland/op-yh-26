@@ -1,5 +1,7 @@
 /** Keep in sync with `src/lib/userFeedback.ts`. */
 
+/** The longest text a manager may send. Hebrew SMS carry 67 characters per part. */
+export const FEEDBACK_SMS_MAX = 400;
 export const FEEDBACK_SMS_EXCERPT_MAX = 80;
 export const FEEDBACK_SMS_AUDIO_EXCERPT = "ההקלטה";
 export const FEEDBACK_SMS_FALLBACK_EXCERPT = "המשוב";
@@ -20,13 +22,17 @@ export function feedbackSmsExcerpt(
   return `${compact.slice(0, FEEDBACK_SMS_EXCERPT_MAX - 1)}…`;
 }
 
+/** The SMS text around what the feedback was about. */
+export function buildTreatedSmsAbout(fullName: string | null | undefined, about: string): string {
+  const first = firstNameFromFullName(fullName);
+  const greeting = first ? `היי, ${first},` : "היי,";
+  return `${greeting}\nרק רצינו לעדכן שהפידבק שנתת על ${about} טופל\n"אבן דרך"`;
+}
+
 export function buildFeedbackTreatedSms(input: {
   fullName: string | null | undefined;
   body: string | null | undefined;
   hasAudio: boolean;
 }): string {
-  const first = firstNameFromFullName(input.fullName);
-  const greeting = first ? `היי, ${first},` : "היי,";
-  const excerpt = feedbackSmsExcerpt(input.body, input.hasAudio);
-  return `${greeting}\nרק רצינו לעדכן שהפידבק שנתת על ${excerpt} טופל\n"אבן דרך"`;
+  return buildTreatedSmsAbout(input.fullName, feedbackSmsExcerpt(input.body, input.hasAudio));
 }

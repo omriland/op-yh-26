@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { installDatadogLogs } from "../_shared/datadogLog.ts";
+import Anthropic from "npm:@anthropic-ai/sdk@1.4.0";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import {
   buildCorsHeaders,
@@ -7,6 +8,12 @@ import {
   runWithCors,
 } from "../_shared/cors.ts";
 import { markFeedbackTreated } from "../_shared/feedbackMarkTreated.ts";
+import {
+  approvedSmsText,
+  draftFeedbackSms,
+  parseSmsTopic,
+  smsDraftRequestBody,
+} from "../_shared/feedbackSmsDraft.ts";
 
 installDatadogLogs("user-feedback");
 
@@ -15,9 +22,20 @@ const IMPERSONATING_HEADER = "x-yahpaz-impersonating";
 const ALLOW_HEADERS =
   "authorization, x-client-info, apikey, content-type, x-yahpaz-impersonating";
 
-type MarkTreatedBody = {
-  action: "mark_treated";
-  id: string;
+const DRAFT_TIMEOUT_MS = 15_000;
+
+/**
+ * draft_sms             writes the text for a manager to approve; changes nothing.
+ * mark_treated_approved marks טופל and sends the text the manager approved.
+ * mark_treated          marks טופל and sends the plain wording (older boards).
+ */
+const ACTIONS = ["draft_sms", "mark_treated_approved", "mark_treated"] as const;
+type Action = (typeof ACTIONS)[number];
+
+type RequestBody = {
+  action?: unknown;
+  id?: unknown;
+  message?: unknown;
 };
 
 type AuthorRow = {
@@ -33,6 +51,7 @@ type FeedbackRow = {
   status: "open" | "in_progress" | "fixed" | "wont_do";
   audio_storage_path: string | null;
   author: AuthorRow | AuthorRow[] | null;
+  transcript: string | null;
 };
 
 function phoneDigits(raw: string): string {
@@ -95,6 +114,28 @@ async function sendSopranoSms(
   }
 }
 
+/** What the feedback is about, in a few words, or null when Claude cannot say. */
+async function summarizeTopic(content: string, kind: string | null): Promise<string | null> {
+  const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
+  if (!apiKey) {
+    console.error("user-feedback: missing ANTHROPIC_API_KEY");
+    return null;
+  }
+  const client = new Anthropic({ apiKey, timeout: DRAFT_TIMEOUT_MS, maxRetries: 0 });
+  try {
+    const reply = await client.messages.create(smsDraftRequestBody(content, kind));
+    const topic = parseSmsTopic(reply);
+    if (!topic) console.error("user-feedback: unusable draft", reply.stop_reason);
+    return topic;
+  } catch (err) {
+    console.error(
+      "user-feedback: draft failed",
+      err instanceof Anthropic.APIError ? err.status ?? err.name : "error",
+    );
+    return null;
+  }
+}
+
 Deno.serve(async (req: Request) => {
   const corsHeaders = buildCorsHeaders(req, ALLOW_HEADERS);
   return runWithCors(corsHeaders, async () => {
@@ -118,16 +159,21 @@ Deno.serve(async (req: Request) => {
       return json(500, { error: "הגדרות השרת חסרות. פנו למנהל המערכת." });
     }
 
-    let body: MarkTreatedBody;
+    let body: RequestBody;
     try {
-      body = (await req.json()) as MarkTreatedBody;
+      body = (await req.json()) as RequestBody;
     } catch {
       return json(400, { error: "גוף הבקשה אינו תקין." });
     }
 
     const id = typeof body.id === "string" ? body.id.trim() : "";
-    if (body.action !== "mark_treated" || !id) {
+    const action = ACTIONS.find((known) => known === body.action) as Action | undefined;
+    if (!action || !id) {
       return json(400, { error: "פעולה לא מוכרת." });
+    }
+    const approvedMessage = action === "mark_treated_approved" ? approvedSmsText(body.message) : null;
+    if (action === "mark_treated_approved" && !approvedMessage) {
+      return json(400, { error: "נוסח ה-SMS ריק או ארוך מדי. תקנו ונסו שוב." });
     }
 
     const authHeader = req.headers.get("Authorization");
@@ -161,7 +207,7 @@ Deno.serve(async (req: Request) => {
     const { data: row, error: loadError } = await adminClient
       .from("user_feedback")
       .select(
-        "id, kind, title, body, status, audio_storage_path, author:profiles!user_feedback_user_id_fkey(full_name, phone)",
+        "id, kind, title, body, status, audio_storage_path, author:profiles!user_feedback_user_id_fkey(full_name, phone), transcript",
       )
       .eq("id", id)
       .maybeSingle();
@@ -175,6 +221,24 @@ Deno.serve(async (req: Request) => {
     }
 
     const feedback = row as FeedbackRow;
+    if (action === "draft_sms") {
+      const author = authorFrom(feedback);
+      if (!toSopranoDestination(author.phone)) {
+        return json(200, { ok: true, has_phone: false });
+      }
+      const draft = await draftFeedbackSms(
+        {
+          kind: feedback.kind,
+          body: feedback.body,
+          transcript: feedback.transcript,
+          fullName: author.full_name,
+          hasAudio: Boolean(feedback.audio_storage_path),
+        },
+        (content) => summarizeTopic(content, feedback.kind),
+      );
+      return json(200, { ok: true, has_phone: true, ...draft });
+    }
+
     // The SMS record lives on the board row (20261107120000). At most one SMS per
     // feedback, ever: see markFeedbackTreated.
     const board = () => adminClient.from("user_feedback_board");
@@ -231,6 +295,7 @@ Deno.serve(async (req: Request) => {
           if (releaseError) console.error("user-feedback: sms release", releaseError);
         },
       },
+      approvedMessage,
     );
     if (!result.ok) {
       return json(500, { error: "עדכון הסטטוס נכשל. נסו שוב." });

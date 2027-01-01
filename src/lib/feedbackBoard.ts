@@ -120,6 +120,26 @@ export function boardMoveNeedsSmsConfirm(
   return to === 'fixed' && item.status !== 'fixed' && item.kind !== null && !item.sms_sent_at
 }
 
+/**
+ * Fresh rows over the ones on screen. A transcript that arrived meanwhile stays, and the
+ * open card keeps its file links: new ones would restart a recording that is playing.
+ */
+export function mergeRefreshedFeedback(
+  current: readonly UserFeedback[] | null,
+  fresh: readonly UserFeedback[],
+  openId: string | null,
+): UserFeedback[] {
+  const shown = new Map(current?.map((item) => [item.id, item]))
+  return fresh.map((row) => {
+    const before = shown.get(row.id)
+    if (!before) return row
+    const merged = { ...row, transcript: row.transcript ?? before.transcript }
+    return row.id === openId
+      ? { ...merged, signed_url: before.signed_url ?? row.signed_url, attachments: before.attachments }
+      : merged
+  })
+}
+
 /** Columns a viewer can fold to a strip: the finished ones, folded unless the viewer opened them. */
 export const BOARD_COLLAPSIBLE: readonly FeedbackStatus[] = ['fixed', 'wont_do']
 
@@ -160,16 +180,31 @@ export function writeCollapsedColumns(
   }
 }
 
-export type BoardCardMenuKey = 'top' | 'bottom' | 'assign' | 'assign_me' | 'delete'
+export type BoardStatusMenuKey = `mark_${FeedbackStatus}`
+
+export type BoardCardMenuKey = BoardStatusMenuKey | 'top' | 'bottom' | 'assign' | 'assign_me' | 'delete'
+
+/** Status rows in menu order: טופל first, the one used most. */
+const BOARD_STATUS_MENU: readonly { status: FeedbackStatus; label: string }[] = [
+  { status: 'fixed', label: 'סימון כטופל' },
+  { status: 'in_progress', label: 'סימון כבטיפול' },
+  { status: 'wont_do', label: 'סימון כלא יטופל' },
+  { status: 'open', label: 'החזרה לפתוח' },
+]
+
+/** The status a menu row sets, or null for the other rows. */
+export function boardMenuStatus(key: BoardCardMenuKey): FeedbackStatus | null {
+  return BOARD_STATUS_MENU.find((entry) => `mark_${entry.status}` === key)?.status ?? null
+}
 
 export type BoardCardMenuEntry = { key: BoardCardMenuKey; label: string; disabled?: boolean }
 
 /**
- * The card's ⋮ menu, in order. Status moves live in the card detail (and drag),
- * not here. "שיוך אליי" only when the viewer can be assigned and is not already.
+ * The card's menu, in order, for both the ⋮ button and a right click: every status
+ * but the card's own, then place, assignment and delete. "שיוך אליי" only when the viewer can be assigned and is not already.
  */
 export function boardCardMenu(
-  item: Pick<UserFeedback, 'id' | 'assignee_id'>,
+  item: Pick<UserFeedback, 'id' | 'assignee_id' | 'status'>,
   column: readonly Pick<UserFeedback, 'id'>[],
   viewerId: string | null,
   assignees: readonly FeedbackAssignee[],
@@ -177,6 +212,10 @@ export function boardCardMenu(
   const at = column.findIndex((row) => row.id === item.id)
   const viewerAssignable = assignees.some((person) => person.id === viewerId && person.assignable)
   return [
+    ...BOARD_STATUS_MENU.filter((entry) => entry.status !== item.status).map((entry) => ({
+      key: `mark_${entry.status}` as const,
+      label: entry.label,
+    })),
     { key: 'top', label: 'העברה לראש העמודה', disabled: at <= 0 },
     { key: 'bottom', label: 'העברה לתחתית העמודה', disabled: at < 0 || at >= column.length - 1 },
     { key: 'assign', label: 'שיוך' },
