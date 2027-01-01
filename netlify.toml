@@ -50,22 +50,13 @@
     Cache-Control = "no-store"
     Netlify-CDN-Cache-Control = "no-store"
 
-[[headers]]
-  for = "/android/yahpaz.apk"
-  [headers.values]
-    Content-Type = "application/vnd.android.package-archive"
-    Cache-Control = "public, max-age=300"
-
+# Netlify compresses files of the plain APK type and then leaves out their size, so the app's update
+# screen stays at 0%. With the extra "charset=binary" it sends them as they are, with Content-Length.
 [[headers]]
   for = "/android/*.apk"
   [headers.values]
-    Cache-Control = "public, max-age=300, no-transform"
-
-# TEST ONLY, removed before review: a second way to stop the compression.
-[[headers]]
-  for = "/android/yahpaz-0.4.1.apk"
-  [headers.values]
-    Content-Type = "application/octet-stream"
+    Content-Type = "application/vnd.android.package-archive; charset=binary"
+    Cache-Control = "public, max-age=300"
 
 [[headers]]
   for = "/ios/version.json"
