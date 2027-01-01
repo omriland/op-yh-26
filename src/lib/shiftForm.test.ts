@@ -346,6 +346,14 @@ describe('shift hours validation', () => {
     expect(onlyStart.some((row) => row.field === 'start_time')).toBe(false)
   })
 
+  it('refuses an hour that is only half typed, and names the missing hours', () => {
+    const errors = validateShiftSave({ ...newShift, start_time: '22', end_time: '22' })
+    expect(errors.map((row) => [row.field, row.message])).toEqual([
+      ['start_time', SHIFT_HOURS_REQUIRED_ERROR],
+      ['end_time', SHIFT_HOURS_REQUIRED_ERROR],
+    ])
+  })
+
   it('accepts a new shift with both times', () => {
     const errors = validateShiftSave({ ...newShift, start_time: '07:00', end_time: '15:00' })
     expect(errors.some((row) => row.field === 'start_time' || row.field === 'end_time')).toBe(
