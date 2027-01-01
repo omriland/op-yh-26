@@ -6136,6 +6136,9 @@ html[data-keyboard-open] .event-form__footer {
 .contact-actions--stack .btn {
   flex: 1;
   width: 100%;
+  /* Three buttons fit one row of a phone card. */
+  min-width: 0;
+  padding-inline: var(--space-2);
 }
 
 .admin-segments {
