@@ -5,6 +5,7 @@ import { formatDate, formatDateTime, monoClass } from '../../lib/format'
 import type { PersonHit } from '../../lib/smartSearchApi'
 import { presenceFromLastActive } from '../../lib/userPresence'
 import { volunteerStatusLabel } from '../../lib/volunteerStatus'
+import { ContactQuickLinks } from '../contacts/ContactQuickLinks'
 import { UserPresenceDot } from '../admin/UserPresenceDot'
 import { Avatar } from '../ui/Avatar'
 
@@ -20,6 +21,11 @@ function lastShift(person: PersonHit): string {
   return person.last_shift_date ? `משמרת אחרונה ${formatDate(person.last_shift_date)}` : 'אין משמרת קודמת'
 }
 
+/** Empty for someone known only from אנשי קשר, which holds no status. */
+function statusLabel(person: PersonHit): string | null {
+  return person.volunteer_status ? volunteerStatusLabel(person.volunteer_status) : null
+}
+
 function RoleChip({ role }: { role: string }) {
   const label = highestRoleLabel([role as AppRole])
   return label ? <span className="tag">{label}</span> : null
@@ -28,6 +34,7 @@ function RoleChip({ role }: { role: string }) {
 /**
  * People rows in the משתמשים list style. Admins get role and last activity, and a row
  * opens the edit dialog. Other roles get name, או״ק and status, and a row opens אנשי קשר.
+ * Everyone can call a person or send them a WhatsApp from the row itself.
  */
 export function PeopleResults({
   people,
@@ -47,34 +54,33 @@ export function PeopleResults({
       <div className="stack-3">
         {people.map((person) => {
           const presence = full ? presenceOf(person) : null
+          const status = statusLabel(person)
           return (
-            <button
-              key={person.id}
-              type="button"
-              className="card user-card search-person-card"
-              onClick={() => onOpen(person)}
-            >
-              <span className="user-card__identity-btn">
-                {presence ? <UserPresenceDot status={presence} /> : null}
-                <Avatar name={person.full_name} size="lg" />
-                <span className="user-card__identity">
-                  <span className="t-section">{person.full_name}</span>
-                  <span className="t-caption text-muted">
-                    או״ק <span className={monoClass(person.callsign)}>{person.callsign}</span>
+            <div key={person.id} className="card user-card">
+              <button type="button" className="user-card search-person-card__open" onClick={() => onOpen(person)}>
+                <span className="user-card__identity-btn">
+                  {presence ? <UserPresenceDot status={presence} /> : null}
+                  <Avatar name={person.full_name} size="lg" />
+                  <span className="user-card__identity">
+                    <span className="t-section">{person.full_name}</span>
+                    <span className="t-caption text-muted">
+                      או״ק <span className={monoClass(person.callsign)}>{person.callsign}</span>
+                    </span>
                   </span>
                 </span>
-              </span>
-              <span className="tags">
-                {person.highest_role ? <RoleChip role={person.highest_role} /> : null}
-                <span className="tag">{volunteerStatusLabel(person.volunteer_status)}</span>
-              </span>
-              {full ? (
-                <span className="t-caption text-muted">
-                  פעיל לאחרונה <span className={person.last_active_at ? 'mono' : undefined}>{lastActive(person)}</span>
+                <span className="tags">
+                  {person.highest_role ? <RoleChip role={person.highest_role} /> : null}
+                  {status ? <span className="tag">{status}</span> : null}
                 </span>
-              ) : null}
-              {showLastShift ? <span className="t-caption text-muted">{lastShift(person)}</span> : null}
-            </button>
+                {full ? (
+                  <span className="t-caption text-muted">
+                    פעיל לאחרונה <span className={person.last_active_at ? 'mono' : undefined}>{lastActive(person)}</span>
+                  </span>
+                ) : null}
+                {showLastShift ? <span className="t-caption text-muted">{lastShift(person)}</span> : null}
+              </button>
+              <ContactQuickLinks name={person.full_name} phone={person.phone} labeled />
+            </div>
           )
         })}
       </div>
@@ -99,6 +105,9 @@ export function PeopleResults({
             <th scope="col">סטטוס</th>
             {full ? <th scope="col">פעיל לאחרונה</th> : null}
             {showLastShift ? <th scope="col">משמרת אחרונה</th> : null}
+            <th scope="col">
+              <span className="visually-hidden">פעולות</span>
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -121,7 +130,7 @@ export function PeopleResults({
                 </td>
                 <td className={monoClass(person.callsign)}>{person.callsign}</td>
                 {full ? <td>{person.highest_role ? <RoleChip role={person.highest_role} /> : null}</td> : null}
-                <td>{volunteerStatusLabel(person.volunteer_status)}</td>
+                <td>{statusLabel(person) ?? '—'}</td>
                 {full ? (
                   <td className={`table-cell--nowrap ${person.last_active_at ? 'mono' : 'text-muted'}`}>
                     {lastActive(person)}
@@ -132,6 +141,10 @@ export function PeopleResults({
                     {person.last_shift_date ? formatDate(person.last_shift_date) : 'אין'}
                   </td>
                 ) : null}
+                {/* A call or a WhatsApp must not also open the row. */}
+                <td onClick={(event) => event.stopPropagation()}>
+                  <ContactQuickLinks name={person.full_name} phone={person.phone} />
+                </td>
               </tr>
             )
           })}

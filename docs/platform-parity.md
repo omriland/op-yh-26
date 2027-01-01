@@ -211,6 +211,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 | Inactive volunteers report | admin | ✅ | ❌ | ❌ | Web 2026-11-24 |
 | Reports in chat: a manager asks in words and Claude builds the report | admin | ✅ | ❌ | ❌ | Web 2026-12-28. Works on a phone's browser too. The fixed reports stay beside it. Saving, sharing with other managers, a link to a report and PDF were added the same day, and a map and a photo gallery inside a report on 2026-12-29. Since 2026-12-30 the report has one bar with menus for its name, versions and files |
 | Smart search: results while typing, sentences as filters, people and events | all | ✅ | — | — | Web-only. Old-site archive for admins, on request; CSV for lead, admin. Since 2026-12-25 one sentence can combine conditions |
+| Call or WhatsApp a person from the search results | all | ✅ | ? | ? | Web since 2027-01-01. Finds every active contact by name or או״ק, for every role. Phones not checked |
 | Legacy archive, partner API, Telegram partner bot, iOS device approval | admin | ✅ | — | — | Web-only by nature |
 
 ## Admin
