@@ -2,6 +2,8 @@ import type { SmartSearchFilter } from '../../supabase/functions/_shared/smartSe
 import { SMART_SEARCH_MAX_QUERY_CHARS, hasConditions, isPeopleOnly } from '../../supabase/functions/_shared/smartSearchFilter.ts'
 import { EVENT_LIST_SELECT, type EventListItem } from './events'
 import { withResponderFreeze } from './responderFreezeSchema'
+import { searchContacts } from './search/contactDirectory'
+import { addContacts, contactsForFilter, peopleTextOf } from './search/contactSearch'
 import { parseRules, roadInQuery, type RulesVocab } from './search/searchRules'
 import { canUseArchive, filterForRole, type DroppedKey, type SearchRole } from './search/searchRole'
 import { eventsForRole } from './search/searchEvents'
@@ -23,7 +25,7 @@ export type ArchiveRow = {
   actions: string
 }
 
-/** Phone, email, role and last activity come back for admins only (app_search). */
+/** Email, role and last activity come back for admins only (app_search). The phone is the one in אנשי קשר. */
 export type PersonHit = {
   id: string
   full_name: string
@@ -222,6 +224,12 @@ async function hydrateEvents(hits: EventHit[], select: string): Promise<SearchEv
   })
 }
 
+/** Adds phones and the matching contacts of the unit to the people app_search found. */
+async function withContacts(people: PersonHit[], filter: SmartSearchFilter): Promise<PersonHit[]> {
+  const contacts = await searchContacts()
+  return addContacts(people, contacts, contactsForFilter(contacts, filter), peopleTextOf(filter))
+}
+
 export type RunSearchOptions = {
   role: SearchRole
   /** The panel's typing session; the archive audits it once. Omit on the results page. */
@@ -244,6 +252,7 @@ export async function runSearch(
   const wantArchive =
     canUseArchive(options.role) && f.entity !== 'people' && f.source !== 'new' && !isPeopleOnly(f) && !hasConditions(f)
 
+  void searchContacts() // read alongside the search, so adding them costs no extra wait
   const results = await Promise.all(
     filters.map(async (filter) => {
       const [main, archive] = await Promise.all([
@@ -263,7 +272,8 @@ export async function runSearch(
   // The second variant's tail can be dropped at the cap.
   const hits = mergeBy(results.map((r) => r.main.events ?? []), (e) => e.id).slice(0, limit)
   const archive = mergeBy(results.map((r) => r.archive.rows ?? []), (r) => r.event_fk).slice(0, limit)
-  const people = mergeBy(results.map((r) => r.main.people ?? []), (p) => p.id).slice(0, limit)
+  const foundPeople = mergeBy(results.map((r) => r.main.people ?? []), (p) => p.id)
+  const people = (await withContacts(foundPeople, f)).slice(0, limit)
   const found = await hydrateEvents(hits, await withResponderFreeze(SEARCH_EVENT_SELECT))
   const events = eventsForRole(found, options.role, jerusalemToday())
   return { events, archive, people, dropped }
@@ -304,13 +314,15 @@ export async function suggest(q: string, role: SearchRole): Promise<Suggestions>
   // Events on the road itself go first. Without them the loose matches still show.
   const road = typedRoad(text)
   const noReply: AppSearchReply = {}
+  void searchContacts() // read alongside the search, so adding them costs no extra wait
   const replies = await Promise.all([
     ...(road ? [find(road, 'events', eventsPage).catch(() => noReply)] : []),
     ...(splitForResponder
       ? [...lookUp('people', { p_mode: 'suggest' }), ...lookUp('events', eventsPage)]
       : lookUp(peopleOnly ? 'people' : 'both', { p_mode: 'suggest' })),
   ])
-  const people = mergeBy(replies.map((r) => r.people ?? []), (p) => p.id).slice(0, 5)
+  const foundPeople = mergeBy(replies.map((r) => r.people ?? []), (p) => p.id)
+  const people = (await withContacts(foundPeople, { intent: 'find', entity: 'people', source: 'new', text })).slice(0, 5)
   const hits = mergeBy(replies.map((r) => r.events ?? []), (e) => e.id)
   const events = hits.length > 0 ? await hydrateEvents(hits, await withResponderFreeze(EVENT_LIST_SELECT)) : []
   return { people, events: eventsForRole(events, role, jerusalemToday()).slice(0, 5) }
@@ -333,14 +345,15 @@ export async function suggestArchive(q: string, session: string): Promise<Archiv
 /** As many ids as one filter can hold (MAX_PERSON_IDS in smartSearchFilter.ts). */
 export const PEOPLE_LOOKUP_LIMIT = 50
 
-/** Profiles a name in the filter can mean, as the caller can see them. */
+/** The people a name in the filter can mean: profiles the caller can see, and the unit's contacts. */
 export async function resolvePeople(name: string, role: SearchRole): Promise<PersonHit[]> {
+  const filter = filterForRole({ intent: 'find', entity: 'people', source: 'new', person: name }, role).filter
   const reply = await rpcOrThrow<AppSearchReply>('app_search', {
-    p_filter: filterForRole({ intent: 'find', entity: 'people', source: 'new', person: name }, role).filter,
+    p_filter: filter,
     p_mode: 'full',
     p_limit: PEOPLE_LOOKUP_LIMIT,
   })
-  return reply.people ?? []
+  return (await withContacts(reply.people ?? [], filter)).slice(0, PEOPLE_LOOKUP_LIMIT)
 }
 
 let vocabPromise: Promise<RulesVocab> | null = null

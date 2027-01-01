@@ -13,7 +13,10 @@ vi.mock('./responderFreezeSchema', async (orig) => {
   return { ...actual, withResponderFreeze: async (s: string) => s.split(actual.RESPONDER_FREEZE_FIELDS).join('frozen_over_60km,') }
 })
 
-import { interpretQuery as interpretWith, reportChipRemoved, reportCounts, runSearch as runWith, suggest, suggestArchive } from './smartSearchApi'
+const directory = vi.hoisted(() => ({ searchContacts: vi.fn() }))
+vi.mock('./search/contactDirectory', () => directory)
+
+import { interpretQuery as interpretWith, reportChipRemoved, reportCounts, resolvePeople, runSearch as runWith, suggest, suggestArchive } from './smartSearchApi'
 import type { SmartSearchFilter } from '../../supabase/functions/_shared/smartSearchFilter'
 import { directFilter } from './smartSearch'
 
@@ -33,6 +36,7 @@ beforeEach(() => {
   sb.rpc.mockReset()
   sb.inFn.mockReset()
   sb.select.mockReset()
+  directory.searchContacts.mockReset().mockResolvedValue([])
   sb.rpc.mockResolvedValue({ data: 'log-1', error: null })
 })
 
@@ -264,6 +268,36 @@ describe('runSearch by role', () => {
 })
 
 type SearchArgs = { p_mode?: string; p_filter: { text?: string; road?: string; entity: string } }
+
+describe('contacts in the search', () => {
+  const dani = { id: 'dani', full_name: 'דני כהן', callsign: '214', phone: '0501234567', email: 'd@example.com' }
+  const danit = { id: 'danit', full_name: 'דנית לוי', callsign: '318', phone: '0507654321', email: 'l@example.com' }
+
+  beforeEach(() => {
+    // The only person this responder ever shared an event with.
+    const seen = { id: 'dani', full_name: 'דני כהן', callsign: '214', volunteer_status: 'active_volunteer' }
+    sb.rpc.mockResolvedValue({ data: { events: [], people: [seen] }, error: null })
+    directory.searchContacts.mockResolvedValue([dani, danit])
+  })
+
+  it('suggests a responder people they never worked with, with phones', async () => {
+    const { people } = await suggest('דני', 'responder')
+    expect(people.map((p) => [p.id, p.phone])).toEqual([['dani', '0501234567'], ['danit', '0507654321']])
+  })
+
+  it('shows them in the full results too', async () => {
+    const { people } = await runSearch(directFilter('דני'), 50, 'responder')
+    expect(people.map((p) => p.id)).toEqual(['dani', 'danit'])
+  })
+
+  it('offers them when a name in a sentence fits several people', async () => {
+    expect((await resolvePeople('דני', 'responder')).map((p) => p.id)).toEqual(['dani', 'danit'])
+  })
+
+  it('never goes over the number of people asked for', async () => {
+    expect((await runSearch(directFilter('דני'), 1, 'responder')).people).toHaveLength(1)
+  })
+})
 
 describe('suggestions for a road', () => {
   const event = (id: string, road: string) => ({ id, event_date: '2026-11-01', origin: 'manual', police_event_id: '9', patrol_callsign: '900', road: { name: road }, event_type: { name: 'תאונה' } })

@@ -6136,6 +6136,9 @@ html[data-keyboard-open] .event-form__footer {
 .contact-actions--stack .btn {
   flex: 1;
   width: 100%;
+  /* Three buttons fit one row of a phone card. */
+  min-width: 0;
+  padding-inline: var(--space-2);
 }
 
 .admin-segments {
@@ -10590,11 +10593,17 @@ fieldset.field {
 }
 
 .search-archive-card__open:active,
-.search-person-card:active {
+.search-person-card__open:active {
   background: var(--surface-sunken);
 }
 
-.search-person-card {
+.search-person-card__open {
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
   transition: background-color var(--duration-fast) var(--ease-standard);
 }
 
@@ -11121,8 +11130,25 @@ textarea.enrichments__input {
   font-weight: 400;
 }
 
+.search-option-row {
+  display: flex;
+  align-items: center;
+}
+
+.search-option-row:has(> [aria-selected='true']) {
+  background: var(--accent-subtle);
+}
+
+.search-option-row > .contact-actions {
+  flex: none;
+  gap: 0;
+  padding-inline-end: var(--space-2);
+}
+
 .search-option {
   display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
   align-items: center;
   gap: var(--space-3);
   min-height: 44px;

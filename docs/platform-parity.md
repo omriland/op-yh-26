@@ -211,6 +211,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 | Inactive volunteers report | admin | ✅ | ❌ | ❌ | Web 2026-11-24 |
 | Reports in chat: a manager asks in words and Claude builds the report | admin | ✅ | ❌ | ❌ | Web 2026-12-28. Works on a phone's browser too. The fixed reports stay beside it. Saving, sharing with other managers, a link to a report and PDF were added the same day, and a map and a photo gallery inside a report on 2026-12-29. Since 2026-12-30 the report has one bar with menus for its name, versions and files |
 | Smart search: results while typing, sentences as filters, people and events | all | ✅ | — | — | Web-only. Old-site archive for admins, on request; CSV for lead, admin. Since 2026-12-25 one sentence can combine conditions |
+| Call or WhatsApp a person from the search results | all | ✅ | ? | ? | Web since 2027-01-01. Finds every active contact by name or או״ק, for every role. Phones not checked |
 | Legacy archive, partner API, Telegram partner bot, iOS device approval | admin | ✅ | — | — | Web-only by nature |
 
 ## Admin
@@ -239,6 +240,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 
 ## Change log
 
+- 2027-01-01: web: the search finds every active contact by name or או״ק, for every role, and each person in the results has call and WhatsApp buttons. The call, WhatsApp and save buttons of אנשי קשר work again: a press only opened their tooltip. Android and iPhone not checked.
 - 2027-01-01: web and edge function: on the feedback board, a right click on a card (or its menu) marks it טופל, moves it or assigns it. Before an SMS goes out, the manager reads its text, can edit it, and approves it. Claude writes in a few words what was asked, from the text or the voice recording; when it cannot, the regular wording is shown. Cards slide to their new place, the internal note saves by itself, and the board refreshes quietly on return to the tab. Android and iPhone have no such screen.
 - 2027-01-01: web: typing in מיקום הנת״צ turns נת״צ on by itself, on the regular event form and in the cockpit. Clearing the text does not turn it off. Android is done in its own project.
 - 2027-01-01: web and database: the on-shift bar no longer shows for 48 hours after every shift. Once the shift has ended, it leaves as soon as everything is logged (the shift is נסגרה, or, in a private car, all its events are done, because a manager enters the kilometres there). A shift with no events and no kilometres keeps its bar. Android's bar reads the same database function, `my_current_shift`, so the installed version follows the rule when the app opens or returns to the foreground. iPhone not checked.

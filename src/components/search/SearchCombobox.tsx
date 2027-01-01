@@ -23,6 +23,7 @@ import { isBlankQuery } from '../../lib/smartSearch'
 import * as smartSearchApi from '../../lib/smartSearchApi'
 import type { ArchiveRow, PersonHit, SearchEvent, SearchResults } from '../../lib/smartSearchApi'
 import { volunteerStatusLabel } from '../../lib/volunteerStatus'
+import { ContactQuickLinks } from '../contacts/ContactQuickLinks'
 import { StampChip } from '../ui/StampChip'
 import { SearchFilterBar } from './SearchFilterBar'
 
@@ -42,6 +43,8 @@ type Option = {
   title: ReactNode
   sub?: ReactNode
   side?: ReactNode
+  /** Links next to the row, outside it: a listbox option cannot hold links of its own. */
+  links?: ReactNode
   run: () => void
 }
 
@@ -120,6 +123,10 @@ function personSub(person: PersonHit) {
       {person.found_by ? ` · נמצא לפי ${person.found_by}` : ''}
     </>
   )
+}
+
+function personLinks(person: PersonHit) {
+  return <ContactQuickLinks name={person.full_name} phone={person.phone} />
 }
 
 export type SearchComboboxProps = {
@@ -425,6 +432,7 @@ export function SearchCombobox({
               kind: 'person',
               title: person.full_name,
               sub: personSub(person),
+              links: personLinks(person),
               run: () => {
                 remember(prepared.query)
                 close()
@@ -537,6 +545,7 @@ export function SearchCombobox({
           kind: 'person',
           title: person.full_name,
           sub: personSub(person),
+          links: personLinks(person),
           run: () => {
             remember(text)
             close()
@@ -908,24 +917,26 @@ export function SearchCombobox({
                 index += 1
                 const i = index
                 return (
-                  <div
-                    key={option.key}
-                    id={optionId(i)}
-                    role="option"
-                    aria-selected={i === active}
-                    className={['search-option', `search-option--${option.kind}`].join(' ')}
-                    onPointerDown={(event) => event.preventDefault()}
-                    onPointerMove={() => {
-                      if (activeKey !== option.key) setActiveKey(option.key)
-                    }}
-                    onClick={() => option.run()}
-                  >
-                    <span className="search-option__icon">{ICONS[option.kind]}</span>
-                    <span className="search-option__main">
-                      <span className="search-option__title">{option.title}</span>
-                      {option.sub ? <span className="search-option__sub">{option.sub}</span> : null}
-                    </span>
-                    {option.side ? <span className="search-option__side">{option.side}</span> : null}
+                  <div key={option.key} role="presentation" className="search-option-row">
+                    <div
+                      id={optionId(i)}
+                      role="option"
+                      aria-selected={i === active}
+                      className={['search-option', `search-option--${option.kind}`].join(' ')}
+                      onPointerDown={(event) => event.preventDefault()}
+                      onPointerMove={() => {
+                        if (activeKey !== option.key) setActiveKey(option.key)
+                      }}
+                      onClick={() => option.run()}
+                    >
+                      <span className="search-option__icon">{ICONS[option.kind]}</span>
+                      <span className="search-option__main">
+                        <span className="search-option__title">{option.title}</span>
+                        {option.sub ? <span className="search-option__sub">{option.sub}</span> : null}
+                      </span>
+                      {option.side ? <span className="search-option__side">{option.side}</span> : null}
+                    </div>
+                    {option.links}
                   </div>
                 )
               })}

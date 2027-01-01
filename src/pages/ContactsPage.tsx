@@ -340,6 +340,9 @@ function ContactActionLink({
     <HoverTip
       text={label}
       mode="always"
+      // The tip must not take the press: that cancels the call and the WhatsApp link.
+      pinOnClick={false}
+      tabIndex={-1}
       className="contact-actions__tip"
     >
       {href ? (

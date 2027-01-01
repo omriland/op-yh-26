@@ -136,7 +136,9 @@ export function HoverTip({
   }
 
   function onTriggerKeyDown(event: ReactKeyboardEvent) {
-    if (event.key === 'Enter' || event.key === ' ') {
+    // Enter on a link or a button inside the trigger belongs to that link or button.
+    const isOnTrigger = event.target === event.currentTarget
+    if (isOnTrigger && (event.key === 'Enter' || event.key === ' ')) {
       event.preventDefault()
       event.stopPropagation()
       toggleTip()
