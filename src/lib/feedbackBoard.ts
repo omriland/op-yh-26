@@ -120,6 +120,26 @@ export function boardMoveNeedsSmsConfirm(
   return to === 'fixed' && item.status !== 'fixed' && item.kind !== null && !item.sms_sent_at
 }
 
+/**
+ * Fresh rows over the ones on screen. A transcript that arrived meanwhile stays, and the
+ * open card keeps its file links: new ones would restart a recording that is playing.
+ */
+export function mergeRefreshedFeedback(
+  current: readonly UserFeedback[] | null,
+  fresh: readonly UserFeedback[],
+  openId: string | null,
+): UserFeedback[] {
+  const shown = new Map(current?.map((item) => [item.id, item]))
+  return fresh.map((row) => {
+    const before = shown.get(row.id)
+    if (!before) return row
+    const merged = { ...row, transcript: row.transcript ?? before.transcript }
+    return row.id === openId
+      ? { ...merged, signed_url: before.signed_url ?? row.signed_url, attachments: before.attachments }
+      : merged
+  })
+}
+
 /** Columns a viewer can fold to a strip: the finished ones, folded unless the viewer opened them. */
 export const BOARD_COLLAPSIBLE: readonly FeedbackStatus[] = ['fixed', 'wont_do']
 

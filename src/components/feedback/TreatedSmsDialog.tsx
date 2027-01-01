@@ -17,6 +17,7 @@ type TreatedSmsDialogProps = {
 const SOURCE_HINT = {
   ai: 'הנוסח נכתב ב-AI לפי המשוב. כדאי לקרוא לפני השליחה.',
   template: 'לא הצלחנו לתמצת את המשוב, ולכן זה הנוסח הרגיל. אפשר לערוך אותו.',
+  edited: 'זה הנוסח האחרון שאישרתם.',
 } as const
 
 /** Asks about the SMS before a card becomes טופל: the manager reads the text, edits it, and sends. */

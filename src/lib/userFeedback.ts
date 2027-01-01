@@ -779,7 +779,8 @@ export type FeedbackStatusResult =
 /** The SMS text a manager reads and edits before it goes out. */
 export type FeedbackSmsDraft =
   | { hasPhone: false }
-  | { hasPhone: true; message: string; source: 'ai' | 'template' }
+  /** `edited`: the words a manager approved for a send that did not go through. */
+  | { hasPhone: true; message: string; source: 'ai' | 'template' | 'edited' }
 
 /**
  * Asks the server for the SMS text. Never fails: when the server cannot answer,

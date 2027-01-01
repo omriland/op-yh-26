@@ -13,6 +13,7 @@ import {
   boardDropIndex,
   boardEdgeIndex,
   boardMenuStatus,
+  mergeRefreshedFeedback,
   boardMoveNeedsSmsConfirm,
   boardSortKey,
   isFinishedColumn,
@@ -27,6 +28,7 @@ import {
   isMissingFeedbackBoardTable,
   missingFeedbackColumnGroup,
   type FeedbackStatus,
+  type UserFeedback,
 } from './userFeedback'
 
 type Card = {
@@ -391,5 +393,29 @@ describe('assign submenu', () => {
       checked: true,
       disabled: true,
     })
+  })
+})
+
+describe('mergeRefreshedFeedback', () => {
+  const row = (id: string, over: Partial<UserFeedback> = {}) =>
+    ({ id, status: 'open', transcript: null, signed_url: null, attachments: [], ...over }) as UserFeedback
+
+  it('takes fresh rows but keeps a transcript that arrived meanwhile', () => {
+    const merged = mergeRefreshedFeedback(
+      [row('a', { transcript: 'תמלול' }), row('gone')],
+      [row('a', { status: 'fixed' }), row('new')],
+      null,
+    )
+    expect(merged.map((item) => item.id)).toEqual(['a', 'new'])
+    expect(merged[0]).toMatchObject({ status: 'fixed', transcript: 'תמלול' })
+  })
+
+  it('keeps file links only for the open card, so a playing recording does not restart', () => {
+    const merged = mergeRefreshedFeedback(
+      [row('open', { signed_url: 'old' }), row('closed', { signed_url: 'old' })],
+      [row('open', { signed_url: 'new' }), row('closed', { signed_url: 'new' })],
+      'open',
+    )
+    expect(merged.map((item) => item.signed_url)).toEqual(['old', 'new'])
   })
 })

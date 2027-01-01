@@ -13,6 +13,7 @@ import {
   Plus,
 } from 'lucide-react'
 import { BoardCardMenu } from '../components/feedback/BoardCardMenu'
+import { BoardNoteField } from '../components/feedback/BoardNoteField'
 import { TreatedSmsDialog } from '../components/feedback/TreatedSmsDialog'
 import { AlertDialog } from '../components/ui/AlertDialog'
 import { Avatar } from '../components/ui/Avatar'
@@ -40,6 +41,7 @@ import {
   boardMenuStatus,
   boardMoveNeedsSmsConfirm,
   isFinishedColumn,
+  mergeRefreshedFeedback,
   planBoardMove,
   readCollapsedColumns,
   writeCollapsedColumns,
@@ -102,6 +104,7 @@ const HEADING = 'heading'
 
 /** Coming back to the tab refreshes the board, at most this often. */
 const REFRESH_GAP_MS = 30_000
+const RELOAD_RETRY_MS = 500
 
 /** localStorage can throw (blocked storage, some private windows); the board then folds by default. */
 function viewerStorage(): Storage | null {
@@ -114,11 +117,7 @@ function viewerStorage(): Storage | null {
 
 const STATUS_OPTIONS = BOARD_COLUMNS.map((status) => ({ value: status, label: boardColumnLabel(status) }))
 
-const NOTE_HINT = {
-  idle: 'נשמרת לבד. חשופה רק למנהלי מערכת.',
-  saving: 'שומר…',
-  saved: 'ההערה נשמרה. חשופה רק למנהלי מערכת.',
-} as const
+const CARD_BUSY = 'שינוי קודם בכרטיס עוד נשמר. נסו שוב בעוד רגע.'
 
 const COLUMN_EMPTY: Record<FeedbackStatus, string> = {
   open: 'אין משוב פתוח.',
@@ -178,8 +177,6 @@ export function FeedbackBoardPage({
   const [dragId, setDragId] = useState<string | null>(null)
   const [drop, setDrop] = useState<DropTarget | null>(null)
   const [detailId, setDetailId] = useState<string | null>(null)
-  const [noteDraft, setNoteDraft] = useState('')
-  const [noteState, setNoteState] = useState<'idle' | 'saving' | 'saved'>('idle')
   const [pendingFixed, setPendingFixed] = useState<PendingFixed | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<UserFeedback | null>(null)
   const [transcriptErrors, setTranscriptErrors] = useState<Record<string, string>>({})
@@ -196,12 +193,13 @@ export function FeedbackBoardPage({
   const busyRef = useRef(new Set<string>())
   /** Counts local changes, so a background refresh that started before one is dropped. */
   const changesRef = useRef(0)
+  /** For the loads, which run outside render: whether cards are on screen, and the open one. */
+  const shownRef = useRef({ hasCards: false, openId: null as string | null })
+  shownRef.current = { hasCards: items !== null, openId: detailId }
   const transcribedRef = useRef(new Set<string>())
-  /** The text being saved for a card's note: blur and close both ask to save the same words. */
-  const savingNoteRef = useRef<{ id: string; note: string } | null>(null)
   /** Notes that failed to save, kept so that reopening the card brings the words back. */
   const unsavedNotesRef = useRef(new Map<string, string>())
-  /** SMS drafts by card, edits excluded: reopening the question does not write a new one. */
+  /** SMS texts by card: a written draft, or the approved words of a send that did not go through. */
   const smsDraftsRef = useRef(new Map<string, FeedbackSmsDraft>())
   const draftOpen = draft !== null
 
@@ -210,6 +208,8 @@ export function FeedbackBoardPage({
   function setBusy(id: string, busy: boolean) {
     if (busy) busyRef.current.add(id)
     else busyRef.current.delete(id)
+    // Counted at the end too: rows read while the save ran may hold the old values.
+    changesRef.current += 1
     setBusyIds(new Set(busyRef.current))
   }
 
@@ -232,6 +232,7 @@ export function FeedbackBoardPage({
   useEffect(() => {
     let active = true
     let lastRefresh = Date.now()
+    let retry: number | undefined
 
     function transcribe(rows: readonly UserFeedback[]) {
       for (const id of feedbackRowsNeedingTranscript(rows)) {
@@ -256,12 +257,17 @@ export function FeedbackBoardPage({
       try {
         const rows = await api.listUserFeedback('all')
         if (!active) return
-        // A card moved while this was loading: these rows are already out of date.
-        if (quiet && (busyRef.current.size > 0 || changesRef.current !== changes)) return
-        setItems(rows)
+        if (shownRef.current.hasCards && (busyRef.current.size > 0 || changesRef.current !== changes)) {
+          // A card changed while this was loading, so these rows are already out of date.
+          if (!quiet) retry = window.setTimeout(() => void load(false), RELOAD_RETRY_MS)
+          return
+        }
+        setItems((current) => mergeRefreshedFeedback(current, rows, shownRef.current.openId))
         transcribe(rows)
       } catch {
-        if (active && !quiet) setFailed(true)
+        if (!active || quiet) return
+        if (shownRef.current.hasCards) show('רענון הלוח נכשל. בדקו את החיבור ונסו שוב.', 'alert')
+        else setFailed(true)
       }
     }
 
@@ -278,9 +284,10 @@ export function FeedbackBoardPage({
     document.addEventListener('visibilitychange', onVisible)
     return () => {
       active = false
+      window.clearTimeout(retry)
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [api, reloadKey])
+  }, [api, reloadKey, show])
 
   // Runs after the Dialog's own effect, which focuses its first control (the X).
   useEffect(() => {
@@ -355,7 +362,11 @@ export function FeedbackBoardPage({
     index: number,
     options: { notifyAuthor: boolean; focus: boolean; smsText?: string },
   ) {
-    if (!columns || busyRef.current.has(item.id)) return
+    if (!columns) return
+    if (busyRef.current.has(item.id)) {
+      show(CARD_BUSY, 'alert')
+      return
+    }
     const plan = planBoardMove(columns[status], item.id, index, status)
     const statusChanged = status !== item.status
     const previous = items
@@ -407,6 +418,10 @@ export function FeedbackBoardPage({
   }
 
   function requestMove(item: UserFeedback, status: FeedbackStatus, index: number, focus: boolean) {
+    if (busyRef.current.has(item.id)) {
+      show(CARD_BUSY, 'alert')
+      return
+    }
     if (boardMoveNeedsSmsConfirm(item, status)) {
       setPendingFixed({ item, index })
       return
@@ -484,40 +499,21 @@ export function FeedbackBoardPage({
     setPendingFocus(HEADING)
   }
 
-  function openDetail(item: UserFeedback) {
-    setNoteDraft(unsavedNotesRef.current.get(item.id) ?? item.board_note ?? '')
-    setNoteState('idle')
-    setDetailId(item.id)
-  }
-
   function closeDetail() {
-    void saveNote()
     setDetailId(null)
     if (detailId) setPendingFocus(detailId)
   }
 
-  /** Saves the internal note when its field or the card closes. Nothing to press. */
-  async function saveNote() {
-    if (!detail) return
-    const id = detail.id
-    const note = noteDraft.trim()
-    const inFlight = savingNoteRef.current
-    if (inFlight ? inFlight.id === id && inFlight.note === note : note === (detail.board_note ?? '')) return
-    const attempt = { id, note }
-    savingNoteRef.current = attempt
-    setNoteState('saving')
+  async function saveNote(id: string, note: string): Promise<boolean> {
     const result = await api.saveFeedbackBoardNote(id, note)
-    const newest = savingNoteRef.current === attempt
-    if (newest) savingNoteRef.current = null
     if (!result.ok) {
       unsavedNotesRef.current.set(id, note)
-      if (newest) setNoteState('idle')
       show(result.error, 'alert')
-      return
+      return false
     }
     unsavedNotesRef.current.delete(id)
-    if (newest) setNoteState('saved')
     patchItems((row) => (row.id === id ? { ...row, board_note: note || null } : row))
+    return true
   }
 
   /** The SMS text for a card. A voice note that has no transcript yet is transcribed first. */
@@ -694,7 +690,7 @@ export function FeedbackBoardPage({
             type="button"
             className="board-card__open"
             data-card-open={item.id}
-            onClick={() => openDetail(item)}
+            onClick={() => setDetailId(item.id)}
           >
             {cardText(item)}
           </button>
@@ -873,15 +869,18 @@ export function FeedbackBoardPage({
           {dropping && lineBefore === null && shown.length > 0 ? (
             <li className="board-col__line" aria-hidden="true" />
           ) : null}
+          {hidden > 0 ? (
+            <li className="board-col__more">
+              <Button
+                variant="ghost"
+                block
+                onClick={() => setExpanded((current) => new Set([...current, status]))}
+              >
+                הצגת עוד {hidden}
+              </Button>
+            </li>
+          ) : null}
         </ol>
-        {hidden > 0 ? (
-          <Button
-            variant="ghost"
-            onClick={() => setExpanded((current) => new Set([...current, status]))}
-          >
-            הצגת עוד {hidden}
-          </Button>
-        ) : null}
       </section>
     )
   }
@@ -1123,20 +1122,12 @@ export function FeedbackBoardPage({
               />
             </div>
 
-            <div className="stack-2">
-              <TextAreaField
-                label="הערה פנימית"
-                hint={NOTE_HINT[noteState]}
-                rows={3}
-                maxLength={FEEDBACK_BODY_MAX}
-                value={noteDraft}
-                onChange={(event) => {
-                  setNoteState('idle')
-                  setNoteDraft(event.target.value)
-                }}
-                onBlur={() => void saveNote()}
-              />
-            </div>
+            <BoardNoteField
+              key={detail.id}
+              note={detail.board_note}
+              unsaved={unsavedNotesRef.current.get(detail.id)}
+              onSave={(note) => saveNote(detail.id, note)}
+            />
           </div>
         ) : null}
       </Dialog>
@@ -1150,6 +1141,8 @@ export function FeedbackBoardPage({
           onConfirm={(smsText) => {
             const { item, index } = pendingFixed
             setPendingFixed(null)
+            // Kept in case the send fails: the next try opens with these words.
+            if (smsText) smsDraftsRef.current.set(item.id, { hasPhone: true, message: smsText, source: 'edited' })
             void move(item, 'fixed', index, {
               notifyAuthor: smsText !== null,
               smsText: smsText ?? undefined,
