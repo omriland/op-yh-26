@@ -50,10 +50,13 @@
     Cache-Control = "no-store"
     Netlify-CDN-Cache-Control = "no-store"
 
+# Netlify compresses files of the APK type and then leaves out their size, so the app's update
+# screen stays at 0%. As octet-stream (like the iPhone file) they are sent as they are, with
+# Content-Length. "no-transform" and "charset=binary" were tried and did not stop the compression.
 [[headers]]
-  for = "/android/yahpaz.apk"
+  for = "/android/*.apk"
   [headers.values]
-    Content-Type = "application/vnd.android.package-archive"
+    Content-Type = "application/octet-stream"
     Cache-Control = "public, max-age=300"
 
 [[headers]]
