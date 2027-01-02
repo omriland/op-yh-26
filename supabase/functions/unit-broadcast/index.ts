@@ -262,7 +262,7 @@ Deno.serve(async (req: Request) => {
     console.error("unit-broadcast: log insert failed", insertError);
   }
 
-  if (failedCount > 0 && failedCount === emailTargets.length + smsTargets.length) {
+  if (reachedCount === 0) {
     return json(502, { error: "השליחה נכשלה. בדקו את החיבור ונסו שוב." });
   }
 
