@@ -130,7 +130,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 | Finish note minimum 25 characters | responder | ✅ | ✅ | ❌ | Android: TREATMENT_DETAIL_MIN_ERROR; no 25-char check in iPhone |
 | "סיימת לתעד" when lead KM missing | responder, lead | ✅ | ✅ | ✅ | |
 | Document before lead enters KM | responder | ✅ | ✅ | ✅ | |
-| Edit own finished report for 12 hours | responder | ✅ | ❌ | ❌ | Web 2026-11-29. Clock starts at the first סיום דיווח and does not move. Android source has the same window and is not in a release yet. iPhone unchanged. |
+| Edit own finished report for 12 hours | responder | ✅ | ✅ | ❌ | Web 2026-11-29. Clock starts at the first סיום דיווח and does not move. Android: `עריכת הדיווח` on the event page since 0.4.4. iPhone unchanged. |
 | Missing-KM alerts and reminders for lead | lead | ✅ | ✅ | ✅ | Web: the alert opens a list of exactly the events it counts. Phones not checked for that. |
 
 ## Shifts (משמרות)
@@ -240,6 +240,7 @@ For iPhone, "has it" means "in build 19". origin/main of the iPhone repo is stal
 
 ## Change log
 
+- 2027-01-02: Android 0.4.4 (94): in the volunteer report, where each treated vehicle was left is written right under it, the manufacturer shows while the plate number is typed, and the report can be saved from the photos tab. A sent report says it was saved and sent, and can be edited from the event page for 12 hours. Older versions must update to it.
 - 2027-01-01: Android 0.4.3 (92): the download bar of an app update moves with what has really arrived, instead of staying at 0%. It shows when updating from 0.4.3. Optional: 0.4.2 keeps working, older versions must update.
 - 2027-01-01: Android 0.4.2 (91): members read and sign documents in the app, mandatory ones hold the app until signed (each can be put off once, for two hours), and managers see who signed. Leads fill in מיקום הנת״צ. The shift bar leaves as soon as everything is logged. The reports list only what still waits for a manager, as on the web. Requests sent on return to the app wait for the sign-in. Older versions must update to it.
 - 2027-01-01: web: the search finds every active contact by name or או״ק, for every role, and each person in the results has call and WhatsApp buttons. The call, WhatsApp and save buttons of אנשי קשר work again: a press only opened their tooltip. Android and iPhone not checked.
