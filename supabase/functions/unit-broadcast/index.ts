@@ -13,6 +13,12 @@ import {
   summarizePushAttempts,
   type ApnsTokenRow,
 } from "../_shared/apns.ts";
+import {
+  countPeopleReached,
+  type DeliveryAttempt,
+  sopranoAcceptedMessage,
+} from "../_shared/broadcastDelivery.ts";
+import { redactProviderBody } from "../_shared/inviteSms.ts";
 
 installDatadogLogs("unit-broadcast");
 
@@ -164,10 +170,6 @@ Deno.serve(async (req: Request) => {
     ? recipients.filter((row) => toSopranoDestination(row.phone))
     : [];
 
-  const reached = new Set<string>();
-  for (const row of emailTargets) reached.add(row.id);
-  for (const row of smsTargets) reached.add(row.id);
-
   const canPush = apnsSecretsPresent();
   let tokenRows: ApnsTokenRow[] = [];
   if (canPush && recipients.length > 0) {
@@ -179,31 +181,31 @@ Deno.serve(async (req: Request) => {
     } catch {
       return json(500, { error: "טעינת הנמענים נכשלה. נסו שוב." });
     }
-    for (const row of tokenRows) reached.add(row.user_id);
   }
 
-  if (reached.size === 0) {
+  if (emailTargets.length + smsTargets.length + tokenRows.length === 0) {
     return json(400, { error: "אין נמענים לשליחה בקהל ובערוץ שנבחרו." });
   }
 
-  let emailFailed = 0;
-  let smsFailed = 0;
+  let emailAttempts: DeliveryAttempt[] = [];
+  let smsAttempts: DeliveryAttempt[] = [];
+  let pushAttempts: DeliveryAttempt[] = [];
 
   if (wantsEmail) {
-    const results = await mapPool(emailTargets, 4, (row) =>
-      sendBroadcastEmail(row.email, row.full_name, subject, message),
-    );
-    emailFailed = results.filter((item) => !item.ok).length;
+    emailAttempts = await mapPool(emailTargets, 4, async (row) => {
+      const result = await sendBroadcastEmail(row.email, row.full_name, subject, message);
+      return { userId: row.id, ok: result.ok };
+    });
   }
 
   if (wantsSms) {
-    const results = await mapPool(smsTargets, 4, (row) =>
-      sendSopranoSms(toSopranoDestination(row.phone)!, message),
-    );
-    smsFailed = results.filter((item) => !item.ok).length;
+    smsAttempts = await mapPool(smsTargets, 4, async (row) => {
+      const result = await sendSopranoSms(toSopranoDestination(row.phone)!, message);
+      return { userId: row.id, ok: result.ok };
+    });
   }
 
-  const failedCount = emailFailed + smsFailed;
+  const failedCount = [...emailAttempts, ...smsAttempts].filter((attempt) => !attempt.ok).length;
   const skippedNoPhone = wantsSms ? recipients.length - smsTargets.length : 0;
   const skippedNoEmail = wantsEmail ? recipients.length - emailTargets.length : 0;
 
@@ -225,6 +227,7 @@ Deno.serve(async (req: Request) => {
         invalidate: result.invalidate,
       };
     });
+    pushAttempts = attempts;
     const summary = summarizePushAttempts(attempts);
     pushCount = summary.pushCount;
     pushFailedCount = summary.pushFailedCount;
@@ -239,13 +242,15 @@ Deno.serve(async (req: Request) => {
     }
   }
 
+  const reachedCount = countPeopleReached([...emailAttempts, ...smsAttempts, ...pushAttempts]);
+
   const { error: insertError } = await adminClient.from("unit_broadcasts").insert({
     sent_by: user.id,
     channel: body.channel,
     audience: body.audience,
     subject: wantsEmail ? subject : "",
     body: message,
-    recipient_count: reached.size,
+    recipient_count: reachedCount,
     skipped_no_phone: skippedNoPhone,
     skipped_no_email: skippedNoEmail,
     failed_count: failedCount,
@@ -257,12 +262,12 @@ Deno.serve(async (req: Request) => {
     console.error("unit-broadcast: log insert failed", insertError);
   }
 
-  if (failedCount > 0 && failedCount === emailTargets.length + smsTargets.length) {
+  if (reachedCount === 0) {
     return json(502, { error: "השליחה נכשלה. בדקו את החיבור ונסו שוב." });
   }
 
   return json(200, {
-    recipient_count: reached.size,
+    recipient_count: reachedCount,
     skipped_no_phone: skippedNoPhone,
     skipped_no_email: skippedNoEmail,
     failed_count: failedCount,
@@ -383,8 +388,11 @@ async function sendSopranoSms(
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: formData.toString(),
     });
-    if (!res.ok) {
-      console.error("unit-broadcast: Soprano error", res.status, await res.text());
+    const responseBody = await res.text();
+    if (!res.ok || !sopranoAcceptedMessage(responseBody)) {
+      console.error(
+        `unit-broadcast: Soprano rejected ${res.status} ${redactProviderBody(responseBody)}`,
+      );
       return { ok: false };
     }
     return { ok: true };
